@@ -41,9 +41,21 @@ public partial class MainWindow : Window
         Focus();
     }
 
+    private static readonly char[] LineBreaks = { (char)13, (char)10, (char)9 };
+
     public MainWindow()
     {
         InitializeComponent();
+        // dán cột mã từ Excel (mỗi dòng một mã) vào ô tìm kiếm: giữ đủ các mã (ô một dòng mặc định chỉ lấy dòng đầu)
+        DataObject.AddPastingHandler(GlobalSearchBox, (_, e) =>
+        {
+            if (e.DataObject.GetData(DataFormats.UnicodeText) is not string t || t.IndexOfAny(LineBreaks) < 0) return;
+            e.CancelCommand();
+            var joined = string.Join(" ", t.Split(LineBreaks, StringSplitOptions.RemoveEmptyEntries)).Trim();
+            GlobalSearchBox.SelectedText = joined;
+            GlobalSearchBox.CaretIndex = GlobalSearchBox.SelectionStart + GlobalSearchBox.SelectionLength;
+            GlobalSearchBox.SelectionLength = 0;
+        });
         Views.ClickToCopy.Notify = m => (DataContext as ViewModels.MainViewModel)?.ShowToast(m, false);   // bấm mã đơn/mã vận đơn trong bảng: báo "Đã sao chép"
         _saveDebounceTimer = new DispatcherTimer
         {

@@ -39,6 +39,26 @@ public static class GlobalSearchService
         IReadOnlyList<Order> archivedOrders,
         IReadOnlyList<DeletedOrderRecord> deletedOrders)
     {
+        // nhiều mã một lúc: tìm từng mã rồi gộp (mỗi kiện một lần), giữ thứ tự mã đã gõ
+        if (MultiCodeQuery.Split(query) is { } codes)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var all = new List<GlobalSearchResultItem>();
+            var missing = new List<string>();
+            foreach (var c in codes)
+            {
+                var one = Search(c, activeOrders, archivedOrders, deletedOrders);
+                var exact = one.Items.Where(i => i.IsExactCodeMatch).ToList();
+                var use = exact.Count > 0 ? exact : one.Items;
+                if (use.Count == 0) missing.Add(c);
+                foreach (var it in use) if (seen.Add(it.Source.Id)) all.Add(it);
+            }
+            var cap = Math.Max(MaxResults, codes.Count * 3);
+            var shown = all.Count <= cap ? all : all.Take(cap).ToList();
+            var msg = missing.Count > 0 ? $"Không thấy {missing.Count} mã: {string.Join(", ", missing.Take(10))}{(missing.Count > 10 ? "…" : "")}" : string.Empty;
+            return new GlobalSearchOutput(shown, all.Count, all.Count - shown.Count, msg.Length > 0, msg);
+        }
+
         var normText = AlertThresholds.NormalizeForSearch(query).Trim();
         if (normText.Length == 0)
         {

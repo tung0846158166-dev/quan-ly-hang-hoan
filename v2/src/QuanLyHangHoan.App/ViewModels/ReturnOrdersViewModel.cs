@@ -941,6 +941,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0;
         // 29/11/2026: số trên các nút trạng thái theo CÙNG bộ lọc đang chọn (ngày, giờ về, tìm kiếm...), chỉ trừ chính lọc trạng thái
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
+        var kws = SearchTokens();
         _productKw = AlertThresholds.NormalizeForSearch(ProductFilter).Trim();
 
         foreach (var row in _allRows)
@@ -948,7 +949,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             if (!MatchesPlatform(row)) continue;
             if (!MatchesOrderType(row)) continue;
             if (!MatchesAdvanced(row)) continue;
-            if (kw.Length > 0 && !row.SearchBlob.Contains(kw, StringComparison.Ordinal)) continue;
+            if (kw.Length > 0 && !MatchesSearch(row, kw, kws)) continue;
 
             if (row.Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase)
                 || row.Status.Equals("Đã nhận", StringComparison.OrdinalIgnoreCase))
@@ -982,12 +983,18 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         CountsUpdated?.Invoke();
     }
 
+    /// <summary>Ô tìm có nhiều mã (cách nhau bởi dấu cách / phẩy / xuống dòng): khớp BẤT KỲ mã nào. null = tìm một cụm như cũ.</summary>
+    private string[]? SearchTokens() => Services.MultiCodeQuery.Split(SearchText)?.Select(t => AlertThresholds.NormalizeForSearch(t).Trim()).ToArray();
+    private static bool MatchesSearch(ReturnOrderRowViewModel row, string kw, string[]? kws)
+        => kws is null ? row.SearchBlob.Contains(kw, StringComparison.Ordinal) : kws.Any(k => row.SearchBlob.Contains(k, StringComparison.Ordinal));
+
     public void ApplyFiltersAndSort(string? preserveOrderId = null, bool resetPage = true)
     {
         var sw = Stopwatch.StartNew();
         RecalculateStatusCounts();
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
         var hasKw = kw.Length > 0;
+        var kws = SearchTokens();
         _productKw = AlertThresholds.NormalizeForSearch(ProductFilter).Trim();
 
         var filtered = new List<ReturnOrderRowViewModel>(_allRows.Count);
@@ -997,7 +1004,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             if (!MatchesOrderType(row)) continue;
             if (!MatchesStatus(row)) continue;
             if (!MatchesAdvanced(row)) continue;
-            if (hasKw && !row.SearchBlob.Contains(kw, StringComparison.Ordinal)) continue;
+            if (hasKw && !MatchesSearch(row, kw, kws)) continue;
             filtered.Add(row);
         }
 

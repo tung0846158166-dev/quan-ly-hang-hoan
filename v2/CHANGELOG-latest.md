@@ -1,3 +1,3 @@
-Bản 2.2.1:
-- Sửa lỗi "Đẩy lên cloud lỗi: Nguồn nhập không hợp lệ" khi máy nối lại cloud (đơn nạp lúc mất mạng giờ được đẩy bù ngay)
-- Kiểm tra cập nhật chắc chắn hơn
+Bản 2.3.0:
+- Tìm NHIỀU mã một lúc ở ô tìm kiếm: gõ các mã cách nhau bằng dấu cách / dấu phẩy, hoặc dán cả cột mã từ Excel
+- Báo những mã không tìm thấy

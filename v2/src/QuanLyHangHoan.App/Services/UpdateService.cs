@@ -14,7 +14,9 @@ public sealed record AppUpdate(Version Version, string DownloadUrl, string Notes
 /// </summary>
 public static class UpdateService
 {
-    public const string ReleasesApi = "https://api.github.com/repos/tung0846158166-dev/quan-ly-hang-hoan/releases?per_page=30";
+    public const string ReleasesApi = "https://api.github.com/repos/tung0846158166-dev/quan-ly-hang-hoan/releases?per_page=100";
+    /// <summary>Bản phát hành chính thức mới nhất (bản iPhone tự dựng là bản thử nên không lấn mất bản máy tính).</summary>
+    public const string LatestApi = "https://api.github.com/repos/tung0846158166-dev/quan-ly-hang-hoan/releases/latest";
     public const string TagPrefix = "pc-v2-";
 
     /// <summary>Phiên bản đang chạy; null = bản chạy thử từ mã nguồn (không tự cập nhật).</summary>
@@ -64,8 +66,10 @@ public static class UpdateService
         var cur = CurrentVersion();
         if (cur is null) return null;
         using var http = NewClient();
-        var json = await http.GetStringAsync(ReleasesApi, ct);
-        return PickLatest(json, cur, EditionTag);
+        AppUpdate? best = null;
+        try { best = PickLatest("[" + await http.GetStringAsync(LatestApi, ct) + "]", cur, EditionTag); } catch (HttpRequestException) { }
+        var fromList = PickLatest(await http.GetStringAsync(ReleasesApi, ct), cur, EditionTag);
+        return fromList is not null && (best is null || fromList.Version > best.Version) ? fromList : best;
     }
 
     /// <summary>Tải bộ cài về thư mục tạm rồi chạy cài lặng lẽ. Trả về true nếu đã khởi chạy bộ cài (app nên thoát ngay sau đó).</summary>

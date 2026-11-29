@@ -173,6 +173,32 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
     [ObservableProperty]
     private string _searchText = string.Empty;
 
+    /// <summary>Lọc theo loại đơn (Đơn hủy, Trả hàng/Hoàn tiền, ...), dựng từ chính các đơn trong kho lưu trữ (30/11/2026).</summary>
+    [ObservableProperty]
+    private IReadOnlyList<OrderTypeChipItem> _typeOptions = [new OrderTypeChipItem("all", "Tất cả loại đơn")];
+
+    [ObservableProperty]
+    private OrderTypeChipItem? _selectedType;
+
+    partial void OnSelectedTypeChanged(OrderTypeChipItem? value)
+    {
+        if (!_suppressRefresh) ApplyFiltersAndSort();
+    }
+
+    private static string TypeOf(ArchivedOrderRowViewModel r) => string.IsNullOrWhiteSpace(r.Source.OrderType) ? "(Không rõ loại)" : r.Source.OrderType.Trim();
+
+    private void RebuildTypeOptions()
+    {
+        var keep = SelectedType?.Key ?? "all";
+        var all = new OrderTypeChipItem("all", "Tất cả loại đơn") { Count = _allRows.Count };
+        var list = new List<OrderTypeChipItem> { all };
+        list.AddRange(_allRows.GroupBy(TypeOf).OrderByDescending(g => g.Count())
+            .Select(g => new OrderTypeChipItem(g.Key, g.Key) { Count = g.Count() }));
+        _suppressRefresh = true;
+        try { TypeOptions = list; SelectedType = list.FirstOrDefault(t => t.Key == keep) ?? all; }
+        finally { _suppressRefresh = false; }
+    }
+
     [ObservableProperty]
     private SortOptionItem _selectedSortOption;
 
@@ -252,6 +278,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
         TotalCount = rows.Count;
         ShopeeCount = shopee;
         TikTokCount = tiktok;
+        RebuildTypeOptions();
 
         ApplyFiltersAndSort(previousId, resetPage: false);
     }
@@ -276,6 +303,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
         {
             PlatformFilter = "all";
             SearchText = string.Empty;
+            SelectedType = TypeOptions[0];
             Filters.ResetSilently();
             SelectedSortOption = SortOptions[0];
         }
@@ -302,6 +330,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
             {
                 continue;
             }
+            if (SelectedType is { Key: not "all" } st && TypeOf(row) != st.Key) continue;
             if (hasKw && !row.SearchBlob.Contains(kw, StringComparison.Ordinal))
             {
                 continue;

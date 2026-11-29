@@ -42,6 +42,12 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     private let queue = DispatchQueue(label: "camera.session")
     private let frameLock = NSLock()
     private var latestBuffer: CVPixelBuffer?
+    private var lastFrameAt = Date.distantPast   // dưới frameLock
+    /// Camera báo đang chạy nhưng 2 giây không có khung hình nào (bị iOS treo sau khi quay về app).
+    var isStalled: Bool {
+        frameLock.lock(); defer { frameLock.unlock() }
+        return Date().timeIntervalSince(lastFrameAt) > 2
+    }
     private var configured = false              // CHỈ đọc/ghi trên `queue`
     private var device: AVCaptureDevice?        // CHỈ đọc/ghi trên `queue`
     private var metaOutput: AVCaptureMetadataOutput? // CHỈ đọc/ghi trên `queue`
@@ -138,8 +144,18 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
         else { setFPS(activeFPS) }
     }
 
+    /// Khởi động lại hẳn phiên camera (dừng rồi chạy) — dùng khi camera bị treo sau khi quay lại app.
+    func restart() {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            if self.session.isRunning { self.session.stopRunning() }
+            DispatchQueue.main.async { self.running = false; self.start() }
+        }
+    }
+
     func start() {
         startRetries = 0
+        frameLock.lock(); lastFrameAt = Date(); frameLock.unlock()   // cho 2 giây khởi động trước khi coi là treo
         wantsRunning = true
         pausedBySystem = false
         restReason = nil
@@ -436,6 +452,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
         guard let px = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         frameLock.lock()
         latestBuffer = px
+        lastFrameAt = Date()
         frameLock.unlock()
     }
 

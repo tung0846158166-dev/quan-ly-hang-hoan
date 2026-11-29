@@ -8,6 +8,9 @@ struct ScanView: View {
     @Environment(\.scenePhase) private var scenePhase
     /// đã xuống nền: lần quay lại phải bật lại camera kể cả khi trước đó camera đang nghỉ (29/11/2026)
     @State private var wentBackground = false
+    /// người dùng tự bấm "Dừng": không tự bật lại
+    @State private var userPaused = false
+    private let watchdog = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var camera = CameraController()
     @State private var manual = ""
@@ -113,6 +116,13 @@ struct ScanView: View {
             UIApplication.shared.isIdleTimerDisabled = false
         }
         .onChange(of: scenePhase) { _ in syncCameraLifecycle() }
+        // 29/11/2026: canh gác — đang ở màn quét, app đang mở, người dùng không tự dừng mà camera tắt hoặc treo (không có hình) thì tự bật lại
+        .onReceive(watchdog) { _ in
+            guard isVisible, scenePhase == .active, router.tab == NotificationRouter.scanTab, !userPaused, !camera.denied else { return }
+            if camera.restReason != nil && !camera.restBySystem { return }   // nghỉ vì lâu không quét / máy nóng: chờ chạm
+            if !camera.running { camera.start() }
+            else if camera.isStalled { camera.restart() }
+        }
         .onChange(of: router.tab) { _ in syncCameraLifecycle() }
         // camera nghỉ (lâu không quét / máy nóng): cho màn hình tự tắt như thường
         .onChange(of: camera.running) { r in UIApplication.shared.isIdleTimerDisabled = r && isVisible && scenePhase != .background }
@@ -356,7 +366,7 @@ struct ScanView: View {
                 active: !camera.running
             ) {
                 Haptics.tap()
-                camera.running ? camera.stop() : camera.start()
+                if camera.running { userPaused = true; camera.stop() } else { userPaused = false; camera.start() }
             }
 
             VStack(spacing: 2) {

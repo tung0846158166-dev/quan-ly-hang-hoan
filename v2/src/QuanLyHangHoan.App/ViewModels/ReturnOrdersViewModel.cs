@@ -918,11 +918,16 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     private void RecalculateStatusCounts()
     {
         int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0;
+        // 29/11/2026: số trên các nút trạng thái theo CÙNG bộ lọc đang chọn (ngày, giờ về, tìm kiếm...), chỉ trừ chính lọc trạng thái
+        var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
+        _productKw = AlertThresholds.NormalizeForSearch(ProductFilter).Trim();
 
         foreach (var row in _allRows)
         {
             if (!MatchesPlatform(row)) continue;
             if (!MatchesOrderType(row)) continue;
+            if (!MatchesAdvanced(row)) continue;
+            if (kw.Length > 0 && !row.SearchBlob.Contains(kw, StringComparison.Ordinal)) continue;
 
             if (row.Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase)
                 || row.Status.Equals("Đã nhận", StringComparison.OrdinalIgnoreCase))
@@ -959,6 +964,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public void ApplyFiltersAndSort(string? preserveOrderId = null, bool resetPage = true)
     {
         var sw = Stopwatch.StartNew();
+        RecalculateStatusCounts();
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
         var hasKw = kw.Length > 0;
         _productKw = AlertThresholds.NormalizeForSearch(ProductFilter).Trim();

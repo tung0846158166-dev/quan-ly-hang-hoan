@@ -10,7 +10,7 @@ struct ScanView: View {
     @State private var wentBackground = false
     /// người dùng tự bấm "Dừng": không tự bật lại
     @State private var userPaused = false
-    private let watchdog = Timer.publish(every: 1.5, on: .main, in: .common).autoconnect()
+    private let watchdog = Timer.publish(every: 0.3, on: .main, in: .common).autoconnect()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var camera = CameraController()
     @State private var manual = ""
@@ -54,12 +54,15 @@ struct ScanView: View {
                 Task { @MainActor in eng?.handleCameraCodes(codes) }
             }
             engine.snapshotProvider = { [weak cam] in cam?.snapshotJPEG() }
-            if back && scenePhase == .active {
-                camera.start()   // quay về app: luôn khởi động lại sạch (bật lại kể cả khi khung hình vẫn hiện)
+            if back && scenePhase == .active && !camera.running {
+                camera.start()
             } else if !camera.running && (camera.restReason == nil || camera.restBySystem) {
                 camera.start()
             }
             UIApplication.shared.isIdleTimerDisabled = true
+        } else if isVisible && router.tab == NotificationRouter.scanTab && scenePhase == .background && !userPaused {
+            // 29/11/2026: xuống nền KHÔNG tắt phiên camera — iOS tự tạm dừng và tự chạy lại ngay khi quay về (nhanh hơn bật lại từ đầu)
+            UIApplication.shared.isIdleTimerDisabled = false
         } else {
             camera.stop()
             UIApplication.shared.isIdleTimerDisabled = false

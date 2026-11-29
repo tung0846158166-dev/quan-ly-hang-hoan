@@ -46,7 +46,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     /// Camera báo đang chạy nhưng 2 giây không có khung hình nào (bị iOS treo sau khi quay về app).
     var isStalled: Bool {
         frameLock.lock(); defer { frameLock.unlock() }
-        return Date().timeIntervalSince(lastFrameAt) > 2
+        return Date().timeIntervalSince(lastFrameAt) > 0.9
     }
     private var configured = false              // CHỈ đọc/ghi trên `queue`
     private var device: AVCaptureDevice?        // CHỈ đọc/ghi trên `queue`
@@ -209,9 +209,9 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
                 self.running = isRunning
                 if !isRunning {
                     // vừa quay lại app, iOS có thể chưa trả camera: thử lại sau 0,4 giây (tối đa ~4 giây)
-                    if self.startRetries < 25 {   // ~10 giây
+                    if self.startRetries < 60 {   // ~10 giây
                         self.startRetries += 1
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
                             guard let self = self, self.wantsRunning, !self.running else { return }
                             self.begin()
                         }
@@ -223,6 +223,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
                     return
                 }
                 self.startRetries = 0
+                self.frameLock.lock(); self.lastFrameAt = Date(); self.frameLock.unlock()   // vừa chạy lại: chưa coi là treo
                 self.lastRegion = .zero
                 if let layer = self.attachedPreviewLayer {
                     self.updateScanRegion(layer)

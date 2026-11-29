@@ -1,0 +1,55 @@
+name: Build Windows App v2 (bộ cài + bản cập nhật)
+
+# Đổi số trong v2/VERSION rồi đẩy nhánh v2-rewrite => tự dựng bộ cài máy chính + máy phụ,
+# phát hành release "pc-v2-<số>"; app trên máy đang dùng tự thấy bản mới và hỏi cập nhật.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ v2-rewrite ]
+    paths:
+      - "v2/VERSION"
+      - ".github/workflows/build-windows-v2.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Đọc số phiên bản
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Get-Content v2/VERSION -Raw).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "v2/VERSION sai dạng: $v" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Test lõi (không gồm test giao diện)
+        shell: pwsh
+        run: dotnet test v2/tests/QuanLyHangHoan.Tests -c Release --filter "FullyQualifiedName!~UiTests" --nologo -v q
+
+      - name: Cài Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: Dựng bộ cài
+        shell: pwsh
+        run: ./v2/installer/build-installer.ps1 -Version ${{ steps.ver.outputs.version }} -Edition Both
+
+      - name: Phát hành
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pc-v2-${{ steps.ver.outputs.version }}
+          name: Máy tính v2 ${{ steps.ver.outputs.version }}
+          body_path: v2/CHANGELOG-latest.md
+          files: |
+            v2/dist/release/QuanLyHangHoan-v2-${{ steps.ver.outputs.version }}-may-chinh-setup.exe
+            v2/dist/release/QuanLyHangHoan-v2-${{ steps.ver.outputs.version }}-may-phu-setup.exe

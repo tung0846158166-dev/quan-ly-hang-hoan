@@ -29,6 +29,34 @@ public partial class App : Application
         catch (Exception) { /* không ghi được thì thôi */ }
     }
 
+    // ---- Tự cập nhật (29/11/2026): 2 phút sau khi mở rồi 6 tiếng/lần hỏi GitHub; mỗi bản mới chỉ hỏi một lần mỗi lần mở app ----
+    private System.Threading.Timer? _updateTimer;
+    private Version? _askedUpdate;
+    private void StartUpdateChecks(MainWindow window)
+    {
+        if (Services.UpdateService.CurrentVersion() is null) return;   // bản chạy thử từ mã nguồn
+        _updateTimer = new System.Threading.Timer(async _ =>
+        {
+            try
+            {
+                var u = await Services.UpdateService.CheckAsync();
+                if (u is null || u.Version == _askedUpdate) return;
+                _askedUpdate = u.Version;
+                await Dispatcher.InvokeAsync(async () =>
+                {
+                    var msg = $"Có bản cập nhật mới {u.Version} (đang dùng {Services.UpdateService.CurrentVersion()}).\n\n" +
+                              (u.Notes.Length > 0 ? u.Notes + "\n\n" : "") +
+                              "Cập nhật ngay? Phần mềm sẽ tự đóng, cài bản mới rồi tự mở lại (khoảng 1 phút). Dữ liệu giữ nguyên.";
+                    if (MessageBox.Show(window, msg, "Cập nhật Quản Lý Hàng Hoàn", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes) return;
+                    try { _mainViewModel?.ShowToast("Đang tải bản cập nhật...", false); } catch { }
+                    if (await Services.UpdateService.DownloadAndRunAsync(u)) window.RequestExplicitExit();
+                    else MessageBox.Show(window, "Tải bản cập nhật không thành công. Phần mềm sẽ thử lại sau.", "Cập nhật", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }).Task.Unwrap();
+            }
+            catch (Exception) { /* mất mạng / GitHub giới hạn: lần sau thử lại, không làm phiền */ }
+        }, null, TimeSpan.FromMinutes(2), TimeSpan.FromHours(6));
+    }
+
     protected override void OnStartup(StartupEventArgs e)
     {
         DispatcherUnhandledException += (_, args) =>
@@ -344,6 +372,7 @@ public partial class App : Application
             DataContext = mainViewModel
         };
         MainWindow = mainWindow;
+        StartUpdateChecks(mainWindow);
 
         trayService.OpenRequested += () => Dispatcher.BeginInvoke(() => mainWindow.RestoreFromTray());
         trayService.ExitRequested += () => Dispatcher.BeginInvoke(() => mainWindow.RequestExplicitExit());

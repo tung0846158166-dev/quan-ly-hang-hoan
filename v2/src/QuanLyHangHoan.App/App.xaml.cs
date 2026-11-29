@@ -214,13 +214,14 @@ public partial class App : Application
 
             var sqliteProvider = new SqliteOrderProvider(AppPaths.DatabasePath);
             ILegacyImporter sqliteImporter = new SqliteLegacyImporter(AppPaths.LegacyCopiesFolder, AppPaths.DatabasePath);
-            // chế độ cloud: tự lưu trữ và tạo đơn mới đều đi qua cloud (không ghi riêng vào máy)
+            // Công tắc cloud: --cloud hoặc đã ghép thiết bị. Tắt thì mọi thứ như cũ (SQLite cục bộ + MQTT).
+            _cloud = CloudMode.IsEnabled(e.Args) ? new CloudMode(AppPaths.DatabasePath, new DpapiProtector()) : null;
+            // chế độ cloud: tự lưu trữ và tạo đơn mới đều đi qua cloud (không ghi riêng vào máy).
+            // PHẢI tạo SAU khi có _cloud (30/11/2026: trước đây tạo trước nên luôn chỉ dời trong máy, cloud ghi đè lại -> không đơn nào vào lưu trữ từ 26/11)
             IArchiveSweeper archiveSweeper = _cloud is { } cs
                 ? new CloudArchiveSweeper(AppPaths.DatabasePath, () => cs.Link.CanWrite,
                     (ops, ct) => cs.Link.Api is { } a ? a.OpsAsync(ops, ct) : throw new QuanLyHangHoan.Data.Cloud.CloudApiException("unavailable", "Chưa kết nối cloud.", 0))
                 : new SqliteArchiveSweeper(AppPaths.DatabasePath);
-            // Công tắc cloud: --cloud hoặc đã ghép thiết bị. Tắt thì mọi thứ như cũ (SQLite cục bộ + MQTT).
-            _cloud = CloudMode.IsEnabled(e.Args) ? new CloudMode(AppPaths.DatabasePath, new DpapiProtector()) : null;
             var cloudForPhotos = _cloud;
             // Cloud: ảnh trong máy trước, không có thì tải từ cloud (ảnh điện thoại chụp, ảnh đã chuyển lên) và lưu đệm
             IPhotoProvider photoProvider = cloudForPhotos is not null

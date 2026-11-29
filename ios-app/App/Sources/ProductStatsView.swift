@@ -18,6 +18,9 @@ struct ProductStatsView: View {
 
     @State private var viewMode: ViewMode = .ranking
     @State private var platformFilter: ProductPlatformFilter = .all
+    // phạm vi giống máy tính (29/11/2026): mặc định gồm cả kho lưu trữ
+    @AppStorage("productStatsScope") private var scope = "all"
+    @State private var archivedCount = 0
     @State private var dateRange: ProductDateRange
     @State private var dateBasis: ProductDateBasis
     @State private var customFrom: Date
@@ -42,12 +45,14 @@ struct ProductStatsView: View {
 
     private var recomputeToken: String {
         let dayKey = selectedDay?.timeIntervalSince1970 ?? -1
-        return "\(platformFilter.rawValue)|\(dateRange.rawValue)|\(dateBasis.rawValue)|\(customFrom.timeIntervalSince1970)|\(customTo.timeIntervalSince1970)|\(dayKey)|\(store.revision)|\(store.isDemoMode ? 1 : 0)|\(store.updatedAt?.timeIntervalSince1970 ?? 0)|\(store.rows.count)"
+        return "\(scope)|\(platformFilter.rawValue)|\(dateRange.rawValue)|\(dateBasis.rawValue)|\(customFrom.timeIntervalSince1970)|\(customTo.timeIntervalSince1970)|\(dayKey)|\(store.revision)|\(store.isDemoMode ? 1 : 0)|\(store.updatedAt?.timeIntervalSince1970 ?? 0)|\(store.rows.count)"
     }
 
     @MainActor
     private func runRecompute() async {
-        let all = store.rows
+        let everything = store.rows
+        let all = scope == "main" ? everything.filter { !$0.isArchived } : everything
+        archivedCount = everything.filter { $0.isArchived }.count
         let plat = platformFilter
         let range = dateRange
         let basis = dateBasis
@@ -154,6 +159,14 @@ struct ProductStatsView: View {
     // MARK: - Bộ lọc chế độ xem, khoảng thời gian, căn cứ ngày & sàn
     private var filterControls: some View {
         VStack(spacing: 8) {
+            Picker("Phạm vi", selection: $scope) {
+                Text("Bảng chính").tag("main")
+                Text("Gồm cả lưu trữ").tag("all")
+            }
+            .pickerStyle(.segmented)
+            Text(scope == "all" ? "Đang tính cả \(archivedCount) đơn trong kho lưu trữ" : "Không tính \(archivedCount) đơn trong kho lưu trữ")
+                .font(.caption2).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if hasDates {
                 Picker("Chế độ xem", selection: $viewMode) {
                     ForEach(ViewMode.allCases) { m in

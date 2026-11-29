@@ -73,7 +73,7 @@ public sealed class CloudMode : IDisposable
         {
             // chỉ đẩy khi đã KÉO XONG phần mới của cloud (Connected), không đẩy lúc đang Syncing: tránh gửi bản cũ ở máy đè thay đổi trên cloud
             if (!_trigger.OnLinkChanged(Link.State == CloudState.Connected)) return;
-            _ = PublishAsync("reconnect");
+            _ = PublishAsync("file");   // 29/11/2026 (ảnh 35): cloud chỉ nhận nguồn sheet|file|folder|salework — "reconnect" bị từ chối nên đẩy bù không bao giờ chạy
             _ = RefreshAiAccessAsync();
         };
         // sửa một lần dòng trùng id của dữ liệu cũ (ảnh 28); có sửa thì lấy lại toàn bộ từ cloud để dòng đã đổi id có nội dung mới nhất

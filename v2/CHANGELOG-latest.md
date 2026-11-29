@@ -1,5 +1,3 @@
-Bản đầu tiên có tự cập nhật:
-- Đơn ngoài sàn, Hàng hoàn sẵn kho, xuất Excel tổng hợp sản phẩm cho kế toán
-- Thống kê sản phẩm: Bị hoàn / Đã nhận tại kho; biểu đồ 7 ngày có số nhận về kho
-- Số trên nút trạng thái theo đúng bộ lọc; cảnh báo kiện nghi sàn đổi mã vận đơn
-- Xóa vĩnh viễn ở mục Đã xóa; sao lưu cloud hằng ngày về máy
+Bản 2.2.1:
+- Sửa lỗi "Đẩy lên cloud lỗi: Nguồn nhập không hợp lệ" khi máy nối lại cloud (đơn nạp lúc mất mạng giờ được đẩy bù ngay)
+- Kiểm tra cập nhật chắc chắn hơn

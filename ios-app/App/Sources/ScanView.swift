@@ -6,6 +6,8 @@ struct ScanView: View {
     @EnvironmentObject var engine: SyncEngine
     @EnvironmentObject var router: NotificationRouter
     @Environment(\.scenePhase) private var scenePhase
+    /// đã xuống nền: lần quay lại phải bật lại camera kể cả khi trước đó camera đang nghỉ (29/11/2026)
+    @State private var wentBackground = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var camera = CameraController()
     @State private var manual = ""
@@ -36,15 +38,20 @@ struct ScanView: View {
 
     @MainActor
     private func syncCameraLifecycle() {
+        if scenePhase == .background { wentBackground = true }
         let shouldRun = isVisible && scenePhase != .background && router.tab == NotificationRouter.scanTab
+        // đang chuyển trạng thái (.inactive) sau khi xuống nền: chờ .active mới bật, bật sớm iOS hay từ chối
+        if shouldRun && wentBackground && scenePhase != .active { return }
         if shouldRun {
+            let back = wentBackground
+            wentBackground = false
             let eng = engine
             let cam = camera
             camera.onCodes = { [weak eng] codes in
                 Task { @MainActor in eng?.handleCameraCodes(codes) }
             }
             engine.snapshotProvider = { [weak cam] in cam?.snapshotJPEG() }
-            if !camera.running && (camera.restReason == nil || camera.restBySystem) {
+            if !camera.running && (back || camera.restReason == nil || camera.restBySystem) {
                 camera.start()
             }
             UIApplication.shared.isIdleTimerDisabled = true

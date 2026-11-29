@@ -29,7 +29,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     // ---- Chống nóng máy ----
     // Bình thường 24 hình/giây (đủ nhanh để nhận mã); 15 giây không thấy mã nào thì 15 hình/giây;
     // 30 giây không thấy mã thì tạm dừng camera. Máy nóng (thermalState .serious) thì 12 hình/giây, quá nóng (.critical) thì dừng.
-    private let activeFPS: Int32 = 24, idleFPS: Int32 = 15, hotFPS: Int32 = 12
+    private let activeFPS: Int32 = 30, idleFPS: Int32 = 20, hotFPS: Int32 = 12
     private var currentFPS: Int32 = 0           // CHỈ đọc/ghi trên `queue`
     private var desiredZoom: CGFloat = 1        // CHỈ đọc/ghi trên `queue`
     private var lastCodeAt = Date()             // CHỈ đọc/ghi trên main thread
@@ -193,7 +193,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
                 self.running = isRunning
                 if !isRunning {
                     // vừa quay lại app, iOS có thể chưa trả camera: thử lại sau 0,4 giây (tối đa ~4 giây)
-                    if self.startRetries < 10 {
+                    if self.startRetries < 25 {   // ~10 giây
                         self.startRetries += 1
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
                             guard let self = self, self.wantsRunning, !self.running else { return }
@@ -260,7 +260,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
             session.addOutput(meta)
             metaOutput = meta
             meta.setMetadataObjectsDelegate(self, queue: metaQueue)
-            let wanted: [AVMetadataObject.ObjectType] = [.code128, .code39, .code93, .ean13, .ean8, .upce, .qr, .itf14, .interleaved2of5, .dataMatrix, .pdf417]
+            let wanted: [AVMetadataObject.ObjectType] = [.code128, .qr, .code39, .code93, .ean13, .ean8, .dataMatrix]
             meta.metadataObjectTypes = wanted.filter { meta.availableMetadataObjectTypes.contains($0) }
         }
 
@@ -280,7 +280,20 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
             if dev.isExposureModeSupported(.continuousAutoExposure) { dev.exposureMode = .continuousAutoExposure }
             if desiredZoom > 1 {
                 dev.videoZoomFactor = max(1, min(desiredZoom, dev.activeFormat.videoMaxZoomFactor, 6))
+            } else {
+                let minFocusMM = Double(dev.minimumFocusDistance)
+                if minFocusMM > 0 {
+                    // mã rộng ~6 cm phải lấp ~50% chiều rộng khung khi đặt ở khoảng lấy nét gần nhất
+                    let fov = Double(dev.activeFormat.videoFieldOfView) * .pi / 180
+                    let needed = 60.0 / 0.5
+                    let minDist = needed / (2 * tan(fov / 2))
+                    if minFocusMM > minDist {
+                        let z = minFocusMM / minDist
+                        dev.videoZoomFactor = max(1, min(CGFloat(z), dev.activeFormat.videoMaxZoomFactor, 2.5))
+                    }
+                }
             }
+            if dev.isSmoothAutoFocusSupported { dev.isSmoothAutoFocusEnabled = false }   // lấy nét dứt khoát, nhanh hơn
             dev.unlockForConfiguration()
         } catch {}
         configured = true
@@ -352,7 +365,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     private var weakCandidate: (code: String, hits: Int, last: Date)?
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        let minSize = UserDefaults.standard.object(forKey: "minCodeSize") as? Double ?? 0.12
+        let minSize = UserDefaults.standard.object(forKey: "minCodeSize2") as? Double ?? 0.04   // 29/11/2026: trước 0,12 -> phải đưa sát mới nhận
         var found: [String] = []
         for obj in metadataObjects {
             guard let m = obj as? AVMetadataMachineReadableCodeObject, let s = m.stringValue, !s.isEmpty else { continue }
@@ -364,7 +377,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
                 } else {
                     weakCandidate = (s, 1, now)
                 }
-                guard (weakCandidate?.hits ?? 0) >= 4 else { continue }
+                guard (weakCandidate?.hits ?? 0) >= 2 else { continue }
                 weakCandidate = nil
             }
             if !found.contains(s) { found.append(s) }

@@ -856,12 +856,19 @@ struct HomeView: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
                 SectionTitleRow(
-                    title: "7 ngày gần nhất",
+                    title: "7 ngày: bị hoàn & nhận kho",
                     icon: "chart.bar.fill",
                     iconColor: Theme.accent
                 )
-                StatusPill(text: String(format: "TB %.1f/ngày", summary.average7Days), color: Theme.accent)
+                StatusPill(text: String(format: "Nhận TB %.1f/ngày", summary.average7Days), color: Theme.accent)
             }
+            HStack(spacing: 10) {
+                Label("Bị hoàn", systemImage: "square.fill").foregroundStyle(Color.orange)
+                Label("Nhận về kho", systemImage: "square.fill").foregroundStyle(Color.green)
+                Spacer()
+            }
+            .font(.system(size: 10, weight: .semibold))
+            .labelStyle(.titleAndIcon)
 
             GeometryReader { geo in
                 let barAreaHeight: CGFloat = 56
@@ -880,24 +887,22 @@ struct HomeView: View {
                         ForEach(summary.last7Days) { day in
                             let ratio = summary.dailyRatio(for: day)
                             let barH = day.count > 0 ? max(8, CGFloat(ratio) * barAreaHeight) : 3
+                            let retRatio = summary.maxDailyCount > 0 ? Double(day.returnedCount) / Double(summary.maxDailyCount) : 0
+                            let retH = day.returnedCount > 0 ? max(8, CGFloat(retRatio) * barAreaHeight) : 3
                             VStack(spacing: 3) {
-                                Text(day.count > 0 ? "\(day.count)" : "")
+                                Text(day.returnedCount + day.count > 0 ? "\(day.returnedCount)•\(day.count)" : "")
                                     .font(.system(size: 10, weight: .bold, design: .rounded))
                                     .foregroundColor(day.isToday ? Theme.accent : .secondary)
                                     .monospacedDigit()
                                     .frame(height: 12)
 
-                                Capsule()
-                                    .fill(
-                                        day.isToday
-                                            ? LinearGradient(colors: [Theme.accent, Theme.warning], startPoint: .top, endPoint: .bottom)
-                                            : LinearGradient(
-                                                colors: [Theme.accent.opacity(day.count > 0 ? 0.55 : 0.16), Theme.accent.opacity(day.count > 0 ? 0.30 : 0.16)],
-                                                startPoint: .top,
-                                                endPoint: .bottom
-                                            )
-                                    )
-                                    .frame(maxWidth: 20, minHeight: barH, maxHeight: barH)
+                                HStack(alignment: .bottom, spacing: 2) {
+                                    Capsule().fill(Color.orange.opacity(day.returnedCount > 0 ? 0.85 : 0.2))
+                                        .frame(width: 8, height: retH)
+                                    Capsule().fill(Color.green.opacity(day.count > 0 ? 0.85 : 0.2))
+                                        .frame(width: 8, height: barH)
+                                }
+                                .frame(height: barAreaHeight, alignment: .bottom)
 
                                 Text(day.label)
                                     .font(.system(size: 10, weight: .bold))

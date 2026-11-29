@@ -54,13 +54,16 @@ public struct DailyReceiveCount: Identifiable, Equatable {
     public var label: String
     public var count: Int
     public var isToday: Bool
+    /// Số đơn bị hoàn trong ngày (theo ngày hoàn, đơn ở bảng chính) — giống biểu đồ máy tính (29/11/2026).
+    public var returnedCount: Int = 0
     public var id: Date { date }
 
-    public init(date: Date, label: String, count: Int, isToday: Bool) {
+    public init(date: Date, label: String, count: Int, isToday: Bool, returnedCount: Int = 0) {
         self.date = date
         self.label = label
         self.count = count
         self.isToday = isToday
+        self.returnedCount = returnedCount
     }
 }
 
@@ -193,6 +196,7 @@ public enum DashboardMetrics {
         }
         let daySet = Set(dayStarts)
         var dailyMap: [Date: Int] = [:]
+        var returnedMap: [Date: Int] = [:]
 
         var urgentCandidates: [(row: OrderRow, level: DeadlineLevel)] = []
         var platMap: [String: PlatformSummary] = [
@@ -203,6 +207,10 @@ public enum DashboardMetrics {
         var extraPlatNames: [String] = []
 
         for r in rows {
+            if !r.isArchived, let rdd = OrderStats.parseDate(r.rd, calendar: calendar) {
+                let d = calendar.startOfDay(for: rdd)
+                if daySet.contains(d) { returnedMap[d, default: 0] += 1 }
+            }
             if isPartialReturn(r) {
                 summary.partialReturnCount += 1
             }
@@ -291,12 +299,13 @@ public enum DashboardMetrics {
                 date: day,
                 label: shortWeekdayLabel(for: day, calendar: calendar),
                 count: c,
-                isToday: day == todayStart
+                isToday: day == todayStart,
+                returnedCount: returnedMap[day] ?? 0
             )
         }
-        summary.maxDailyCount = summary.last7Days.map { $0.count }.max() ?? 0
+        summary.maxDailyCount = summary.last7Days.map { max($0.count, $0.returnedCount) }.max() ?? 0
         summary.average7Days = summary.last7Days.isEmpty ? 0 : Double(total7) / Double(summary.last7Days.count)
-        summary.has7DayData = total7 > 0
+        summary.has7DayData = total7 > 0 || summary.last7Days.contains { $0.returnedCount > 0 }
 
         // Cảnh báo lệch số đơn với máy tính (dropped > 0 hoặc sent != rows.count).
         summary.droppedCount = max(0, stats["dropped"] ?? 0)

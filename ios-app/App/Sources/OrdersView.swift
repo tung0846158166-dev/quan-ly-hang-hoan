@@ -607,7 +607,7 @@ struct OrdersView: View {
             }
 
             if let sib = replaced[r.c] {
-                Text("⚠ Có thể sàn đã đổi mã: trùng yêu cầu hoàn với (sib.joined(separator: ", ")). Chỉ 1 kiện thì xóa dòng này.")
+                Text("⚠ Có thể sàn đã đổi mã: trùng yêu cầu hoàn với \(sib.joined(separator: ", ")). Chỉ 1 kiện thì xóa dòng này.")
                     .font(Theme.Typography.microBold)
                     .foregroundColor(.orange)
                     .lineLimit(2)

@@ -385,7 +385,9 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
         guard !found.isEmpty else { return }
         let candidates = found
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.running, self.wantsRunning else { return }
+            // 29/11/2026: camera đã tự chạy lại (quay về app) mà cờ running chưa kịp bật -> vẫn nhận mã, không bắt bấm bật
+            guard let self = self, self.wantsRunning else { return }
+            if !self.running { self.running = true; self.restReason = nil }
             let event = self.hold.observe(candidates)
             if event != .ignored { self.scheduleRelease() }
             // cùng nhãn vẫn đang giữ: không quét lại, không đứng lại; đang đứng sau nhãn khác: bỏ

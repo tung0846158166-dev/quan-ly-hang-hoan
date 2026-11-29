@@ -38,7 +38,7 @@ struct ScanView: View {
 
     @MainActor
     private func syncCameraLifecycle() {
-        if scenePhase == .background { wentBackground = true }
+        if scenePhase != .active { wentBackground = true }
         let shouldRun = isVisible && scenePhase != .background && router.tab == NotificationRouter.scanTab
         // đang chuyển trạng thái (.inactive) sau khi xuống nền: chờ .active mới bật, bật sớm iOS hay từ chối
         if shouldRun && wentBackground && scenePhase != .active { return }
@@ -51,7 +51,9 @@ struct ScanView: View {
                 Task { @MainActor in eng?.handleCameraCodes(codes) }
             }
             engine.snapshotProvider = { [weak cam] in cam?.snapshotJPEG() }
-            if !camera.running && (back || camera.restReason == nil || camera.restBySystem) {
+            if back && scenePhase == .active {
+                camera.start()   // quay về app: luôn khởi động lại sạch (bật lại kể cả khi khung hình vẫn hiện)
+            } else if !camera.running && (camera.restReason == nil || camera.restBySystem) {
                 camera.start()
             }
             UIApplication.shared.isIdleTimerDisabled = true

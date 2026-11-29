@@ -260,6 +260,25 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     [RelayCommand]
     private Task ExportSelectedAsync(string? format) => ExportAsync(SelectedRows.Select(r => r.Source).ToList(), format);
 
+    /// <summary>Excel tổng hợp sản phẩm (gộp tên/màu/size + mã đơn) của mọi đơn đang lọc — cho kế toán nhập kho.</summary>
+    [RelayCommand]
+    private async Task ExportProductSummaryAsync()
+    {
+        if (_exportService is null || IsExporting) return;
+        IsExporting = true;
+        ExportStatus = "Đang xuất...";
+        ExportStatusIsError = false;
+        try
+        {
+            var src = (SelectedRows.Count > 1 ? SelectedRows : _filtered).Select(r => r.Source).ToList();
+            var r = await _exportService.ExportProductSummaryAsync(src, SourceTableName);
+            ExportStatus = r.Message;
+            ExportStatusIsError = !r.Ok && !r.Cancelled;
+            _onNotify?.Invoke(r.Message, ExportStatusIsError);
+        }
+        finally { IsExporting = false; }
+    }
+
     private async Task ExportAsync(IReadOnlyList<Order> orders, string? format)
     {
         if (_exportService is null || IsExporting) return;

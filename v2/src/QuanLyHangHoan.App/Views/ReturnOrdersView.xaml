@@ -147,6 +147,8 @@
                             ToolTip="Xuất các dòng đang hiển thị ra Excel hoặc CSV (không có thông tin khách)">
                         <Button.ContextMenu>
                             <ContextMenu>
+                                <MenuItem Header="📦 Excel tổng hợp sản phẩm cho kế toán (gộp tên + màu + size, kèm mã đơn)" FontWeight="SemiBold" Command="{Binding PlacementTarget.DataContext.ExportProductSummaryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" ToolTip="Gộp mọi đơn đang lọc (hoặc các đơn đang chọn): mỗi dòng = một sản phẩm cùng tên, màu, size; cộng số lượng và liệt kê mã đơn" />
+                                <Separator />
                                 <MenuItem Header="Excel (.xlsx): các dòng đang hiển thị" Command="{Binding PlacementTarget.DataContext.ExportVisibleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="xlsx" />
                                 <MenuItem Header="CSV (.csv): các dòng đang hiển thị" Command="{Binding PlacementTarget.DataContext.ExportVisibleCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="csv" />
                                 <Separator />

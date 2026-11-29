@@ -64,11 +64,55 @@ public static class OrderExporter
         return s.IndexOfAny(new[] { ',', '"', '\n', '\r' }) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
     }
 
+    public static readonly string[] ProductSummaryHeaders = ["STT", "Tên sản phẩm", "Màu", "Size", "Số lượng", "Số đơn", "Mã đơn hàng"];
+
+    /// <summary>
+    /// Tổng hợp cho kế toán nhập kho (29/11/2026): gộp các dòng cùng TÊN + MÀU + SIZE (không phân biệt hoa thường / khoảng trắng thừa),
+    /// cộng số lượng, liệt kê mã đơn. Dòng cuối là tổng.
+    /// </summary>
+    public static List<List<object?>> ProductSummaryRows(IEnumerable<Order> orders)
+    {
+        static string Norm(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var groups = new Dictionary<string, (string Name, string Color, string Size, int Qty, List<string> Orders)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in orders)
+        {
+            foreach (var it in o.Items)
+            {
+                var name = Norm(it.Product);
+                if (name.Length == 0) continue;
+                var color = Norm(it.Color); var size = Norm(it.Size);
+                var key = name + "\u0001" + color + "\u0001" + size;
+                var qty = it.Qty > 0 ? it.Qty : 1;
+                if (!groups.TryGetValue(key, out var g)) g = (name, color, size, 0, new List<string>());
+                g.Qty += qty;
+                var id = string.IsNullOrWhiteSpace(o.OrderId) ? o.Track : o.OrderId;
+                if (!string.IsNullOrWhiteSpace(id) && !g.Orders.Contains(id, StringComparer.OrdinalIgnoreCase)) g.Orders.Add(id.Trim());
+                groups[key] = g;
+            }
+        }
+        var rows = new List<List<object?>> { ProductSummaryHeaders.Cast<object?>().ToList() };
+        var n = 0; var total = 0;
+        foreach (var g in groups.Values.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Color, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Size, StringComparer.CurrentCultureIgnoreCase))
+        {
+            total += g.Qty;
+            rows.Add([++n, g.Name, g.Color, g.Size, g.Qty, g.Orders.Count, string.Join(", ", g.Orders)]);
+        }
+        rows.Add(["", "TỔNG CỘNG", "", "", total, "", ""]);
+        return rows;
+    }
+
+    public static byte[] ProductSummaryXlsx(IEnumerable<Order> orders, string sheetName = "Tổng hợp sản phẩm") => RowsToXlsx(ProductSummaryRows(orders), sheetName);
+
     public static byte[] ToXlsx(IEnumerable<StoredOrder> orders, string sheetName = "Đơn hàng")
     {
         var rows = new List<List<object?>> { Headers.Cast<object?>().ToList() };
         var n = 0;
         foreach (var s in orders) rows.Add(Row(++n, s));
+        return RowsToXlsx(rows, sheetName);
+    }
+
+    public static byte[] RowsToXlsx(List<List<object?>> rows, string sheetName)
+    {
 
         var sheet = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
         for (var r = 0; r < rows.Count; r++)

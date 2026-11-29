@@ -618,7 +618,12 @@
                                     <Setter Property="FontSize" Value="12.5" />
                                     <Setter Property="Foreground" Value="{DynamicResource AlertGreenTextBrush}" />
                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                    <Setter Property="ToolTip" Value="{Binding DisplayTracking}" />
+                                    <Setter Property="ToolTip" Value="{Binding TrackingTooltip}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasReplacedHint}" Value="True">
+                                            <Setter Property="Foreground" Value="#EA580C" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>

@@ -42,6 +42,7 @@ struct OrdersView: View {
     @State private var platform = ""
     @State private var showScanner = false
     @State private var shown: [OrderRow] = []
+    @State private var replaced: [String: [String]] = [:]   // nghi sàn đổi mã vận đơn (29/11/2026)
     @State private var counts: [OrderFilter: Int] = [:]
     @State private var scanned: Set<String> = []
     @State private var platforms: [String] = []
@@ -298,11 +299,12 @@ struct OrdersView: View {
                 let field = dateField
                 let rng = Self.bounds(dateRange, from: customFrom, to: customTo)
                 let scannedNow = engine.scannedReturnCodes
-                let result = await Task.detached(priority: .userInitiated) {
-                    Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng)
+                let (result, rep) = await Task.detached(priority: .userInitiated) {
+                    (Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng), ReplacedTrack.find(rowsSnapshot))
                 }.value
                 guard !Task.isCancelled else { return }
                 shown = result.shown
+                replaced = rep
                 counts = result.counts
                 listNowMs = result.nowMs
                 scanned = scannedNow
@@ -604,6 +606,12 @@ struct OrdersView: View {
                 }
             }
 
+            if let sib = replaced[r.c] {
+                Text("⚠ Có thể sàn đã đổi mã: trùng yêu cầu hoàn với (sib.joined(separator: ", ")). Chỉ 1 kiện thì xóa dòng này.")
+                    .font(Theme.Typography.microBold)
+                    .foregroundColor(.orange)
+                    .lineLimit(2)
+            }
             // Dòng 2: sản phẩm 1 dòng (hoàn một phần chỉ hiện chip "Hoàn K/N" + tên món đã hoàn tô màu)
             if !r.n.isEmpty {
                 if isPartial {

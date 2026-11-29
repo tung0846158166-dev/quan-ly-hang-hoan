@@ -714,17 +714,19 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         var previous = new Dictionary<string, ReturnOrderRowViewModel>(StringComparer.Ordinal);
         if (policyOverride is null) foreach (var r in _allRows) previous.TryAdd(r.Source.Id, r);
         var stt = 0;
+        var replaced = QuanLyHangHoan.Core.Import.ReplacedTrackDetector.Find(orders);   // cảnh báo nghi sàn đổi mã vận đơn (29/11/2026)
         for (var i = 0; i < orders.Count; i++)
         {
             if (!MatchesScope(orders[i], scope)) continue;
             stt++;
             var fp = ReturnOrderRowViewModel.FingerprintOf(orders[i]);
+            var hint = replaced.TryGetValue(orders[i].Id, out var sib) ? QuanLyHangHoan.Core.Import.ReplacedTrackDetector.HintText(sib) : "";
             // đơn không đổi, cùng số thứ tự, dựng chưa quá 5 phút (cảnh báo theo giờ vẫn đúng): dùng lại dòng cũ -> bảng không phải vẽ lại
             if (previous.TryGetValue(orders[i].Id, out var old) && old.Stt == stt && old.Fingerprint == fp
-                && now >= old.BuiltAt && now - old.BuiltAt < RowReuseWindow)
+                && now >= old.BuiltAt && now - old.BuiltAt < RowReuseWindow && old.ReplacedHint == hint)
                 rows.Add(old);
             else
-                rows.Add(new ReturnOrderRowViewModel(orders[i], stt, now, policy, fp));
+                rows.Add(new ReturnOrderRowViewModel(orders[i], stt, now, policy, fp) { ReplacedHint = hint });
         }
         return rows;
     }

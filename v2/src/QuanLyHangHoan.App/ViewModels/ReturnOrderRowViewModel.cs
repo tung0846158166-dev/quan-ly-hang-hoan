@@ -128,6 +128,10 @@ public sealed class ReturnOrderRowViewModel
     public bool IsPartialReturn => Source.IsPartialReturn;
 
     public string DisplayTracking { get; }
+    /// <summary>Cảnh báo nghi sàn đổi mã vận đơn (rỗng = không). Xem ReplacedTrackDetector.</summary>
+    public string ReplacedHint { get; init; } = "";
+    public bool HasReplacedHint => ReplacedHint.Length > 0;
+    public string TrackingTooltip => HasReplacedHint ? DisplayTracking + Environment.NewLine + ReplacedHint : DisplayTracking;
     public string ItemsSummary { get; }
     public IReadOnlyList<ItemLine> ItemLines { get; }
     public string PartialChip { get; }

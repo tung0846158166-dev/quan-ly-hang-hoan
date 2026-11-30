@@ -1,4 +1,3 @@
-Bản 2.3.3:
-- Hàng sẵn kho: không đếm hàng quét chưa có tên ("Sản phẩm mới")
-- Gộp sản phẩm khi nạp: dòng có SKU và không SKU cùng tên/màu/size là một (hết đếm thừa)
-- Kho lưu trữ: lọc theo Loại đơn; sửa tự lưu trữ đơn đã nhận quá 24 giờ
+Bản 2.3.4:
+- Trang chủ: biểu đồ "Bị hoàn và nhận về kho mỗi ngày" tính cả Kho lưu trữ (trước đây mất số các ngày cũ)
+- Hàng sẵn kho không đếm hàng quét chưa có tên; gộp sản phẩm có/không SKU

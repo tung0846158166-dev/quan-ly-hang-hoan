@@ -238,7 +238,7 @@ public sealed partial class HomeViewModel : ObservableObject
             ComputeKpi("Tổng toàn shop", orders, now),
             ComputeKpi(PlatformNames.Shopee, orders.Where(o => o.Platform.Equals(PlatformNames.Shopee, StringComparison.OrdinalIgnoreCase)).ToList(), now),
             ComputeKpi(PlatformNames.TikTok, orders.Where(o => o.Platform.Equals(PlatformNames.TikTok, StringComparison.OrdinalIgnoreCase)).ToList(), now),
-            BuildDailyTrend(orders, now, days: 7), BuildOrderTypeBars(orders), BuildTopReasons(orders, topN: 5), BuildUrgentItems(orders, now),
+            BuildDailyTrend(WithArchived(orders, archived ?? _archivedForProducts), now, days: 7), BuildOrderTypeBars(orders), BuildTopReasons(orders, topN: 5), BuildUrgentItems(orders, now),
             items, text);
     }
 
@@ -425,7 +425,7 @@ public sealed partial class HomeViewModel : ObservableObject
         ShopeeKpi = ComputeKpi(PlatformNames.Shopee, orders.Where(o => o.Platform.Equals(PlatformNames.Shopee, StringComparison.OrdinalIgnoreCase)).ToList(), now);
         TikTokKpi = ComputeKpi(PlatformNames.TikTok, orders.Where(o => o.Platform.Equals(PlatformNames.TikTok, StringComparison.OrdinalIgnoreCase)).ToList(), now);
 
-        DailyTrendPoints = BuildDailyTrend(orders, now, days: 7);
+        DailyTrendPoints = BuildDailyTrend(WithArchived(orders, _archivedForProducts), now, days: 7);
         OrderTypeBars = BuildOrderTypeBars(orders);
         TopReasons = BuildTopReasons(orders, topN: 5);
         UrgentItems = BuildUrgentItems(orders, now);
@@ -539,6 +539,10 @@ public sealed partial class HomeViewModel : ObservableObject
             pendingValue,
             FormatMoney(pendingValue));
     }
+
+    /// <summary>30/11/2026: biểu đồ 7 ngày phải tính cả Kho lưu trữ (đơn nhận quá 24h tự dời sang đó; trước đây mất số các ngày cũ).</summary>
+    private static IReadOnlyList<Order> WithArchived(IReadOnlyList<Order> main, IReadOnlyList<Order> archived)
+        => archived.Count == 0 ? main : main.Concat(archived).ToList();
 
     private static IReadOnlyList<DailyTrendPoint> BuildDailyTrend(IReadOnlyList<Order> orders, DateTime now, int days)
     {

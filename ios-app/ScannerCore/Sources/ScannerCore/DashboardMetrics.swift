@@ -207,7 +207,8 @@ public enum DashboardMetrics {
         var extraPlatNames: [String] = []
 
         for r in rows {
-            if !r.isArchived, let rdd = OrderStats.parseDate(r.rd, calendar: calendar) {
+            // 30/11/2026: tính cả đơn đã lưu trữ (đơn nhận quá 24h tự vào lưu trữ; trước đây mất số các ngày cũ)
+            if let rdd = OrderStats.parseDate(r.rd, calendar: calendar) {
                 let d = calendar.startOfDay(for: rdd)
                 if daySet.contains(d) { returnedMap[d, default: 0] += 1 }
             }

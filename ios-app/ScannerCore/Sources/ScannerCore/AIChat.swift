@@ -179,7 +179,7 @@ public final class AIChatService {
         for round in 0..<Self.maxRounds {
             // 2 vòng cuối: cấm gọi thêm công cụ, buộc chốt đáp án từ dữ liệu đã có.
             var body: [String: Any] = ["messages": msgs, "tools": toolsObj, "tool_choice": round >= Self.maxRounds - 2 ? "none" : "auto", "temperature": 0.1]
-            Self.shrinkToBudget(&body)
+            Self.shrinkToBudget(&body, currentFrom: 1 + history.count)
             let (message, ep) = try await postWithFallback(body)
             if !used.contains(ep.label) { used.append(ep.label) }
             let calls = message["tool_calls"] as? [[String: Any]] ?? []
@@ -263,11 +263,15 @@ public final class AIChatService {
     }
 
     /// Nếu yêu cầu quá lớn: bỏ bớt lịch sử cũ, rồi chỉ giữ 3 công cụ cốt lõi. Không bao giờ bỏ câu hỏi hiện tại.
-    static func shrinkToBudget(_ body: inout [String: Any]) {
+    /// `currentFrom` = vị trí câu hỏi hiện tại (1 + số tin lịch sử): từ đó trở đi KHÔNG bao giờ bỏ.
+    /// 30/11/2026: trước đây bỏ cả câu hỏi hiện tại + lượt gọi công cụ -> AI nhận kết quả mà không biết câu hỏi, trả lời chào chung chung.
+    static func shrinkToBudget(_ body: inout [String: Any], currentFrom: Int) {
         if estimateTokens(body) <= tokenBudget { return }
         if var msgs = body["messages"] as? [[String: Any]] {
-            while estimateTokens(body) > tokenBudget, msgs.count > 3, let role = msgs[1]["role"] as? String, role == "user" || role == "assistant" {
+            var keep = currentFrom
+            while estimateTokens(body) > tokenBudget, keep > 1, msgs.count > 1 {
                 msgs.remove(at: 1)
+                keep -= 1
                 body["messages"] = msgs
             }
         }

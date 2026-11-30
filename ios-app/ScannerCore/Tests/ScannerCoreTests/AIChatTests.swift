@@ -399,4 +399,23 @@ final class AIChatTests: XCTestCase {
         XCTAssertNil(row["qty"])
         XCTAssertFalse(json.contains("0987654321"))
     }
+
+    /// 30/11/2026: rút gọn chỉ bỏ LỊCH SỬ cũ, không bao giờ bỏ câu hỏi hiện tại / lượt gọi công cụ.
+    func testShrinkKeepsCurrentQuestion() {
+        let big = String(repeating: "x", count: 20000)
+        var body: [String: Any] = ["tools": [Any](), "messages": [
+            ["role": "system", "content": "sys"],
+            ["role": "user", "content": "cau cu"],
+            ["role": "assistant", "content": "dap cu"],
+            ["role": "user", "content": "hom qua nhan bao nhieu don?"],
+            ["role": "assistant", "content": "", "tool_calls": [Any]()],
+            ["role": "tool", "content": big],
+        ]]
+        AIChatService.shrinkToBudget(&body, currentFrom: 3)
+        let left = (body["messages"] as? [[String: Any]] ?? []).compactMap { $0["content"] as? String }
+        XCTAssertEqual(left.first, "sys")
+        XCTAssertTrue(left.contains("hom qua nhan bao nhieu don?"))
+        XCTAssertFalse(left.contains("cau cu"))
+        XCTAssertEqual(left.count, 4)
+    }
 }

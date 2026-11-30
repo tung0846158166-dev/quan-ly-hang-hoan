@@ -564,6 +564,43 @@ export class ShopDO extends DurableObject<Env> {
         if (p.extra?.purged) fail(409, "conflict", "Đơn đã bị xóa vĩnh viễn, không khôi phục được.");
         p.isDeleted = false; p.deletedAt = ""; p.deletedFrom = "";
       });
+      case "absorb": {
+        // GỘP BẢN TRÙNG (chủ dự án 30/11/2026): chỉ chủ cửa hàng. `id` = bản ĐÃ NHẬN giữ lại, `from` = bản chưa nhận thừa CÙNG mã vận đơn.
+        // Bản giữ được bổ sung mã đơn thật / tên sản phẩm / mã yêu cầu / mã vận đơn (giữ ngày nhận, ảnh); bản thừa xóa MỀM (khôi phục được).
+        this.requireOwner(dev);
+        const stale = this.need(op.from);
+        const own = (x: Parcel) => new Set(codesOf(x).filter((c) => c.kind === "own").map((c) => c.code));
+        const keeper = this.need(op.id);
+        const keepCodes = own(keeper), staleCodes = own(stale);
+        if (stale.isDeleted) fail(409, "conflict", "Bản thừa đã ở mục Đã xóa.");
+        if (stale.status === ReceiveStatus.received) fail(409, "conflict", "Bản thừa đã nhận kho: không gộp.");
+        // hai kiểu: (1) chung mã vận đơn, bản giữ ĐÃ nhận; (2) Shopee ĐỔI MÃ: cùng mã đơn + lúc yêu cầu + sản phẩm/màu/size/số lượng (bản giữ = mã mới)
+        const sig = (x: Parcel) => x.items.map((i) => [i.product, i.color, i.size].map((v) => v.normalize("NFC").trim().toLowerCase().replace(/s+/g, " ")).join("|") + "|" + i.qty).sort().join("#");
+        const replaced = keeper.platform === "Shopee" && stale.platform === "Shopee" && !!stale.orderId && stale.orderId.trim().toUpperCase() === keeper.orderId.trim().toUpperCase()
+          && !!stale.returnDate && stale.returnDate.trim() === keeper.returnDate.trim() && !!sig(stale) && sig(stale) === sig(keeper);
+        const shared = [...staleCodes].some((c) => keepCodes.has(c));
+        if (!replaced && !shared) fail(409, "conflict", "Hai bản không chung mã vận đơn và không phải đổi mã: không gộp.");
+        const res = this.opMutate(op, dev, "absorb", (p) => {
+          if (p.isDeleted || (!replaced && p.status !== ReceiveStatus.received)) fail(409, "conflict", "Bản giữ lại phải là bản đã nhận, chưa xóa.");
+          const up = (s: string) => s.trim().toUpperCase();
+          const placeholderId = !p.orderId || [p.track, p.returnTrack, p.forwardTrack, p.altTrack].some((t) => t && up(t) === up(p.orderId));
+          if (!placeholderId && stale.orderId && up(stale.orderId) !== up(p.orderId)) fail(409, "conflict", "Khác mã đơn: không gộp.");
+          if (placeholderId && stale.orderId) p.orderId = stale.orderId;
+          if (!p.returnOrderId && stale.returnOrderId) p.returnOrderId = stale.returnOrderId;
+          for (const k of ["returnTrack", "forwardTrack", "carrier", "shipDate", "orderType", "platformStatus", "preOrder"] as const)
+            if (!p[k] && stale[k]) p[k] = stale[k];
+          if (!p.price && stale.price) p.price = stale.price;
+          const ph = /Sản phẩm mới|Chưa rõ sản phẩm/;
+          if (!p.items.some((i) => i.product && !ph.test(i.product)) && stale.items.some((i) => i.product)) p.items = stale.items.map((i) => ({ ...i }));
+          p.trackingCodes = [...new Set([...p.trackingCodes, ...stale.trackingCodes, stale.track, stale.returnTrack].filter((x) => !!x))];   // mã cũ quét vẫn ra
+        });
+        const before = JSON.parse(JSON.stringify(stale)) as Parcel;
+        stale.isDeleted = true; stale.deletedAt = vnTime(Date.now()); stale.deletedFrom = stale.isArchived ? "Kho lưu trữ" : "Bảng chính";
+        stale.note = (stale.note ? stale.note + " · " : "") + "Gộp trùng vào kiện đã nhận";
+        this.writeParcel(stale);
+        this.audit(dev.deviceId, "absorbed", stale.id, diffOf(before, stale, "before"), { ...diffOf(before, stale, "after"), into: String(op.id) });
+        return res;
+      }
       case "purge": {
         // XÓA VĨNH VIỄN (chủ dự án 28/11/2026): chỉ chủ cửa hàng, chỉ đơn ĐÃ ở mục Đã xóa. Đánh dấu extra.purged (không còn hiện ở đâu,
         // không khôi phục từ app), gỡ mã khỏi bảng tra (quét / nạp lại = như chưa từng có). Dữ liệu vẫn còn trong bản sao lưu hằng ngày.

@@ -149,6 +149,7 @@ public static class TikTokMerger
             var incoming = ParcelMerge.ToOrder(raw);
 
             var all = ParcelMatching.FindAllMatchIndexes(main, incoming);
+            if (all.Count == 0) { var fw = ParcelMatching.FindForwardOnlyWithRequestIndexes(main, incoming); if (fw.Count == 1) all = fw; }
             if (all.Count > 1)
             {
                 outcome.Ambiguous.Add(new AmbiguousParcel(incoming.Platform, incoming.OrderId, incoming.Track, incoming.ReturnOrderId, all.Count));

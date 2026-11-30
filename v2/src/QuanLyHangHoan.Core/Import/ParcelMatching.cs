@@ -73,6 +73,16 @@ public static class ParcelMatching
         return count == 1 ? found : -1;
     }
 
+    /// <summary>30/11/2026 (= matching.ts findForwardOnlyWithRequestIndexes): kiện TikTok cũ có mã yêu cầu + chỉ mã giao; dòng mới cùng mã đơn mang mã hoàn kèm mã giao trùng, không mang mã yêu cầu -> cùng kiện. Chỉ dùng khi so khớp thường không ra kiện nào.</summary>
+    public static IReadOnlyList<int> FindForwardOnlyWithRequestIndexes(IReadOnlyList<Order> orders, Order incoming)
+    {
+        static bool Tt(string? p) => (p ?? "").Contains("tiktok", StringComparison.OrdinalIgnoreCase);
+        if (ReturnParcelId(incoming).Length > 0 || !Tt(incoming.Platform)) return [];
+        var fwd = Clean(incoming.ForwardTrack); var oid = Up(incoming.OrderId);
+        if (fwd.Length == 0 || oid.Length == 0 || Clean(incoming.ReturnTrack).Length == 0) return [];
+        return Enumerable.Range(0, orders.Count).Where(i => { var o = orders[i]; return Tt(o.Platform) && Up(o.OrderId) == oid && ReturnParcelId(o).Length > 0 && Clean(o.ReturnTrack).Length == 0 && Clean(First(o.Track, o.ForwardTrack)) == fwd; }).ToList();
+    }
+
     /// <summary>Số kiện khớp (để báo "nhập nhằng" thay vì im lặng khi &gt; 1).</summary>
     public static IReadOnlyList<int> FindAllMatchIndexes(IReadOnlyList<Order> orders, Order incoming) =>
         Enumerable.Range(0, orders.Count).Where(i => IsSameReturnParcel(orders[i], incoming)).ToList();

@@ -151,3 +151,47 @@ export function findTracklessSameOrderIndex(
   }
   return -1;
 }
+
+/**
+ * 30/11/2026 (ảnh trùng TikTok): kiện cũ có mã yêu cầu trả + chỉ mã GIAO (chưa mã hoàn); dòng mới (Salework) cùng mã đơn, mang mã hoàn
+ * KÈM mã giao trùng mã của kiện cũ nhưng KHÔNG mang mã yêu cầu -> là cùng kiện. Chỉ dùng khi so khớp thường không ra kiện nào;
+ * trả về mọi ứng viên (người gọi chỉ nhận khi đúng MỘT).
+ */
+export function findForwardOnlyWithRequestIndexes(orders: readonly MatchParcel[], incoming: MatchParcel): number[] {
+  const tt = (p?: string) => /tiktok/i.test(p ?? "");
+  if (returnParcelId(incoming) || !tt(incoming.platform)) return [];   // chỉ TikTok (sàn khác giữ nguyên quy tắc cũ)
+  const fwd = clean(incoming.forwardTrack), oid = up(incoming.orderId);
+  if (!fwd || !oid || !clean(incoming.returnTrack)) return [];
+  const out: number[] = [];
+  orders.forEach((o, i) => {
+    if (tt(o.platform) && up(o.orderId) === oid && returnParcelId(o) && !clean(o.returnTrack) && clean(first(o.track, o.forwardTrack)) === fwd) out.push(i);
+  });
+  return out;
+}
+
+/**
+ * 30/11/2026 (chủ dự án chọn): Shopee ĐỔI MÃ VẬN ĐƠN HOÀN cho cùng yêu cầu trả. Dòng mới (Shopee, có mã vận đơn) không khớp kiện nào; kiện cũ
+ * cùng mã đơn + CÙNG lúc yêu cầu trả (returnDate) + CÙNG sản phẩm/màu/size/số lượng, CHƯA nhận, đang mang mã vận đơn khác -> là đổi mã.
+ * Trả mọi ứng viên; người gọi chỉ ghi đè khi đúng MỘT (khác lúc yêu cầu / khác sản phẩm = kiện khác, giữ tách).
+ */
+export interface ReplaceParcel extends MatchParcel { returnDate?: string; status?: string; items?: { product: string; color: string; size: string; qty: number }[] }
+export function findReplacedTrackIndexes(orders: readonly ReplaceParcel[], incoming: ReplaceParcel): number[] {
+  if (incoming.platform !== "Shopee") return [];
+  const oid = up(incoming.orderId), rd = (incoming.returnDate ?? "").trim();
+  const newTrack = clean(first(incoming.returnTrack, incoming.track));
+  if (!oid || !rd || !newTrack) return [];
+  const norm = (s: string) => s.normalize("NFC").trim().toLowerCase().replace(/s+/g, " ");
+  const sig = (p: ReplaceParcel) => (p.items ?? []).map((i) => norm(i.product) + "|" + norm(i.color) + "|" + norm(i.size) + "|" + i.qty).sort().join("#");
+  const want = sig(incoming);
+  if (!want) return [];
+  const out: number[] = [];
+  orders.forEach((o, i) => {
+    if (o.platform !== "Shopee" || up(o.orderId) !== oid || (o.returnDate ?? "").trim() !== rd) return;
+    if (o.status === "Hàng đã trả") return;
+    const old = clean(first(o.returnTrack, o.track));
+    if (!old || old === newTrack) return;
+    if (returnParcelId(o) && returnParcelId(incoming) && returnParcelId(o) !== returnParcelId(incoming)) return;
+    if (sig(o) === want) out.push(i);
+  });
+  return out;
+}

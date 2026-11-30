@@ -5,7 +5,7 @@
  * không đụng trường kho nhập tay (trạng thái nhận, ngày nhận, giờ về do quét, ảnh, ghi chú của tôi, theo dõi).
  * Kiểm chứng: cloud/golden/merge-vectors.json do CHÍNH bản C# sinh ra.
  */
-import { cleanTrackingCode, findAllMatchIndexes, findShopeeTracklessSameOrderIndexes, findTracklessSameOrderIndex, isCodelessShopeeOfKnownOrder, isSameReturnParcel } from "./matching";
+import { cleanTrackingCode, findAllMatchIndexes, findShopeeTracklessSameOrderIndexes, findTracklessSameOrderIndex, isCodelessShopeeOfKnownOrder, isSameReturnParcel, findForwardOnlyWithRequestIndexes, findReplacedTrackIndexes } from "./matching";
 
 export interface MItem {
   product: string; color: string; size: string; qty: number; returnedQty: number;
@@ -476,9 +476,25 @@ export function applyImport(main: MOrder[], others: readonly OtherEntry[], parce
   today: string, year: number, newId: () => string, kind: NewRowKind = "shopee"): MergeOutcome {
   const out: MergeOutcome = { added: [], updated: [], enrichedArchived: [], ambiguous: [], skippedArchivedUnchanged: 0, skippedDeleted: 0, enriched: 0, skippedCodeless: 0 };
   const index = buildIndex(others);
+  const addedNow = new Set<string>();
+  const batchCodes = new Set<string>();
+  for (const r of parcels) for (const v of [r.track, r.returnTrack, r.altTrack, ...(r.trackingCodes ?? [])]) { const k = cleanTrackingCode(v); if (k) batchCodes.add(k); }
   for (const raw of parcels) {
     const incoming = toOrder(raw, "");
-    const all = findAllMatchIndexes(main, incoming);
+    let all = findAllMatchIndexes(main, incoming);
+    if (all.length === 0) { const fw = findForwardOnlyWithRequestIndexes(main, incoming); if (fw.length === 1) all = fw; }
+    if (all.length === 0) {
+      // Shopee đổi mã vận đơn hoàn (30/11/2026): ghi mã mới vào kiện cũ, mã cũ giữ trong trackingCodes (quét mã cũ vẫn ra)
+      // chỉ so với kiện đã có TRƯỚC lượt này, và mã cũ KHÔNG còn trong lượt này (cùng lượt có cả hai mã = hai kiện A/B thật)
+      const rp = findReplacedTrackIndexes(main, incoming).filter((i) => !addedNow.has(main[i]!.id)
+        && !batchCodes.has(cleanTrackingCode(main[i]!.returnTrack || main[i]!.track)));
+      if (rp.length === 1) {
+        const o = main[rp[0]!]!;
+        o.trackingCodes = uniq([...o.trackingCodes, o.track, o.returnTrack].filter((x) => !!x));
+        o.track = incoming.track || incoming.returnTrack; if (o.returnTrack) o.returnTrack = incoming.returnTrack || incoming.track;
+        all = [rp[0]!];
+      }
+    }
     if (all.length > 1) {
       out.ambiguous.push({ platform: incoming.platform, orderId: incoming.orderId, track: incoming.track, returnOrderId: incoming.returnOrderId, candidates: all.length, orderConflict: false });
       continue;
@@ -535,6 +551,7 @@ export function applyImport(main: MOrder[], others: readonly OtherEntry[], parce
     const row = newRow(raw, today, newId(), kind);
     main.push(row);
     out.added.push(row);
+    addedNow.add(row.id);
   }
   return out;
 }

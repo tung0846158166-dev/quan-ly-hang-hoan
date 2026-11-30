@@ -1323,3 +1323,55 @@ describe("trang web thử trên máy (27/11/2026): CORS + thiết bị loại we
     expect(me.data.role).toBe("staff");
   }, 30_000);
 });
+
+describe("gộp bản trùng (30/11/2026)", () => {
+  it("bản đã nhận nhận mã đơn + sản phẩm từ bản thừa; bản thừa xóa mềm; chỉ chủ shop; khác mã vận đơn thì không gộp", async () => {
+    await importParcels([
+      parcel("k1", { orderId: "SPXVN000000881", track: "SPXVN000000881", status: "Hàng đã trả", recvDate: "09/11/2026 23:11:17", items: [{ product: "Sản phẩm mới (Quét)", color: "", size: "", qty: 1 }] }),
+      parcel("d1", { orderId: "2611000TEST001", track: "SPXVN000000881", status: "Chưa trả", items: [{ product: "Áo thử", color: "Đen", size: "L", qty: 1 }] }),
+      parcel("z1", { orderId: "2611000TEST002", track: "SPXVN000000882", status: "Chưa trả" }),
+    ]);
+    const op = (id: string, from: string, token = owner) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "absorb", id, from }] }, token);
+    expect((await op("k1", "d1", phoneA)).data.results[0].ok).toBe(false);
+    expect((await op("k1", "z1")).data.results[0].ok).toBe(false);
+    expect((await op("k1", "d1")).data.results[0].ok).toBe(true);
+    const ch = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel");
+    const k = ch.find((c) => c.parcel.id === "k1").parcel, d = ch.find((c) => c.parcel.id === "d1").parcel;
+    expect(k.orderId).toBe("2611000TEST001");
+    expect(k.items[0].product).toBe("Áo thử");
+    expect(k.recvDate).toBe("09/11/2026 23:11:17");
+    expect(k.status).toBe("Hàng đã trả");
+    expect(d.isDeleted).toBe(true);
+  }, 60000);
+});
+
+describe("Shopee đổi mã vận đơn hoàn khi nạp (30/11/2026)", () => {
+  it("cùng mã đơn + lúc yêu cầu + sản phẩm: ghi đè mã mới vào kiện cũ, quét mã cũ vẫn ra", async () => {
+    const items = [{ product: "Áo thử", color: "Đen", size: "L", qty: 1 }];
+    const sp = (track: string) => ({ platform: "Shopee", orderId: "2611000TEST009", track, returnDate: "25/11/2026 14:59", platformStatus: "Đã đồng ý", items });
+    const send = (p: unknown) => call("POST", "/import/sheet", { signature: crypto.randomUUID(), parcels: [p] }, undefined, { "X-Import-Key": "test-import-key" });
+    expect((await send(sp("SPXVN000000911"))).data.added).toBe(1);
+    expect((await send(sp("SPXVN000000912"))).data.added).toBe(0);
+    const live = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[])
+      .filter((c) => c.type === "parcel" && c.parcel.orderId === "2611000TEST009" && !c.parcel.isDeleted);
+    expect(live.length).toBe(1);
+    expect(live[0].parcel.track).toBe("SPXVN000000912");
+    expect((await scan(phoneA, "SPXVN000000911")).res.result.outcome).not.toBe("not_found");
+  }, 60000);
+});
+
+describe("gộp cặp Shopee đổi mã đang có (30/11/2026)", () => {
+  it("cùng mã đơn + lúc yêu cầu + sản phẩm: giữ bản mã mới, mã cũ vào trackingCodes, bản cũ xóa mềm; khác lúc yêu cầu thì từ chối", async () => {
+    await importParcels([
+      parcel("o1", { orderId: "2611000TEST010", track: "SPXVN000000921", returnDate: "25/11/2026 14:59" }),
+      parcel("n1", { orderId: "2611000TEST010", track: "SPXVN000000922", returnDate: "25/11/2026 14:59" }),
+      parcel("x9", { orderId: "2611000TEST010", track: "SPXVN000000923", returnDate: "28/11/2026 10:00" }),
+    ]);
+    const op = (id: string, from: string) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "absorb", id, from }] }, owner);
+    expect((await op("n1", "x9")).data.results[0].ok).toBe(false);
+    expect((await op("n1", "o1")).data.results[0].ok).toBe(true);
+    const ch = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel");
+    expect(ch.find((c) => c.parcel.id === "n1").parcel.trackingCodes).toContain("SPXVN000000921");
+    expect(ch.find((c) => c.parcel.id === "o1").parcel.isDeleted).toBe(true);
+  }, 60000);
+});

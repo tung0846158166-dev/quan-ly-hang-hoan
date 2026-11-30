@@ -38,7 +38,7 @@ public static class ReceivedStock
                 if (mixed && item.ReturnedQty <= 0) continue;
                 var units = mixed ? item.ReturnedQty : (item.Qty > 0 ? item.Qty : 1);
                 var raw = Clean(item.Product);
-                if (raw.Length == 0 || raw.StartsWith("Chưa rõ sản phẩm", StringComparison.OrdinalIgnoreCase)) continue;
+                if (raw.Length == 0 || raw.StartsWith("Chưa rõ sản phẩm", StringComparison.OrdinalIgnoreCase) || raw.StartsWith("Sản phẩm mới (", StringComparison.Ordinal)) continue;   // 30/11/2026: bỏ cả hàng quét giữ chỗ chưa có tên
                 var premium = ProductStatistics.IsPremium(raw, item);
                 var name = ProductStatistics.StripPremium(raw);
                 var fk = families.Key(name);

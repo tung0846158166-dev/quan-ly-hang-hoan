@@ -1375,3 +1375,18 @@ describe("gộp cặp Shopee đổi mã đang có (30/11/2026)", () => {
     expect(ch.find((c) => c.parcel.id === "o1").parcel.isDeleted).toBe(true);
   }, 60000);
 });
+
+describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
+  it("bỏ dòng không SKU trùng dòng có SKU; khác size giữ; chỉ chủ shop", async () => {
+    await importParcels([parcel("q1", { items: [
+      { product: "Áo thử", color: "Xanh", size: "M", qty: 1, returnedQty: 0, skuId: "111" },
+      { product: "Áo thử", color: "Xanh", size: "M", qty: 1, returnedQty: 0 },
+      { product: "Áo thử", color: "Xanh", size: "L", qty: 1, returnedQty: 0 },
+    ] })]);
+    const op = (token = owner) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "dedupeItems", id: "q1" }] }, token);
+    expect((await op(phoneA)).data.results[0].ok).toBe(false);
+    expect((await op()).data.results[0].ok).toBe(true);
+    const p = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "q1").parcel;
+    expect(p.items.map((i: any) => i.size + (i.skuId ? "+" : ""))).toEqual(["M+", "L"]);
+  }, 60000);
+});

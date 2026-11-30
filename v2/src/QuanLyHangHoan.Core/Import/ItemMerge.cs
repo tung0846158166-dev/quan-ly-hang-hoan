@@ -44,7 +44,9 @@ public static class ItemMerge
         if (items.Count < 2) return items;
         var info = items.Select(it => new Info { It = it, Name = Nm(it.Product), Color = Nm(it.Color), Size = Nm(it.Size), Sku = SkuOf(it) }).ToList();
         var output = new List<Info>();
-        bool Same(Info a, Info b) => (a.Sku.Length > 0 || b.Sku.Length > 0) ? (a.Sku.Length > 0 && a.Sku == b.Sku)
+        // 30/11/2026: dòng CÓ SKU và dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (2 nguồn nạp cùng đơn) — trước đây thành 2 dòng, đếm thừa.
+        // Cả hai cùng có SKU thì vẫn so SKU (khách mua 2 mẫu khác SKU giữ 2 dòng).
+        bool Same(Info a, Info b) => (a.Sku.Length > 0 && b.Sku.Length > 0) ? a.Sku == b.Sku
             : (a.Color == b.Color && a.Size == b.Size && Compat(a.Name, b.Name));
 
         foreach (var x in info.Where(i => i.HasVariant).Concat(info.Where(i => !i.HasVariant)))

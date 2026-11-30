@@ -215,7 +215,8 @@ export function dedupeItems(items: MItem[]): MItem[] {
     return { it, name: nm(it.product), color, size, sku: skuOf(it), qty: 0, hasVariant: color.length > 0 || size.length > 0 };
   });
   const output: Info[] = [];
-  const same = (a: Info, b: Info) => (a.sku || b.sku) ? (a.sku.length > 0 && a.sku === b.sku) : (a.color === b.color && a.size === b.size && compat(a.name, b.name));
+  // 30/11/2026 (= ItemMerge.cs): dòng CÓ SKU + dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (trước đây thành 2 dòng, đếm thừa); cả hai có SKU thì so SKU
+  const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku : (a.color === b.color && a.size === b.size && compat(a.name, b.name));
   for (const x of [...info.filter((i) => i.hasVariant), ...info.filter((i) => !i.hasVariant)]) {
     const qty = x.it.qty > 0 ? x.it.qty : 1;
     if (!x.hasVariant && !x.sku) {

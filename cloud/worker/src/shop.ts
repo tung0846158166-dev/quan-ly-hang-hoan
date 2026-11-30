@@ -564,6 +564,22 @@ export class ShopDO extends DurableObject<Env> {
         if (p.extra?.purged) fail(409, "conflict", "Đơn đã bị xóa vĩnh viễn, không khôi phục được.");
         p.isDeleted = false; p.deletedAt = ""; p.deletedFrom = "";
       });
+      case "dedupeItems": {
+        // DỌN DÒNG LẶP (chủ dự án 30/11/2026): chỉ chủ cửa hàng. Bỏ dòng KHÔNG SKU khi có dòng CÓ SKU cùng tên/màu/size (mỗi dòng có SKU "ăn" tối đa một dòng không SKU).
+        this.requireOwner(dev);
+        return this.opMutate(op, dev, "dedupeItems", (p) => {
+          const k = (i: Parcel["items"][number]) => [i.product, i.color, i.size].map((v) => (v ?? "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ")).join("|");
+          const sku = (i: Parcel["items"][number]) => String((i as { skuId?: string; sku?: string }).skuId ?? (i as { sku?: string }).sku ?? "").trim();
+          const spare = new Map<string, number>();
+          for (const i of p.items) if (sku(i)) spare.set(k(i), (spare.get(k(i)) ?? 0) + 1);
+          p.items = p.items.filter((i) => {
+            if (sku(i)) return true;
+            const n = spare.get(k(i)) ?? 0;
+            if (n > 0) { spare.set(k(i), n - 1); return false; }
+            return true;
+          });
+        });
+      }
       case "absorb": {
         // GỘP BẢN TRÙNG (chủ dự án 30/11/2026): chỉ chủ cửa hàng. `id` = bản ĐÃ NHẬN giữ lại, `from` = bản chưa nhận thừa CÙNG mã vận đơn.
         // Bản giữ được bổ sung mã đơn thật / tên sản phẩm / mã yêu cầu / mã vận đơn (giữ ngày nhận, ảnh); bản thừa xóa MỀM (khôi phục được).

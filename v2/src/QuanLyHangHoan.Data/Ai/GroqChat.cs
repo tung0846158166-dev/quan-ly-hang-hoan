@@ -154,7 +154,7 @@ public sealed class AiChatService : IAiChat
                     ["tool_choice"] = round >= MaxRounds - 2 ? "none" : "auto",
                     ["temperature"] = 0.1,
                 };
-                ShrinkToBudget(body);
+                ShrinkToBudget(body, 1 + _history.Count);
                 var (message, used) = await PostWithFallbackAsync(body, ct).ConfigureAwait(false);
                 if (!usedModels.Contains(used.Label)) usedModels.Add(used.Label);
                 var calls = message["tool_calls"] as JsonArray;
@@ -202,13 +202,17 @@ public sealed class AiChatService : IAiChat
     internal static int EstimateTokens(JsonObject body) => (int)(body.ToJsonString(AiOrderTools.Json).Length / 2.8);
 
     /// <summary>Nếu yêu cầu quá lớn: bỏ bớt lịch sử cũ, rồi chỉ giữ 3 công cụ cốt lõi. Không bao giờ bỏ câu hỏi hiện tại.</summary>
-    private static void ShrinkToBudget(JsonObject body)
+    /// <param name="currentFrom">vị trí câu hỏi hiện tại trong messages (= 1 + số tin lịch sử): từ đó trở đi KHÔNG bao giờ bỏ.</param>
+    internal static void ShrinkToBudget(JsonObject body, int currentFrom)
     {
         if (EstimateTokens(body) <= TokenBudget) return;
         var msgs = (JsonArray)body["messages"]!;
-        // 1. bỏ lịch sử cũ (giữ system + vài tin cuối, kể cả tin công cụ của lượt hiện tại)
-        while (EstimateTokens(body) > TokenBudget && msgs.Count > 3 && msgs[1]!["role"]!.GetValue<string>() is "user" or "assistant")
+        // 1. chỉ bỏ LỊCH SỬ cũ. 30/11/2026: trước đây bỏ cả câu hỏi hiện tại + lượt gọi công cụ -> AI nhận kết quả mà không biết câu hỏi, trả lời chào chung chung
+        while (EstimateTokens(body) > TokenBudget && currentFrom > 1)
+        {
             msgs.RemoveAt(1);
+            currentFrom--;
+        }
         if (EstimateTokens(body) <= TokenBudget) return;
         // 2. chỉ giữ công cụ cốt lõi
         if (body["tools"] is JsonArray tools)

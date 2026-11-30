@@ -1,3 +1,4 @@
-Bản 2.3.4:
-- Trang chủ: biểu đồ "Bị hoàn và nhận về kho mỗi ngày" tính cả Kho lưu trữ (trước đây mất số các ngày cũ)
-- Hàng sẵn kho không đếm hàng quét chưa có tên; gộp sản phẩm có/không SKU
+Bản 2.3.5:
+- Trợ lý AI: sửa lỗi câu hỏi dài bị cắt mất câu hỏi nên AI trả lời chung chung "Tôi là trợ lý..."
+- Trợ lý AI: tra đơn không kể kiện đã xóa (bản trùng đã gộp)
+- Biểu đồ 7 ngày ở Trang chủ tính cả Kho lưu trữ

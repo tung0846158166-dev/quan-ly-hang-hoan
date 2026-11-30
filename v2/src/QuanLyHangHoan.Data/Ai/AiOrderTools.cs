@@ -655,7 +655,10 @@ public sealed partial class AiOrderTools
     {
         var code = Str(a, "code") ?? "";
         if (code.Length < 3) return Error("Mã cần tìm quá ngắn (tối thiểu 3 ký tự).");
-        return Rows(FindByCode(code).Select(s => s.Order).ToList(), 10);
+        // 30/11/2026: bỏ kiện ĐÃ XÓA (vd bản trùng đã gộp) khỏi kết quả — trước đây AI kể chúng như kiện đang chờ; chỉ khi mã CHỈ còn ở mục Đã xóa mới trả về
+        var found = FindByCode(code).ToList();
+        var live = found.Where(s => !s.IsDeleted).ToList();
+        return Rows((live.Count > 0 ? live : found).Select(s => s.Order).ToList(), 10);
     }
 
     private IEnumerable<StoredOrder> FindByCode(string code) => Load().Where(s =>

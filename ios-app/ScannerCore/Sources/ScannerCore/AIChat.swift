@@ -265,6 +265,7 @@ public final class AIChatService {
     /// Nếu yêu cầu quá lớn: bỏ bớt lịch sử cũ, rồi chỉ giữ 3 công cụ cốt lõi. Không bao giờ bỏ câu hỏi hiện tại.
     /// `currentFrom` = vị trí câu hỏi hiện tại (1 + số tin lịch sử): từ đó trở đi KHÔNG bao giờ bỏ.
     /// 30/11/2026: trước đây bỏ cả câu hỏi hiện tại + lượt gọi công cụ -> AI nhận kết quả mà không biết câu hỏi, trả lời chào chung chung.
+    // (bản dựng 30/11/2026: gồm sửa rút gọn + biểu đồ 7 ngày)
     static func shrinkToBudget(_ body: inout [String: Any], currentFrom: Int) {
         if estimateTokens(body) <= tokenBudget { return }
         if var msgs = body["messages"] as? [[String: Any]] {

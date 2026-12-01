@@ -121,7 +121,7 @@
                             <DataTrigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="264" Duration="0:0:0.16">
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="318" Duration="0:0:0.16">
                                             <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
                                         </DoubleAnimation>
                                     </Storyboard>
@@ -140,6 +140,48 @@
             </Border.Style>
             <DockPanel LastChildFill="True" ClipToBounds="True">
                 <!-- Brand Header -->
+                <!-- Cột TRẮNG bên phải (đặc trưng của mẫu Glassy Sidebar, 01/12/2026): nút nhanh + tên trang viết dọc; mục đang chọn nối liền vào cột này -->
+                <Border DockPanel.Dock="Right" Width="54" Background="#F7F9FD" CornerRadius="0,27,27,0"
+                        Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                    <DockPanel Margin="0,14,0,16">
+                        <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center">
+                            <Border Width="38" Height="38" CornerRadius="12" Cursor="Hand" MouseLeftButtonUp="RailRefresh_Click" ToolTip="Làm mới dữ liệu">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#5B8DEF" Offset="0" />
+                                        <GradientStop Color="#2C5FD1" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.35" Color="#2C5FD1" />
+                                </Border.Effect>
+                                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#FFFFFF"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border Width="34" Height="34" CornerRadius="17" Margin="0,16,0,0" Background="#EEF2F8" Cursor="Hand" MouseLeftButtonUp="RailNew_Click" ToolTip="Bảng đơn mới">
+                                <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7B8798"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border Width="34" Height="34" CornerRadius="17" Margin="0,12,0,0" Background="#EEF2F8" Cursor="Hand" MouseLeftButtonUp="SidebarSearch_Click" ToolTip="Tìm đơn (Ctrl+K)">
+                                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7B8798"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <Border Width="34" Height="34" CornerRadius="17" Margin="0,12,0,0" Background="#EEF2F8" Cursor="Hand" MouseLeftButtonUp="RailBell_Click" ToolTip="Thông báo">
+                                <TextBlock Text="&#xEA8F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7B8798"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock DockPanel.Dock="Bottom" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                   Text="{Binding SelectedNavigation.Title}" FontSize="10.5" FontWeight="Bold" Foreground="#B3BCCB"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="260">
+                            <TextBlock.LayoutTransform>
+                                <RotateTransform Angle="-90" />
+                            </TextBlock.LayoutTransform>
+                        </TextBlock>
+                        <Grid />
+                    </DockPanel>
+                </Border>
+
                 <!-- Đầu thanh (kính mờ 01/12/2026): logo tròn + tên + nút thu gọn; ô tìm kiếm viên thuốc khi mở rộng -->
                 <StackPanel DockPanel.Dock="Top" Margin="9,12,9,4">
                     <DockPanel LastChildFill="True">

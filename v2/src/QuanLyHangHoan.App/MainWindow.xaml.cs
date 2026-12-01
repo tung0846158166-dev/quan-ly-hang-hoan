@@ -80,8 +80,12 @@ public partial class MainWindow : Window
         if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = true;
     }
 
+    /// <summary>Chỉ dùng khi chụp ảnh xem thử (--demo --sidebar-open): giữ thanh menu mở.</summary>
+    public static bool PinSidebarForPreview { get; set; }
+
     private void Sidebar_MouseLeave(object sender, MouseEventArgs e)
     {
+        if (PinSidebarForPreview) return;
         if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = false;
     }
 
@@ -145,6 +149,10 @@ public partial class MainWindow : Window
     }
 
     // thanh menu kính mờ (01/12/2026): ô tìm kiếm trong thanh menu -> ô tìm toàn cục; thẻ vòng tiến độ -> Quét nhận hàng
+    // cột trắng của thanh menu (01/12/2026): làm mới dữ liệu / tạo đơn / thông báo
+    private void RailRefresh_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) _ = vm.ReloadAllDataAsync(); }
+    private void RailNew_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.NavigateByKey("new_orders"); }
+    private void RailBell_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.NotificationsVm.ToggleCommand.Execute(null); }
     private void SidebarSearch_Click(object sender, MouseButtonEventArgs e) => FocusGlobalSearchBox();
     private void SidebarScan_Click(object sender, MouseButtonEventArgs e)
     {

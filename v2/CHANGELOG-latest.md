@@ -1,5 +1,5 @@
-Bản 2.4.2 — giao diện kính mờ xanh navy theo mẫu:
-- Thanh menu dạng khối nổi bo tròn: logo tròn, ô tìm kiếm, mỗi mục là viên thuốc kính mờ, mục đang chọn màu trắng
-- Nhóm Shopee / TikTok / Ngoài sàn có chấm màu + số đếm cam
-- Cuối thanh: vòng tiến độ "Hôm nay nhận" + nút Quét, hồ sơ shop + trạng thái cloud
-- Mở app hiện dữ liệu có sẵn ngay, không chờ cloud
+Bản 2.4.3 — thanh menu "Glassy Sidebar" theo mẫu:
+- Cột trắng bên phải: nút làm mới, tạo đơn, tìm, thông báo + tên trang viết dọc
+- Mục đang chọn là "lưỡi" trắng nối liền vào cột trắng (góc lượn vào)
+- Khối nổi bo tròn, logo tròn, ô tìm kiếm, viên thuốc kính, vòng tiến độ "Hôm nay nhận" + nút Quét, hồ sơ shop
+- Giao diện kính mờ xanh navy toàn app; mở app hiện dữ liệu có sẵn ngay

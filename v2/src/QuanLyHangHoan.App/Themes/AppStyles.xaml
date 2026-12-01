@@ -56,12 +56,19 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="RootBorder"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="14"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
-                    </Border>
+                    <Grid>
+                        <!-- góc lượn vào (chỗ "lưỡi" trắng nối với cột trắng) — chỉ hiện khi đang chọn + thanh menu mở rộng -->
+                        <Path x:Name="FilletTop" Visibility="Collapsed" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top"
+                              Margin="0,-10,0,0" Fill="{DynamicResource SidebarActiveBrush}" Data="M10,0 L10,10 L0,10 A10,10 0 0 0 10,0 Z" />
+                        <Path x:Name="FilletBottom" Visibility="Collapsed" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                              Margin="0,0,0,-10" Fill="{DynamicResource SidebarActiveBrush}" Data="M10,10 L10,0 L0,0 A10,10 0 0 1 10,10 Z" />
+                        <Border x:Name="RootBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="16"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource SidebarHoverBrush}" />
@@ -70,12 +77,18 @@
                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
                             <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource SidebarActiveBrush}" />
                             <Setter Property="Foreground" Value="{DynamicResource SidebarActiveFgBrush}" />
-                            <Setter TargetName="RootBorder" Property="Effect">
-                                <Setter.Value>
-                                    <DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.28" Color="#000000" />
-                                </Setter.Value>
-                            </Setter>
                         </DataTrigger>
+                        <!-- mở rộng + đang chọn: "lưỡi" trắng kéo sát sang cột trắng bên phải, góc phải vuông, có 2 góc lượn vào -->
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding IsSelected}" Value="True" />
+                                <Condition Binding="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Margin" Value="8,9,0,9" />
+                            <Setter TargetName="RootBorder" Property="CornerRadius" Value="18,0,0,18" />
+                            <Setter TargetName="FilletTop" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="FilletBottom" Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>

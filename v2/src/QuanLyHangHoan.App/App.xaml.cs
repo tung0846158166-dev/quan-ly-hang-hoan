@@ -388,7 +388,7 @@ public partial class App : Application
         {
             mainWindow.Show();
             // chụp ảnh xem thử giao diện (chỉ dữ liệu mẫu): mở sẵn thanh menu
-            if (isDemoMode && e.Args.Any(x => x.Equals("--sidebar-open", StringComparison.OrdinalIgnoreCase))) mainViewModel.IsSidebarExpanded = true;
+            if (isDemoMode && e.Args.Any(x => x.Equals("--sidebar-open", StringComparison.OrdinalIgnoreCase))) { QuanLyHangHoan.App.MainWindow.PinSidebarForPreview = true; mainViewModel.IsSidebarExpanded = true; }
         }
 
         if (!isDemoMode)

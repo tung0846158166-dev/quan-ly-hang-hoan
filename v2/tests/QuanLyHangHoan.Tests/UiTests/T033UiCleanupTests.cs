@@ -75,7 +75,7 @@ public sealed class T033UiCleanupTests
                 WpfTestHost.PumpDispatcher();
                 System.Threading.Thread.Sleep(350);
                 WpfTestHost.PumpDispatcher();
-                Assert.Equal(264, shell.ActualWidth, 1);
+                Assert.Equal(318, shell.ActualWidth, 1);
 
                 vm.IsSidebarExpanded = false;                                         // rời chuột
                 WpfTestHost.PumpDispatcher();

@@ -14,9 +14,12 @@
         <GradientStop Color="#FF0D1A36" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarBorderBrush" Color="#405B85C7" />
-    <SolidColorBrush x:Key="SidebarCardBgBrush" Color="#33FFFFFF" />
+    <LinearGradientBrush x:Key="SidebarCardBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#40FFFFFF" Offset="0" />
+        <GradientStop Color="#1AFFFFFF" Offset="1" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarHoverBrush" Color="#2EFFFFFF" />
-    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#F7F9FD" />
     <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#0F1E3D" />
     <SolidColorBrush x:Key="SidebarTextBrush" Color="#E6EDF9" />
     <SolidColorBrush x:Key="SidebarMutedBrush" Color="#9FB3D6" />

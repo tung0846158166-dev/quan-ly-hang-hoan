@@ -94,19 +94,23 @@
 
     <Grid>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="60" />
+            <ColumnDefinition Width="76" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
         <!-- Left Navigation Sidebar: mặc định thu gọn thành cột biểu tượng (60px); rê chuột vào thì mở rộng đè lên nội dung, rời chuột thì thu lại. -->
         <Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="60"
-                Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0,1,1,1"
-                CornerRadius="0,24,24,0"
+                Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1" Margin="8,8,0,8"
+                CornerRadius="28"
                 MouseEnter="Sidebar_MouseEnter" MouseLeave="Sidebar_MouseLeave">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Width" Value="60" />
-                    <Setter Property="Effect" Value="{x:Null}" />
+                    <Setter Property="Effect">
+                        <Setter.Value>
+                            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.45" Color="#000000" />
+                        </Setter.Value>
+                    </Setter>
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="True">
                             <Setter Property="Effect">
@@ -117,7 +121,9 @@
                             <DataTrigger.EnterActions>
                                 <BeginStoryboard>
                                     <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="244" Duration="0:0:0.14" />
+                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="264" Duration="0:0:0.16">
+                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
                                     </Storyboard>
                                 </BeginStoryboard>
                             </DataTrigger.EnterActions>
@@ -134,57 +140,129 @@
             </Border.Style>
             <DockPanel LastChildFill="True" ClipToBounds="True">
                 <!-- Brand Header -->
-                <Border DockPanel.Dock="Top" Padding="13,16,13,12" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0,0,0,1">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource AccentOrangeBrush}" Margin="0,0,10,0">
-                            <TextBlock Text="📦" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                <!-- Đầu thanh (kính mờ 01/12/2026): logo tròn + tên + nút thu gọn; ô tìm kiếm viên thuốc khi mở rộng -->
+                <StackPanel DockPanel.Dock="Top" Margin="9,12,9,4">
+                    <DockPanel LastChildFill="True">
+                        <Border DockPanel.Dock="Right" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Center"
+                                Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1"
+                                Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource SidebarTextBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
-                        <StackPanel VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="Quản Lý Hàng Hoàn" Foreground="#FFFFFF" FontSize="14.5" FontWeight="Bold" />
-                            <TextBlock Text="Phiên bản v2 • Native WPF" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="40" Height="40">
+                                <Ellipse>
+                                    <Ellipse.Fill>
+                                        <RadialGradientBrush GradientOrigin="0.3,0.25">
+                                            <GradientStop Color="#C8DCFF" Offset="0" />
+                                            <GradientStop Color="#5B85C7" Offset="0.55" />
+                                            <GradientStop Color="#2F5596" Offset="1" />
+                                        </RadialGradientBrush>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                                <Ellipse Stroke="#66FFFFFF" StrokeThickness="1" />
+                                <TextBlock Text="&#xE7B8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                            <StackPanel VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Hàng Hoàn" Foreground="#FFFFFF" FontSize="15" FontWeight="Bold" />
+                                <TextBlock Text="Lavi Studio · kho hàng hoàn" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
+                    </DockPanel>
+                    <Border Margin="0,12,0,2" Height="36" CornerRadius="18" Cursor="Hand" MouseLeftButtonUp="SidebarSearch_Click"
+                            Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1"
+                            Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                        <DockPanel Margin="13,0" VerticalAlignment="Center">
+                            <TextBlock DockPanel.Dock="Right" Text="Ctrl K" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource SidebarMutedBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Tìm đơn..." Margin="10,0,0,0" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="12.5" VerticalAlignment="Center" />
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
 
-                <!-- Theme Toggle + Compact KPI Summary at Bottom of Sidebar -->
-                <Border DockPanel.Dock="Bottom" Padding="10,10,10,12" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0,1,0,0"
-                        Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
-                    <StackPanel>
-                        <Button Content="{Binding ThemeToggleText}"
-                                Command="{Binding ToggleThemeCommand}"
-                                Style="{StaticResource SidebarThemeToggleStyle}"
-                                Margin="3,0,3,10"
-                                ToolTip="Chuyển giao diện Sáng / Tối ngay lập tức" />
+                <!-- Cuối thanh (kính mờ 01/12/2026, như thẻ "Go Pro" + hồ sơ trong mẫu): vòng tiến độ nhận hàng hôm nay + hồ sơ shop -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="9,6,9,12">
+                    <Border CornerRadius="24" Cursor="Hand" MouseLeftButtonUp="SidebarScan_Click"
+                            ToolTip="Hôm nay đã nhận / tổng cần nhận (đã nhận hôm nay + đang chờ). Bấm để mở Quét nhận hàng.">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="Padding" Value="0" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource SidebarCardBgBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource SidebarBorderBrush}" />
+                                        <Setter Property="BorderThickness" Value="1" />
+                                        <Setter Property="Padding" Value="5,5,7,5" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <DockPanel LastChildFill="True">
+                            <Border DockPanel.Dock="Right" CornerRadius="14" Padding="13,6" VerticalAlignment="Center"
+                                    Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                        <GradientStop Color="#FCD34D" Offset="0" />
+                                        <GradientStop Color="#F59E0B" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <TextBlock Text="Quét" Foreground="#3B2603" FontSize="12" FontWeight="Bold" />
+                            </Border>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <Grid Width="40" Height="40">
+                                    <Ellipse Stroke="#33FFFFFF" StrokeThickness="3" />
+                                    <Ellipse Stroke="#F59E0B" StrokeThickness="3" StrokeDashArray="{Binding SidebarRingDash}" StrokeDashCap="Round"
+                                             RenderTransformOrigin="0.5,0.5">
+                                        <Ellipse.RenderTransform>
+                                            <RotateTransform Angle="-90" />
+                                        </Ellipse.RenderTransform>
+                                    </Ellipse>
+                                    <TextBlock Text="&#xED14;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#FCD34D"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Grid>
+                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{Binding SidebarTodayReceived, StringFormat='Hôm nay nhận {0:N0}'}" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" />
+                                    <TextBlock Text="{Binding SidebarTodayPercent, StringFormat='{}{0}% đã xong'}" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
 
-                        <TextBlock Text="TỔNG QUAN NHANH" Foreground="{DynamicResource SidebarSectionBrush}" FontSize="10" FontWeight="Bold" Margin="4,0,0,6" />
-                        <UniformGrid Columns="2" Rows="2">
-                            <Border Background="{DynamicResource SidebarCardBgBrush}" CornerRadius="8" Padding="8,6" Margin="3">
-                                <StackPanel>
-                                    <TextBlock Text="⏳ Đang chờ" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="10" />
-                                    <TextBlock Text="{Binding SidebarPendingCount, StringFormat='{}{0:N0}'}" Foreground="#FFFFFF" FontSize="16" FontWeight="Bold" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="{DynamicResource SidebarCardBgBrush}" CornerRadius="8" Padding="8,6" Margin="3">
-                                <StackPanel>
-                                    <TextBlock Text="✅ Đã nhận" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="10" />
-                                    <TextBlock Text="{Binding SidebarReceivedCount, StringFormat='{}{0:N0}'}" Foreground="#4ADE80" FontSize="16" FontWeight="Bold" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="{DynamicResource SidebarCardBgBrush}" CornerRadius="8" Padding="8,6" Margin="3">
-                                <StackPanel>
-                                    <TextBlock Text="🚨 Đỏ (&gt;24h)" Foreground="#FCA5A5" FontSize="10" />
-                                    <TextBlock Text="{Binding SidebarRedCount, StringFormat='{}{0:N0}'}" Foreground="#F87171" FontSize="16" FontWeight="Bold" />
-                                </StackPanel>
-                            </Border>
-                            <Border Background="{DynamicResource SidebarCardBgBrush}" CornerRadius="8" Padding="8,6" Margin="3">
-                                <StackPanel>
-                                    <TextBlock Text="⚠️ Vàng (&gt;12h)" Foreground="#FCD34D" FontSize="10" />
-                                    <TextBlock Text="{Binding SidebarYellowCount, StringFormat='{}{0:N0}'}" Foreground="#FBBF24" FontSize="16" FontWeight="Bold" />
-                                </StackPanel>
-                            </Border>
-                        </UniformGrid>
-                    </StackPanel>
-                </Border>
+                    <DockPanel Margin="0,12,0,0" LastChildFill="True">
+                        <Button DockPanel.Dock="Right" Command="{Binding ToggleThemeCommand}" ToolTip="{Binding ThemeToggleText}"
+                                Width="30" Height="30" Cursor="Hand" VerticalAlignment="Center"
+                                Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border CornerRadius="15" Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1">
+                                        <TextBlock Text="&#xE793;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource SidebarTextBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Grid Width="40" Height="40">
+                                <Ellipse>
+                                    <Ellipse.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                            <GradientStop Color="#FDBA74" Offset="0" />
+                                            <GradientStop Color="#F97316" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Ellipse.Fill>
+                                </Ellipse>
+                                <TextBlock Text="LS" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <Ellipse Width="11" Height="11" Fill="#22C55E" Stroke="#0D1A36" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                            </Grid>
+                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="Lavi Studio" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" />
+                                <TextBlock Text="{Binding CloudVm.StatusText}" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
 
                 <!-- Scrollable Sidebar Navigation List -->
                 <ScrollViewer Padding="0,8">
@@ -193,7 +271,7 @@
                             <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="True">
-                                    <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                                    <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -250,6 +328,11 @@
                                                     <DataTrigger Binding="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
                                                         <Setter Property="Padding" Value="0,5" />
                                                         <Setter Property="HorizontalContentAlignment" Value="Center" />
+                                                    </DataTrigger>
+                                                    <!-- mở rộng: mỗi mục là một viên thuốc kính mờ (như mẫu) -->
+                                                    <DataTrigger Binding="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                        <Setter Property="Background" Value="{DynamicResource SidebarCardBgBrush}" />
+                                                        <Setter Property="Padding" Value="5,5,12,5" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>

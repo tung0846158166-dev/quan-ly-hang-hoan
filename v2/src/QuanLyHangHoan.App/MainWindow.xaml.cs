@@ -144,6 +144,13 @@ public partial class MainWindow : Window
         }
     }
 
+    // thanh menu kính mờ (01/12/2026): ô tìm kiếm trong thanh menu -> ô tìm toàn cục; thẻ vòng tiến độ -> Quét nhận hàng
+    private void SidebarSearch_Click(object sender, MouseButtonEventArgs e) => FocusGlobalSearchBox();
+    private void SidebarScan_Click(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is MainViewModel vm) vm.NavigateByKey("scan_receive");
+    }
+
     public void FocusGlobalSearchBox()
     {
         GlobalSearchBox.Focus();

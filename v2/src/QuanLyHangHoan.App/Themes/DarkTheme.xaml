@@ -9,9 +9,9 @@
 
     <!-- Sidebar (kính mờ: chuyển sắc xanh sáng ở trên -> navy đậm ở dưới) -->
     <LinearGradientBrush x:Key="SidebarBgBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#F02F5596" Offset="0" />
-        <GradientStop Color="#F01B3366" Offset="0.45" />
-        <GradientStop Color="#F00D1A36" Offset="1" />
+        <GradientStop Color="#FA2F5596" Offset="0" />
+        <GradientStop Color="#FC1B3366" Offset="0.45" />
+        <GradientStop Color="#FF0D1A36" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarBorderBrush" Color="#405B85C7" />
     <SolidColorBrush x:Key="SidebarCardBgBrush" Color="#33FFFFFF" />

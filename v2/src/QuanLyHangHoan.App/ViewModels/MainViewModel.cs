@@ -221,6 +221,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsDemoMode = isDemoMode
         };
+        HomeVm.PropertyChanged += OnHomeKpiChanged;
 
         _writeGate.Changed += OnWriteGateChanged;
         CloudVm = new CloudStatusViewModel(
@@ -731,6 +732,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private int _sidebarReceivedCount;
+
+    // 01/12/2026 thanh menu kính mờ: vòng tiến độ "hôm nay đã nhận / tổng cần nhận" (giống thẻ "Go Pro" trong mẫu)
+    public int SidebarTodayReceived => HomeVm.OverallKpi?.ReceivedTodayCount ?? 0;
+    public int SidebarTodayPercent
+    {
+        get
+        {
+            var k = HomeVm.OverallKpi;
+            var total = (k?.ReceivedTodayCount ?? 0) + (k?.PendingCount ?? 0);
+            return total == 0 ? 0 : (int)Math.Round(100.0 * k!.ReceivedTodayCount / total);
+        }
+    }
+    /// <summary>Nét vòng tròn (Ellipse 40px, nét 3): chu vi ≈ π·37 / 3 ≈ 38,7 đơn vị nét.</summary>
+    public System.Windows.Media.DoubleCollection SidebarRingDash => new() { 38.7 * SidebarTodayPercent / 100.0, 100 };
+    private void OnHomeKpiChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(HomeViewModel.OverallKpi)) return;
+        OnPropertyChanged(nameof(SidebarTodayReceived)); OnPropertyChanged(nameof(SidebarTodayPercent)); OnPropertyChanged(nameof(SidebarRingDash));
+    }
 
     [ObservableProperty]
     private string _lastSweepError = string.Empty;

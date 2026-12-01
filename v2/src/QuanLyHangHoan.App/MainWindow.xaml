@@ -248,7 +248,7 @@
                                                 <Style.Triggers>
                                                     <!-- Cột thu gọn: biểu tượng căn giữa, không đệm hai bên -->
                                                     <DataTrigger Binding="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                                        <Setter Property="Padding" Value="0,9" />
+                                                        <Setter Property="Padding" Value="0,5" />
                                                         <Setter Property="HorizontalContentAlignment" Value="Center" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
@@ -265,8 +265,16 @@
                                                 </Border>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Icon}" Width="24" FontSize="14" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                <!-- 01/12/2026 kính mờ: biểu tượng nét mảnh trong ô tròn + chấm màu theo sàn -->
+                                                <Grid Width="30" Height="30" VerticalAlignment="Center">
+                                                    <Border CornerRadius="15" Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1" />
+                                                    <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    <Ellipse Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-1,0"
+                                                             Fill="{Binding DotColor, Converter={StaticResource HexToBrush}}"
+                                                             Visibility="{Binding HasDot, Converter={StaticResource BoolToVis}}" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Title}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                            Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
                                             </StackPanel>
                                         </DockPanel>

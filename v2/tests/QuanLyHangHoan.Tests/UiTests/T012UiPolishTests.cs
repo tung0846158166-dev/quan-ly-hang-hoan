@@ -46,6 +46,7 @@ public sealed class T012UiPolishTests : IDisposable
             NtfyEnabled = ntfyEnabled,
             Brokers = new List<string> { "wss://broker-a.example/mqtt", "wss://broker-b.example/mqtt" },
             Theme = theme,
+            GlassThemeApplied = true,   // đã qua lượt chuyển giao diện kính mờ một lần (01/12/2026)
             CollapsedNavGroups = collapsedGroups ?? new List<string>(),
             LastPage = lastPage,
             Window = window

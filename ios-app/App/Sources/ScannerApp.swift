@@ -15,6 +15,7 @@ struct ScannerApp: App {
                 .environmentObject(engine.snapshot)
                 .environmentObject(engine.photoManager)
                 .environmentObject(router)
+                .preferredColorScheme(.dark)   // 01/12/2026: luôn giao diện tối kính mờ xanh navy (giống máy tính)
                 .task { router.store = engine.snapshot; engine.start(); engine.snapshot.refreshAuthorization() }
                 .onChange(of: scenePhase) { phase in
                     if phase == .background {

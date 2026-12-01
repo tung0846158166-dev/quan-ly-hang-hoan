@@ -28,6 +28,8 @@ public sealed class AppSettings
     // ---- Tùy chọn giao diện ----
     /// <summary>"light" | "dark"; giá trị lạ coi là "light".</summary>
     public string Theme { get; set; } = "light";
+    /// <summary>01/12/2026: đã chuyển sang giao diện kính mờ xanh navy một lần (người dùng vẫn đổi lại sáng được).</summary>
+    public bool GlassThemeApplied { get; set; }
     /// <summary>Tên các nhóm sidebar đang thu gọn (SHOPEE, TIKTOK, CHUNG...).</summary>
     public List<string> CollapsedNavGroups { get; set; } = new();
     /// <summary>Khóa màn hình mở lần trước ("" = Trang chủ).</summary>

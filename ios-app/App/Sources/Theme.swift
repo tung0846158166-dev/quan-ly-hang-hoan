@@ -15,7 +15,7 @@ enum Theme {
     static let teal = Color(red: 0.10, green: 0.68, blue: 0.63)
     static let purple = Color(red: 0.64, green: 0.40, blue: 0.96)
 
-    static let cardRadius: CGFloat = 14
+    static let cardRadius: CGFloat = 18
     static let smallRadius: CGFloat = 10
     static let cardPadding: CGFloat = 12
     static let cardSpacing: CGFloat = 8
@@ -41,26 +41,44 @@ enum Theme {
         static let metricNumber: Font = .system(size: 18, weight: .bold, design: .rounded)
     }
 
-    /// Nền trang: tối thật sâu ở Dark Mode, sáng gọn ở Light Mode.
+    // Giao diện "kính mờ xanh navy" (01/12/2026, theo mẫu Glassy Sidebar chủ dự án gửi; giống bản máy tính).
+    static let navyDeep = UIColor(red: 0.043, green: 0.082, blue: 0.188, alpha: 1)      // #0B1530
+    static let navyCard = UIColor(red: 0.082, green: 0.141, blue: 0.275, alpha: 0.88)   // #152446
+    static let navySubtle = UIColor(red: 0.129, green: 0.212, blue: 0.388, alpha: 0.80) // #213663
+    static let glassBorder = Color(red: 0.357, green: 0.522, blue: 0.780).opacity(0.35)
+
+    /// Nền trang: xanh đêm (app luôn dùng giao diện tối kính mờ).
     static let pageBackground = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.04, green: 0.04, blue: 0.06, alpha: 1.0)
-            : UIColor.systemGroupedBackground
+        traits.userInterfaceStyle == .dark ? navyDeep : UIColor.systemGroupedBackground
     })
 
-    /// Nền thẻ nổi nhẹ thích ứng sáng/tối.
+    /// Nền thẻ: navy bán trong suốt (kính mờ).
     static let cardBackground = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.92)
-            : UIColor.secondarySystemGroupedBackground
+        traits.userInterfaceStyle == .dark ? navyCard : UIColor.secondarySystemGroupedBackground
     })
 
     /// Nền ô phụ bên trong thẻ.
     static let subtleFill = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.16, green: 0.16, blue: 0.20, alpha: 0.85)
-            : UIColor.tertiarySystemGroupedBackground
+        traits.userInterfaceStyle == .dark ? navySubtle : UIColor.tertiarySystemGroupedBackground
     })
+
+    /// Thanh tab + thanh tiêu đề + danh sách: kính mờ cùng tông navy (gọi một lần lúc mở app).
+    @MainActor static func applyGlassAppearance() {
+        let tab = UITabBarAppearance()
+        tab.configureWithTransparentBackground()
+        tab.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+        tab.backgroundColor = navyDeep.withAlphaComponent(0.72)
+        UITabBar.appearance().standardAppearance = tab
+        UITabBar.appearance().scrollEdgeAppearance = tab
+        let nav = UINavigationBarAppearance()
+        nav.configureWithTransparentBackground()
+        nav.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
+        nav.backgroundColor = navyDeep.withAlphaComponent(0.72)
+        UINavigationBar.appearance().standardAppearance = nav
+        UINavigationBar.appearance().compactAppearance = nav
+        UINavigationBar.appearance().scrollEdgeAppearance = nav
+        UITableView.appearance().backgroundColor = navyDeep
+    }
 
     static func modeColor(_ k: ScanKind) -> Color {
         switch k {
@@ -122,7 +140,7 @@ struct CardModifier: ViewModifier {
             .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(Color.primary.opacity(scheme == .dark ? 0.11 : 0.06), lineWidth: 0.7)
+                    .stroke(scheme == .dark ? Theme.glassBorder : Color.primary.opacity(0.06), lineWidth: 0.8)   // viền sáng mờ kiểu kính
             )
             .shadow(color: Color.black.opacity(scheme == .dark ? 0.22 : 0.03), radius: 6, x: 0, y: 2)
     }

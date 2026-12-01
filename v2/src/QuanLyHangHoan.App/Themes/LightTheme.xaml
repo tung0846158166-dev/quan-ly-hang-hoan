@@ -7,6 +7,7 @@
     <SolidColorBrush x:Key="SidebarCardBgBrush" Color="#1E293B" />
     <SolidColorBrush x:Key="SidebarHoverBrush" Color="#1E293B" />
     <SolidColorBrush x:Key="SidebarActiveBrush" Color="#EE4D2D" />
+    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="SidebarTextBrush" Color="#CBD5E1" />
     <SolidColorBrush x:Key="SidebarMutedBrush" Color="#94A3B8" />
     <SolidColorBrush x:Key="SidebarSectionBrush" Color="#64748B" />

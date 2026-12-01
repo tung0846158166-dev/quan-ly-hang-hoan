@@ -100,7 +100,8 @@
 
         <!-- Left Navigation Sidebar: mặc định thu gọn thành cột biểu tượng (60px); rê chuột vào thì mở rộng đè lên nội dung, rời chuột thì thu lại. -->
         <Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="60"
-                Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0,0,1,0"
+                Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0,1,1,1"
+                CornerRadius="0,24,24,0"
                 MouseEnter="Sidebar_MouseEnter" MouseLeave="Sidebar_MouseLeave">
             <Border.Style>
                 <Style TargetType="Border">

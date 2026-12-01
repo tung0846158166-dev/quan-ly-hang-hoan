@@ -1,4 +1,3 @@
-Bản 2.3.5:
-- Trợ lý AI: sửa lỗi câu hỏi dài bị cắt mất câu hỏi nên AI trả lời chung chung "Tôi là trợ lý..."
-- Trợ lý AI: tra đơn không kể kiện đã xóa (bản trùng đã gộp)
-- Biểu đồ 7 ngày ở Trang chủ tính cả Kho lưu trữ
+Bản 2.4.0:
+- Giao diện mới "kính mờ xanh navy": nền chuyển sắc, thẻ bán trong suốt, thanh menu bo tròn, mục đang chọn màu trắng (vẫn đổi lại giao diện sáng được ở cuối thanh menu)
+- Mở app hiện dữ liệu có sẵn ngay, không chờ cloud

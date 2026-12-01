@@ -550,6 +550,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrWhiteSpace(g)) _collapsedGroups.Add(g);
         }
 
+        if (!uiSettings.GlassThemeApplied)
+        {
+            // 01/12/2026: giao diện mới (kính mờ xanh navy) bật một lần cho mọi máy; sau đó người dùng tự đổi sáng/tối
+            uiSettings.Theme = ThemeService.DarkTheme;
+            _uiSettingsStore.Update(s => { s.Theme = ThemeService.DarkTheme; s.GlassThemeApplied = true; });
+        }
         CurrentTheme = ThemeService.NormalizeTheme(uiSettings.Theme);
         ThemeService.ApplyTheme(CurrentTheme);
 

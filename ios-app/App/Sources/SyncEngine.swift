@@ -105,7 +105,10 @@ final class SyncEngine: ObservableObject {
 
     init() {
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
-        cloud = CloudSyncClient(store: CloudParcelStore(fileURL: docsDir.appendingPathComponent("cloud_parcels.json")),
+        let cloudStore = CloudParcelStore(fileURL: docsDir.appendingPathComponent("cloud_parcels.json"), deferLoad: true)
+        // 01/12/2026: đọc dữ liệu cũ ở luồng nền ngay khi mở app (trước đây đọc trên luồng giao diện -> đứng vài giây mới hiện đơn)
+        Task.detached(priority: .userInitiated) { cloudStore.preload() }
+        cloud = CloudSyncClient(store: cloudStore,
                                 sessions: KeychainCloudSessionStore())
         room = SyncProtocol.normalizeRoom(UserDefaults.standard.string(forKey: "room") ?? "")   // v2: không có mã phòng mặc định
         try? FileManager.default.createDirectory(at: photosDir, withIntermediateDirectories: true)

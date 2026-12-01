@@ -22,18 +22,32 @@ public final class CloudParcelStore {
     private var watchMap: [String: CloudWatchChange] = [:]   // id kiện -> tư cách thành viên Bảng Hàng Hoàn Về
     private let fileURL: URL?
 
-    public init(fileURL: URL? = nil) {
+    /// 01/12/2026: đọc tệp (~6.000 kiện, nhiều MB) KHÔNG còn chạy ngay trong init (init chạy trên luồng giao diện lúc mở app -> đứng màn hình).
+    /// `deferLoad: true`: chỉ đọc khi cần lần đầu (`ensureLoaded`) hoặc khi gọi `preload()` từ luồng nền.
+    public init(fileURL: URL? = nil, deferLoad: Bool = false) {
         self.fileURL = fileURL
-        load()
+        if !deferLoad { ensureLoaded() }
     }
 
-    public var rev: Int { lock.lock(); defer { lock.unlock() }; return revValue }
-    public var count: Int { lock.lock(); defer { lock.unlock() }; return map.count }
-    public func parcel(id: String) -> CloudParcel? { lock.lock(); defer { lock.unlock() }; return map[id] }
-    public var all: [CloudParcel] { lock.lock(); defer { lock.unlock() }; return order.compactMap { map[$0] } }
+    private let loadLock = NSLock()
+    private var loaded = false
+    /// Đọc tệp một lần (an toàn đa luồng). Gọi từ luồng nền lúc mở app để sẵn dữ liệu cũ.
+    public func preload() { ensureLoaded() }
+    private func ensureLoaded() {
+        loadLock.lock(); defer { loadLock.unlock() }
+        if loaded { return }
+        load()
+        loaded = true
+    }
+
+    public var rev: Int { ensureLoaded(); lock.lock(); defer { lock.unlock() }; return revValue }
+    public var count: Int { ensureLoaded(); lock.lock(); defer { lock.unlock() }; return map.count }
+    public func parcel(id: String) -> CloudParcel? { ensureLoaded(); lock.lock(); defer { lock.unlock() }; return map[id] }
+    public var all: [CloudParcel] { ensureLoaded(); lock.lock(); defer { lock.unlock() }; return order.compactMap { map[$0] } }
 
     /// Áp một lô thay đổi từ cloud và nhớ mốc mới. Gọi `save()` sau khi bắt kịp.
     public func apply(_ parcels: [CloudParcel], rev newRev: Int, watch: [CloudWatchChange] = []) {
+        ensureLoaded()
         lock.lock(); defer { lock.unlock() }
         for p in parcels { put(p) }
         for w in watch { watchMap[w.key] = w }
@@ -41,10 +55,11 @@ public final class CloudParcelStore {
     }
 
     /// Tư cách thành viên Bảng Hàng Hoàn Về của một kiện (nil nếu chưa có dấu).
-    public func watch(id: String) -> CloudWatchChange? { lock.lock(); defer { lock.unlock() }; return watchMap[id] }
+    public func watch(id: String) -> CloudWatchChange? { ensureLoaded(); lock.lock(); defer { lock.unlock() }; return watchMap[id] }
 
     /// Áp ngay kiện trả về từ thao tác ghi (không đổi mốc đồng bộ; lần `/sync` kế tiếp áp lại cũng không sao).
     public func upsertLocal(_ p: CloudParcel) {
+        ensureLoaded()
         lock.lock(); defer { lock.unlock() }
         put(p)
     }
@@ -58,6 +73,7 @@ public final class CloudParcelStore {
 
     /// Quên toàn bộ (khi ghép sang cloud khác hoặc bỏ ghép).
     public func reset() {
+        loadLock.lock(); loaded = true; loadLock.unlock()
         lock.lock(); defer { lock.unlock() }
         map = [:]; order = []; revValue = 0; watchMap = [:]
         if let u = fileURL { try? FileManager.default.removeItem(at: u) }
@@ -65,6 +81,7 @@ public final class CloudParcelStore {
 
     /// Dòng cho giao diện (bỏ kiện đã xóa), đã sắp: đang chờ lên trước, hạn gần trước.
     public func rows(now: Date, calendar: Calendar = CloudRowMapper.vietnamCalendar) -> [OrderRow] {
+        ensureLoaded()
         lock.lock()
         let marks = watchMap
         lock.unlock()
@@ -74,6 +91,7 @@ public final class CloudParcelStore {
     // ---- lưu/đọc
     public func save() {
         guard let url = fileURL else { return }
+        ensureLoaded()
         lock.lock()
         let disk = Disk(rev: revValue, parcels: order.compactMap { map[$0] }, watch: Array(watchMap.values), fields: Self.fieldsVersion)
         lock.unlock()

@@ -1016,12 +1016,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public async Task InitializeAsync(TimeSpan? sweepInterval = null, CancellationToken cancellationToken = default)
     {
+        // 01/12/2026: hiện dữ liệu có sẵn trong máy NGAY, việc dò tự lưu trữ (cần cloud) làm sau — trước đây chờ dò xong mới hiện đơn
+        await ReloadAllDataAsync();
         if (!IsDemoMode)
         {
-            await RunArchiveSweepAsync(reloadIfMoved: false, cancellationToken);
+            _ = RunArchiveSweepAsync(reloadIfMoved: true, cancellationToken);
         }
-
-        await ReloadAllDataAsync();
 
         if (!IsDemoMode)
         {

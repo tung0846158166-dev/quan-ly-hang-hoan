@@ -1,0 +1,85 @@
+name: Chụp ảnh giao diện iPhone (máy giả lập, dữ liệu mẫu)
+
+# 02/12/2026: chủ dự án cần xem ảnh giao diện iPhone trước khi phát hành.
+# Chạy app trong iPhone giả lập với tham số -screenshotDemo (dữ liệu mẫu, không nối cloud), chụp từng màn,
+# đăng ảnh vào một bản phát hành "pre-release" riêng (tải công khai, KHÔNG phải bản cài).
+on:
+  workflow_dispatch:
+  push:
+    branches: [ v2-rewrite ]
+    paths:
+      - "ios-app/App/**"
+      - ".github/workflows/iphone-screens.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  screens:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài XcodeGen
+        run: brew install xcodegen
+
+      - name: Dự án Xcode
+        working-directory: ios-app/App
+        run: |
+          sips -z 1024 1024 ../../app_icon.png --out Sources/Assets.xcassets/AppIcon.appiconset/icon.png
+          xcodegen generate
+
+      - name: Build cho máy giả lập
+        working-directory: ios-app/App
+        run: |
+          set +e
+          mkdir -p build
+          xcodebuild -project QuetHangHoan.xcodeproj -scheme QuetHangHoan -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd build \
+            CODE_SIGNING_ALLOWED=NO > build/sim.log 2>&1
+          status=$?
+          tail -40 build/sim.log
+          if [ $status -ne 0 ]; then
+            grep -E "error:" build/sim.log | sort -u | head -40 | while IFS= read -r line; do
+              echo "::error::$(echo "$line" | sed 's#.*/ios-app/##' | cut -c1-400)"
+            done
+          fi
+          exit $status
+
+      - name: Chụp ảnh
+        working-directory: ios-app/App
+        run: |
+          APP=$(ls -d build/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]; c=c or [x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; print(c[-1]['udid'])")
+          echo "Máy giả lập: $DEV"
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$DEV" "$APP"
+          BID=com.quanlyhanghoan.scannerv2
+          mkdir -p shots
+          shot() {
+            name=$1; shift
+            xcrun simctl terminate "$DEV" $BID 2>/dev/null || true
+            xcrun simctl launch "$DEV" $BID -screenshotDemo "$@"
+            sleep 9
+            xcrun simctl io "$DEV" screenshot "shots/$name.png"
+          }
+          shot 01-tong-quan -tab 0
+          shot 02-don -tab 2
+          shot 03-chi-tiet-don -tab 2 -openDetail
+          shot 04-lich-su -tab 3
+          shot 05-cai-dat -tab 4
+          shot 06-tro-ly-ai -tab 0 -openAI
+          shot 07-quet -tab 1
+          ls -la shots
+
+      - name: Đăng ảnh (pre-release, không phải bản cài)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v2-screens-${{ github.run_number }}
+          name: "Ảnh giao diện iPhone (máy giả lập, dữ liệu mẫu) #${{ github.run_number }}"
+          body: "Ảnh chụp tự động để chủ dự án xem giao diện. Không phải bản cài."
+          prerelease: true
+          make_latest: "false"
+          files: ios-app/App/shots/*.png

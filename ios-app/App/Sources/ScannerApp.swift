@@ -16,7 +16,12 @@ struct ScannerApp: App {
                 .environmentObject(engine.photoManager)
                 .environmentObject(router)
                 .preferredColorScheme(.dark)   // 01/12/2026: luôn giao diện tối kính mờ xanh navy (giống máy tính)
-                .task { router.store = engine.snapshot; engine.start(); engine.snapshot.refreshAuthorization() }
+                .task {
+                    router.store = engine.snapshot
+                    // 02/12/2026: chế độ CHỤP ẢNH (CI giả lập): dữ liệu mẫu, không nối cloud. Chỉ bật bằng tham số khởi chạy.
+                    if ScreenshotMode.isOn { engine.forceDemoForScreenshots(); router.tab = ScreenshotMode.tab; return }
+                    engine.start(); engine.snapshot.refreshAuthorization()
+                }
                 .onChange(of: scenePhase) { phase in
                     if phase == .background {
                         wasInBackground = true
@@ -80,7 +85,7 @@ struct ContentView: View {
             }
         }
         .environmentObject(aiVM)
-        .onAppear { aiVM.bind(store); aiVM.bindEngine(engine) }
+        .onAppear { aiVM.bind(store); aiVM.bindEngine(engine); if ScreenshotMode.openAI { showAI = true } }
         .sheet(isPresented: $showAI) {
             // Cửa sổ chat dạng popup: kéo xuống để đóng; cuộc trò chuyện giữ nguyên khi đổi tab.
             AIChatView()

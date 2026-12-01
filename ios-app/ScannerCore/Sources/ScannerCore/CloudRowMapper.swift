@@ -39,6 +39,10 @@ public enum CloudRowMapper {
     public static func arrivedAt(_ p: CloudParcel, calendar: Calendar = vietnamCalendar) -> Date? {
         var s = p.returnedAt.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { s = (p.extra["returnSuccessTime"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        // 02/12/2026: đơn hủy không có giờ về shop -> cảnh báo tính từ lúc xác nhận hủy (returnDate)
+        if s.isEmpty, ["Đơn hủy", "Đơn huỷ"].contains(p.orderType.trimmingCharacters(in: .whitespacesAndNewlines)) {
+            s = p.returnDate.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         if s.isEmpty { return nil }
         if let re = try? NSRegularExpression(pattern: #"^(\d{1,2}:\d{1,2}(?::\d{1,2})?)\s+(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})"#),
            let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),

@@ -331,6 +331,7 @@ struct OrdersView: View {
                 }
             }
             .sheet(item: $selected) { DetailView(row: $0) }
+            .onAppear { if ScreenshotMode.openDetail, selected == nil { selected = store.rows.first(where: { !$0.n.isEmpty && $0.k == "m" }) ?? store.rows.first } }
             .sheet(isPresented: $showDateSheet) {
                 NavigationStack {
                     Form {

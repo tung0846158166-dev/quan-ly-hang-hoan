@@ -138,6 +138,15 @@ final class SyncEngine: ObservableObject {
     static func pref(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 
     /// Bật/tắt chế độ xem thử dữ liệu mẫu. Tắt sẽ khôi phục nguyên vẹn lịch sử và danh sách đơn thật.
+    /// Chỉ dùng cho chụp ảnh giao diện trên máy giả lập (tham số -screenshotDemo): nạp dữ liệu mẫu, không nối cloud.
+    func forceDemoForScreenshots() {
+        guard !isDemoMode else { return }
+        isDemoMode = true
+        items = DemoData.scanItems()
+        snapshot.setDemoMode(true)
+        banner = nil
+    }
+
     func setDemoMode(_ on: Bool) {
         // chủ dự án 26/11/2026: đã có dữ liệu thật, bỏ chế độ xem thử (chỉ còn cho phép TẮT nếu đang bật)
         if on { return }

@@ -12,7 +12,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     var onCodes: (([String]) -> Void)?
     @Published var torchOn = false
     /// Chẩn đoán (02/12/2026, chủ dự án: "Salework quét được mà app không"): mã camera ĐỌC ĐƯỢC nhưng bị bỏ, kèm lý do.
-    @Published var lastIgnored: String = 
+    @Published var lastIgnored: String = ""
     @Published var running = false
     @Published var denied = false
     /// Camera tự nghỉ (lâu không quét được mã, máy quá nóng, hoặc có cuộc gọi); chạm để quét tiếp.

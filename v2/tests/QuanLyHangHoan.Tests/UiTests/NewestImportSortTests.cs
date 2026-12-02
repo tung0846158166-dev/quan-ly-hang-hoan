@@ -42,4 +42,17 @@ public class NewestImportSortTests
         Assert.Equal("import_desc", vm.SelectedSortOption.Key);
         Assert.Equal("B", vm.VisibleOrders[0].OrderId);
     }
+
+    [Theory]
+    [InlineData("recv_desc", "B,A,C")]
+    [InlineData("recv_asc", "A,B,C")]
+    public void Sort_by_receive_time_keeps_unreceived_last(string key, string expected)
+    {
+        var vm = new ReturnOrdersViewModel(new FakeDataService(() => Now));
+        var a = O("A", ""); a.Status = ReceiveStatus.Received; a.RecvDate = "26/11/2026 08:00:05";
+        var b = O("B", ""); b.Status = ReceiveStatus.Received; b.RecvDate = "26/11/2026 08:00:40";   // khác nhau chỉ ở giây
+        vm.LoadOrders([O("C", "26/11/2026 11:00:00"), a, b], Now);
+        vm.SelectedSortOption = vm.SortOptions.Single(o => o.Key == key);
+        Assert.Equal(expected, string.Join(",", vm.VisibleOrders.Select(o => o.OrderId)));
+    }
 }

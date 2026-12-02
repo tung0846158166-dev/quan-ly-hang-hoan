@@ -9,6 +9,14 @@ final class ScanPlausibilityTests: XCTestCase {
         }
     }
 
+    /// Mã GHN toàn chữ (mã giả cùng dạng): camera và dán mã đều phải nhận; chuỗi chữ dạng khác vẫn bị chặn.
+    func testAcceptsLetterOnlyGhnCode() {
+        XCTAssertTrue(TrackingCode.isPlausibleScan("GXQQRPZB"))
+        XCTAssertEqual(TrackingCode.extractPasteCodes("GXQQRPZB"), ["GXQQRPZB"])
+        XCTAssertEqual(TrackingCode.pickBest(["ABCDEFGH", "GXQQRPZB"], isKnown: { _ in false }), "GXQQRPZB")
+        for s in ["GXQQRPZ", "GXQQRPZBA", "HXQQRPZB"] { XCTAssertFalse(TrackingCode.isPlausibleScan(s), s) }
+    }
+
     func testPickBestPrefersKnownThenCarrierThenFirst() {
         let order = "2611137P8BRQ50"          // mã đơn hàng (không phải mã vận đơn)
         let spx = "SPXVN067887279218"

@@ -179,10 +179,15 @@ public enum TrackingCode {
         return cleaned.uppercased()
     }
 
+    /// Mã GHN 8 ký tự bắt đầu bằng G có thể toàn chữ, không có số (GRQQRPQB, 03/12/2026). Chỉ nới đúng dạng này.
+    static func isLetterOnlyGhn(_ c: String) -> Bool {
+        c.count == 8 && c.hasPrefix("G") && c.unicodeScalars.allSatisfy { $0.value >= 65 && $0.value <= 90 }
+    }
+
     private static func isPlausibleCleaned(_ c: String) -> Bool {
         guard c.count >= 8, c.count <= 40 else { return false }
         guard c.unicodeScalars.allSatisfy({ $0.isASCII }) else { return false }
-        guard c.rangeOfCharacter(from: .decimalDigits) != nil else { return false }
+        guard c.rangeOfCharacter(from: .decimalDigits) != nil || isLetterOnlyGhn(c) else { return false }
         return matches(rePlausible, c)
     }
 
@@ -217,7 +222,7 @@ public enum TrackingCode {
             let c = clean(tok)
             guard c.count >= 6, c.count <= 50,
                   c.unicodeScalars.allSatisfy({ $0.isASCII }),
-                  c.contains(where: { $0.isNumber }),
+                  c.contains(where: { $0.isNumber }) || isLetterOnlyGhn(c),
                   matches(rePlausible, c),
                   !seen.contains(c) else { continue }
             seen.insert(c)

@@ -126,6 +126,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             new SortOptionItem("alert_desc", "Cảnh báo: Đỏ → Vàng → An toàn"),
             new SortOptionItem("return_desc", "Ngày hoàn (Mới → Cũ)"),
             new SortOptionItem("return_asc", "Ngày hoàn (Cũ → Mới)"),
+            new SortOptionItem("recv_desc", "Nhận tại kho (Mới → Cũ)"),
+            new SortOptionItem("recv_asc", "Nhận tại kho (Cũ → Mới)"),
             new SortOptionItem("ship_desc", "Ngày giao (Mới → Cũ)"),
             new SortOptionItem("price_desc", "Giá trị (Cao → Thấp)")
         ];
@@ -1040,6 +1042,14 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
             case "return_asc":
                 filtered.Sort((a, b) => CompareNullableDateAsc(a.ReturnDateParsed, b.ReturnDateParsed, a.Stt, b.Stt));
+                break;
+
+            case "recv_desc":   // đơn chưa nhận (không có giờ nhận) luôn nằm cuối
+                filtered.Sort((a, b) => CompareNullableDateDesc(a.RecvDateParsed, b.RecvDateParsed, a.Stt, b.Stt));
+                break;
+
+            case "recv_asc":
+                filtered.Sort((a, b) => CompareNullableDateAsc(a.RecvDateParsed, b.RecvDateParsed, a.Stt, b.Stt));
                 break;
 
             case "ship_desc":

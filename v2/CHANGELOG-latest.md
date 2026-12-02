@@ -1,3 +1,3 @@
-Bản 2.5.1 — sửa tự lưu trữ:
-- Đơn ngoài sàn chỉ vào Lưu trữ khi bạn bấm chuyển, không tự chuyển nữa
-- Đơn khiếu nại không còn bị tự lưu trữ sau 24 giờ: Đang xử lý / Thất bại giữ ở bảng chính, Thành công tự lưu trữ sau 30 ngày
+Bản 2.5.2:
+- Đơn có ghi chú (hoặc đang theo dõi có ghi chú) không tự vào Lưu trữ; xóa ghi chú / bỏ theo dõi hoặc bấm lưu trữ thì mới chuyển
+- Bảng đơn: thêm sắp xếp theo ngày giờ nhận tại kho

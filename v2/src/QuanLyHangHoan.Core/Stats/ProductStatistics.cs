@@ -55,7 +55,8 @@ public static class ProductStatistics
                 var rawName = Clean(item.Product);
                 var premium = IsPremium(rawName, item);
                 var name = StripPremium(rawName);
-                if (name.Length == 0 || name.StartsWith("Chưa rõ sản phẩm", StringComparison.OrdinalIgnoreCase)) { unknown += units; continue; }
+                // 02/12/2026: hàng quét giữ chỗ "Sản phẩm mới (…)" chưa có tên -> chưa rõ sản phẩm (khớp Hàng hoàn sẵn kho)
+                if (name.Length == 0 || name.StartsWith("Chưa rõ sản phẩm", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Sản phẩm mới (", StringComparison.Ordinal)) { unknown += units; continue; }
 
                 var key = families.Key(name);
                 if (key.Length == 0) { unknown += units; continue; }
@@ -87,7 +88,7 @@ public static class ProductStatistics
             if (mixed && item.ReturnedQty <= 0) continue;
             var units = mixed ? item.ReturnedQty : (item.Qty > 0 ? item.Qty : 1);
             var name = StripPremium(Clean(item.Product));
-            if (name.Length == 0 || name.StartsWith("Chưa rõ sản phẩm", StringComparison.OrdinalIgnoreCase)) continue;
+            if (name.Length == 0 || name.StartsWith("Chưa rõ sản phẩm", StringComparison.OrdinalIgnoreCase) || name.StartsWith("Sản phẩm mới (", StringComparison.Ordinal)) continue;
             var key = families?.Key(name) ?? ProductNames.FamilyKey(name);
             if (key.Length == 0) continue;
             yield return (key, name, units);

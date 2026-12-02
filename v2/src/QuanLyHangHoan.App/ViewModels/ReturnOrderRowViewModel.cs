@@ -37,7 +37,7 @@ public sealed class ReturnOrderRowViewModel
         Stt = stt;
         Fingerprint = fingerprint ?? FingerprintOf(source);
         BuiltAt = now;
-        ArrivedAtDate = AlertThresholds.TryParseVietnamDateTime(source.ReturnedAt);
+        ArrivedAtDate = AlertThresholds.AlertAnchor(source);   // đơn hủy: giờ xác nhận hủy
         ShipDateParsed = AlertThresholds.TryParseVietnamDateTime(source.ShipDate);
         ReturnDateParsed = AlertThresholds.TryParseVietnamDateTime(source.ReturnDate);
         RecvDateParsed = AlertThresholds.TryParseVietnamDateTime(source.RecvDate);

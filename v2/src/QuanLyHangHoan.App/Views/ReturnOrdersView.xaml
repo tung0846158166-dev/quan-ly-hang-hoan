@@ -23,9 +23,9 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Screen Title & Quick Data Benchmark Controls -->
-        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,46,0,0"
                             Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
                     <Button Content="↺ 40 đơn mẫu"
                             Command="{Binding LoadSample40Command}"
@@ -35,7 +35,7 @@
                     <Button Content="⚡ Thử 50.000 dòng giả"
                             Command="{Binding LoadStress50kCommand}"
                             Style="{StaticResource PrimaryActionButtonStyle}"
-                            Background="#2563EB"
+                            Background="{DynamicResource PrimaryBtnBgBrush}"
                             ToolTip="Kiểm tra hiệu năng virtualization của DataGrid với 50.000 dòng dữ liệu giả" />
                 </StackPanel>
 
@@ -51,8 +51,12 @@
                         Visibility="{Binding ShowCreateButton, Converter={StaticResource BoolToVis}}" />
 
                 <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                        <Ellipse Width="6" Height="6" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,7,0" />
+                        <TextBlock Text="BẢNG ĐƠN" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource InkMutedBrush}" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ScreenTitle}" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                        <TextBlock Text="{Binding ScreenTitle}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
                         <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
@@ -64,7 +68,7 @@
         </Border>
 
         <!-- Row 1: Search Box, Platform Segmented Filter, Sort -->
-        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,9" Visibility="{Binding ShowPlatformFilter, Converter={StaticResource BoolToVis}}">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9" Visibility="{Binding ShowPlatformFilter, Converter={StaticResource BoolToVis}}">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -129,17 +133,17 @@
         </Border>
 
         <!-- Row 2: Pipeline Status, Alert Threshold Pills & OrderType Chips -->
-        <Border Grid.Row="2" Background="{DynamicResource SurfaceMutedBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,7">
+        <Border Grid.Row="2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,2,28,6">
             <StackPanel>
                 <DockPanel>
                     <Button DockPanel.Dock="Right"
-                            Content="↺ Xóa bộ lọc"
+                            Content="Xóa lọc"
                             Command="{Binding ResetAllFiltersCommand}"
                             Style="{StaticResource FilterPillButtonStyle}"
-                            VerticalAlignment="Top"
+                            VerticalAlignment="Center"
                             Margin="0" />
                     <Button DockPanel.Dock="Right"
-                            Content="⬇ Xuất file ▾"
+                            Content="Xuất file ▾"
                             Click="ExportButton_Click"
                             Style="{StaticResource FilterPillButtonStyle}"
                             VerticalAlignment="Top"
@@ -166,143 +170,73 @@
                             VerticalAlignment="Top"
                             Margin="0,0,8,0"
                             ToolTip="Lọc theo sản phẩm, ĐVVC, ảnh, khoảng ngày" />
+
+
+
+                    <Border Style="{StaticResource SegmentGroupStyle}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="all">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusAll}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock Text="Tất cả" />
+                    </Button>
+
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="pending">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusPending}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock><Run Text="Chưa nhận" /><Run Text="{Binding PendingCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
+                    </Button>
+
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="received">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusReceived}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock><InlineUIContainer BaselineAlignment="Center"><Ellipse Width="7" Height="7" Fill="#10B981" Margin="0,0,6,1" /></InlineUIContainer><Run Text="Đã nhận" /><Run Text="{Binding ReceivedCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
+                    </Button>
+
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="yellow">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusYellow}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock ToolTip="Quá 12h chưa nhận"><InlineUIContainer BaselineAlignment="Center"><Ellipse Width="7" Height="7" Fill="#F59E0B" Margin="0,0,6,1" /></InlineUIContainer><Run Text="Vàng" /><Run Text="{Binding YellowAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
+                    </Button>
+
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusRed}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock ToolTip="Quá 24h chưa nhận"><InlineUIContainer BaselineAlignment="Center"><Ellipse Width="7" Height="7" Fill="#EF4444" Margin="0,0,6,1" /></InlineUIContainer><Run Text="Đỏ" /><Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
+                    </Button>
+
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="lost">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusLost}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock><Run Text="Bị mất" /><Run Text="{Binding LostCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
+                    </Button>
+
+                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="unneeded">
+                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusUnneeded}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        <TextBlock ToolTip="Không cần nhận"><Run Text="Không cần" /><Run Text="{Binding UnneededCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
+                    </Button>
+                </StackPanel>
+                    </Border>
+            </DockPanel>
+
+                <!-- dòng 2: loại đơn (trái) + sắp xếp (phải) -->
+                <DockPanel Margin="0,10,0,0">
                     <!-- Sắp xếp: gom lên hàng bộ lọc (không còn hàng riêng) -->
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,-3,12,0">
-                    <TextBlock Text="Sắp xếp:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Sắp xếp" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
                     <ComboBox ItemsSource="{Binding SortOptions}"
                               SelectedItem="{Binding SelectedSortOption}"
                               DisplayMemberPath="Label"
-                              Width="220"
+                              Width="200"
                               Height="32"
                               VerticalContentAlignment="Center"
                               FontSize="12" />
                 </StackPanel>
-
-
-                    <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="all">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusAll}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="📋 Tất cả" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="pending">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusPending}" Value="True">
-                                        <Setter Property="Background" Value="#D97706" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#D97706" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding PendingCount, StringFormat='⏳ Chưa nhận ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="received">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusReceived}" Value="True">
-                                        <Setter Property="Background" Value="#16A34A" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#16A34A" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding ReceivedCount, StringFormat='🟢 Đã nhận ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="yellow">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Setter Property="BorderBrush" Value="{DynamicResource AlertYellowBorderStrongBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AlertYellowTextBrush}" />
-                                <Setter Property="Background" Value="{DynamicResource AlertYellowCardBgBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusYellow}" Value="True">
-                                        <Setter Property="Background" Value="#D97706" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AlertYellowTextBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding YellowAlertCount, StringFormat='⚠️ Báo Vàng &gt;12h ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Setter Property="BorderBrush" Value="{DynamicResource AlertRedBorderStrongBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" />
-                                <Setter Property="Background" Value="{DynamicResource AlertRedCardBgBrush}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusRed}" Value="True">
-                                        <Setter Property="Background" Value="#DC2626" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#991B1B" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding RedAlertCount, StringFormat='🚨 Báo Đỏ &gt;24h ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="lost">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusLost}" Value="True">
-                                        <Setter Property="Background" Value="#991B1B" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#991B1B" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding LostCount, StringFormat='🔴 Bị mất ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="unneeded">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsStatusUnneeded}" Value="True">
-                                        <Setter Property="Background" Value="#475569" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#475569" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding UnneededCount, StringFormat='⚪ K.cần nhận ({0:N0})'}" />
-                    </Button>
-                </WrapPanel>
-            </DockPanel>
-
                 <!-- OrderType Filter Chips (TikTok / Shopee Hoàn hàng) -->
                 <StackPanel Orientation="Horizontal"
-                            Margin="0,7,0,0"
+                            Margin="0"
                             Visibility="{Binding ShowOrderTypeFilter, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Loại đơn:"
+                    <TextBlock Text="Loại đơn"
                                VerticalAlignment="Center"
                                FontSize="12"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource InkSecondaryBrush}"
                                Margin="0,0,8,0" />
+                    <Border Style="{StaticResource SegmentGroupStyle}">
                     <ItemsControl ItemsSource="{Binding OrderTypeChips}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -314,12 +248,10 @@
                                 <Button Command="{Binding DataContext.SetOrderTypeFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                         CommandParameter="{Binding Key}">
                                     <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
+                                        <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                    <Setter Property="Background" Value="#2563EB" />
-                                                    <Setter Property="Foreground" Value="#FFFFFF" />
-                                                    <Setter Property="BorderBrush" Value="#2563EB" />
+                                                    <Setter Property="Tag" Value="on" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -329,7 +261,10 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </Border>
                 </StackPanel>
+
+                </DockPanel>
 
                 <!-- Bộ lọc nâng cao theo cột -->
                 <WrapPanel Margin="0,8,0,0"
@@ -383,7 +318,7 @@
                         Command="{Binding BulkArchiveCommand}"
                         ToolTip="{Binding WriteDisabledTooltip}"
                         Style="{StaticResource PrimaryActionButtonStyle}"
-                        Background="#2563EB"
+                        Background="{DynamicResource PrimaryBtnBgBrush}"
                         Margin="0,0,8,0" />
                 <Button Content="⭐ Theo dõi"
                         Command="{Binding BulkWatchlistCommand}"
@@ -412,8 +347,79 @@
         </Border>
 
         <!-- Row 4: Virtualized DataGrid + Empty State + Loading Overlay -->
-        <Grid Grid.Row="4" Margin="14,10,14,10">
-            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+        <Grid Grid.Row="4" Margin="28,6,28,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="268" />
+            </Grid.ColumnDefinitions>
+            <!-- cột phải (02/12/2026, học theo trang Tasks của video 4) -->
+            <ScrollViewer Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="78" Height="78">
+                                <Ellipse Stroke="#E6F4EE" StrokeThickness="7" />
+                                <Ellipse Stroke="#10B981" StrokeThickness="7" StrokeDashCap="Round" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.StrokeDashArray>
+                                        <MultiBinding Converter="{StaticResource RingDash}" ConverterParameter="31.8">
+                                            <Binding Path="ReceivedCount" />
+                                            <Binding Path="TotalCount" />
+                                        </MultiBinding>
+                                    </Ellipse.StrokeDashArray>
+                                    <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
+                                </Ellipse>
+                                <TextBlock FontSize="17" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{StaticResource PercentOf}">
+                                            <Binding Path="ReceivedCount" />
+                                            <Binding Path="TotalCount" />
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </Grid>
+                            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Tiến độ nhận" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                <TextBlock FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,3,0,0">
+                                    <Run Text="{Binding ReceivedCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" / " /><Run Text="{Binding TotalCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" kiện đã nhận" />
+                                </TextBlock>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Theo trạng thái" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding PendingCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Ellipse Width="8" Height="8" Fill="#94A3B8" Margin="0,0,8,0" /><TextBlock Text="Chưa nhận" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding ReceivedCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Ellipse Width="8" Height="8" Fill="#10B981" Margin="0,0,8,0" /><TextBlock Text="Đã nhận" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding YellowAlertCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="#D97706" /><Ellipse Width="8" Height="8" Fill="#F59E0B" Margin="0,0,8,0" /><TextBlock Text="Vàng 12–24h" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                            <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding RedAlertCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="#EF4444" /><Ellipse Width="8" Height="8" Fill="#EF4444" Margin="0,0,8,0" /><TextBlock Text="Đỏ &gt;24h" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="20" Padding="18,16" Background="#0F2A5C">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="#FCA5A5" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="CẦN XỬ LÝ TIẾP" FontSize="10" FontWeight="Bold" Foreground="#A9C4F2" />
+                            </StackPanel>
+                            <TextBlock Margin="0,8,0,4" FontSize="15" FontWeight="Bold" Foreground="White" TextWrapping="Wrap">
+                                <Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" kiện quá 24h chưa nhận" />
+                            </TextBlock>
+                            <TextBlock Text="Kiểm tra với bên vận chuyển hoặc tạo khiếu nại" FontSize="11.5" Foreground="#A9C4F2" TextWrapping="Wrap" />
+                            <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red" Margin="0,14,0,0" Cursor="Hand">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border CornerRadius="14" Background="White" Padding="0,8">
+                                            <TextBlock Text="Lọc các kiện đỏ" HorizontalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F2A5C" />
+                                        </Border>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
                 <DataGrid x:Name="OrdersGrid"
                           ItemsSource="{Binding VisibleOrders}"
                           SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
@@ -431,7 +437,7 @@
                           HorizontalGridLinesBrush="{DynamicResource DataGridGridLinesBrush}"
                           BorderThickness="0"
                           Background="{DynamicResource CardBgBrush}"
-                          MinRowHeight="36"
+                          MinRowHeight="42"
                           EnableRowVirtualization="True"
                           EnableColumnVirtualization="True"
                           Sorting="OrdersGrid_Sorting"
@@ -780,7 +786,7 @@
                     CornerRadius="10"
                     Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="⏳ Đang sinh 50.000 dòng dữ liệu giả..." Foreground="#FFFFFF" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Đang sinh 50.000 dòng dữ liệu giả..." Foreground="#FFFFFF" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" />
                     <TextBlock Text="Xử lý nền để không treo giao diện WPF" Foreground="#CBD5E1" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0" />
                 </StackPanel>
             </Border>

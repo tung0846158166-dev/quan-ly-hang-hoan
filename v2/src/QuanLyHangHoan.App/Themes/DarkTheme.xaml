@@ -8,31 +8,30 @@
     -->
 
     <!-- Sidebar (kính mờ: chuyển sắc xanh sáng ở trên -> navy đậm ở dưới) -->
-    <LinearGradientBrush x:Key="SidebarBgBrush" StartPoint="0,0" EndPoint="0,1">
-        <GradientStop Color="#FA2F5596" Offset="0" />
-        <GradientStop Color="#FC1B3366" Offset="0.45" />
-        <GradientStop Color="#FF0D1A36" Offset="1" />
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="Transparent" />
     <SolidColorBrush x:Key="SidebarBorderBrush" Color="#405B85C7" />
     <LinearGradientBrush x:Key="SidebarCardBgBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#40FFFFFF" Offset="0" />
         <GradientStop Color="#1AFFFFFF" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarHoverBrush" Color="#2EFFFFFF" />
-    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#F7F9FD" />
-    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#0F1E3D" />
+    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#0E1A35" />
+    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="SidebarTextBrush" Color="#E6EDF9" />
     <SolidColorBrush x:Key="SidebarMutedBrush" Color="#9FB3D6" />
     <SolidColorBrush x:Key="SidebarSectionBrush" Color="#8FA6CC" />
     <SolidColorBrush x:Key="SidebarBadgeBgBrush" Color="#F59E0B" />
     <SolidColorBrush x:Key="SidebarBadgeFgBrush" Color="#1A1203" />
 
-    <!-- App & Surfaces (nền chuyển sắc đêm; thẻ bán trong suốt để thấy nền phía sau) -->
-    <LinearGradientBrush x:Key="AppBgBrush" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#13244A" Offset="0" />
-        <GradientStop Color="#0B1530" Offset="0.45" />
-        <GradientStop Color="#060A17" Offset="1" />
+    <LinearGradientBrush x:Key="FrameBgBrush" StartPoint="0,0" EndPoint="0.35,1">
+        <GradientStop Color="#FF2E5BAF" Offset="0" />
+        <GradientStop Color="#FF173468" Offset="0.35" />
+        <GradientStop Color="#FF0B1630" Offset="0.7" />
+        <GradientStop Color="#FF070B17" Offset="1" />
     </LinearGradientBrush>
+
+    <!-- App & Surfaces (nền chuyển sắc đêm; thẻ bán trong suốt để thấy nền phía sau) -->
+    <SolidColorBrush x:Key="AppBgBrush" Color="#0E1A35" />
     <SolidColorBrush x:Key="CardBgBrush" Color="#D9152446" />
     <SolidColorBrush x:Key="SurfaceMutedBgBrush" Color="#CC1B2D55" />
     <SolidColorBrush x:Key="SurfaceSubtleBgBrush" Color="#CC213663" />
@@ -127,4 +126,20 @@
     <SolidColorBrush x:Key="SafeBadgeBgBrush" Color="#1A3D66" />
     <SolidColorBrush x:Key="SafeBadgeFgBrush" Color="#93D3FF" />
 
+    <!-- Kính: lớp sáng mép trên, sáng khi rê chuột, viền thẻ sáng dần lên trên -->
+    <LinearGradientBrush x:Key="GlassShineBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#22FFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="0.6" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassShineStrongBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#40FFFFFF" Offset="0" />
+        <GradientStop Color="#08FFFFFF" Offset="0.55" />
+        <GradientStop Color="#00FFFFFF" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="GlassHoverBrush" Color="#26FFFFFF" />
+    <LinearGradientBrush x:Key="GlassEdgeBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#66A9C4F2" Offset="0" />
+        <GradientStop Color="#1A5B85C7" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="DataGridHoverBgBrush" Color="#1F3A6B" />
 </ResourceDictionary>

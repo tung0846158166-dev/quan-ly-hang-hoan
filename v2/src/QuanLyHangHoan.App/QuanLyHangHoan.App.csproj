@@ -15,6 +15,11 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
 
+    <!-- 02/12/2026: build trên máy (không truyền -p:Version) lấy số phiên bản từ v2/VERSION để tên cửa sổ hiện đúng -->
+  <PropertyGroup Condition="'$(Version)' == '' And Exists('$(MSBuildThisFileDirectory)../../VERSION')">
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)../../VERSION').Trim())</Version>
+  </PropertyGroup>
+
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>

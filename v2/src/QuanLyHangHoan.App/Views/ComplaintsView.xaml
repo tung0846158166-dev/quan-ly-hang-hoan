@@ -18,15 +18,15 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
             <StackPanel>
-                <TextBlock Text="⚖️ Khiếu nại" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                <TextBlock Text="⚖️ Khiếu nại" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
                 <TextBlock Text="Đơn đã bấm &quot;Khiếu nại&quot; ở bảng đơn. Chọn trạng thái ở cột Khiếu nại; chuột phải để ghi chú / bỏ khiếu nại; nhấp đúp để xem chi tiết."
                            FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="processing">
@@ -89,7 +89,7 @@
                         <TextBlock Text="{Binding TotalCount, StringFormat='🌐 Tất cả ({0:N0})'}" />
                     </Button>
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,46,0,0">
                     <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" Width="280" Padding="8,5"
                              ToolTip="Tìm theo mã đơn, mã vận đơn, sản phẩm, ghi chú khiếu nại" />
                     <Button Content="✕" Command="{Binding ClearSearchCommand}" Margin="4,0,0,0" Padding="8,4" ToolTip="Xóa ô tìm" />
@@ -97,8 +97,8 @@
             </DockPanel>
         </Border>
 
-        <Grid Grid.Row="2" Margin="14,10,14,10">
-            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+        <Grid Grid.Row="2" Margin="28,6,28,20">
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
                 <DataGrid x:Name="ComplaintsGrid"
                           ItemsSource="{Binding VisibleRows}"
                           SelectedItem="{Binding SelectedRow, Mode=TwoWay}"

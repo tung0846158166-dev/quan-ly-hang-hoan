@@ -66,11 +66,30 @@ public sealed class PageHost : Grid
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.CurrentPage)) Show(_vm?.CurrentPage);
+        if (e.PropertyName != nameof(MainViewModel.CurrentPage)) return;
+        // 02/12/2026: đang có chuyển động menu (giọt trắng) thì đợi nó chạy xong mới dựng trang mới — dựng trang làm khựng chuyển động
+        var wait = DeferUntil - DateTime.UtcNow;
+        if (wait > TimeSpan.Zero)
+        {
+            _deferTimer ??= new DispatcherTimer(DispatcherPriority.Normal);
+            _deferTimer.Stop();
+            _deferTimer.Interval = wait;
+            _deferTimer.Tick -= OnDeferTick; _deferTimer.Tick += OnDeferTick;
+            _deferTimer.Start();
+            return;
+        }
+        Show(_vm?.CurrentPage);
     }
+
+    /// <summary>Hết mốc này mới dựng trang mới (do chuyển động menu đặt).</summary>
+    public static DateTime DeferUntil { get; set; }
+    private DispatcherTimer? _deferTimer;
+    private void OnDeferTick(object? sender, EventArgs e) { _deferTimer?.Stop(); Show(_vm?.CurrentPage); }
 
     private void Show(object? page)
     {
+        var swTrace = System.Diagnostics.Stopwatch.StartNew();
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "qlhh-nav-trace.txt"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + page?.GetType().Name + " hiện sau " + swTrace.ElapsedMilliseconds + " ms" + Environment.NewLine); } catch { } });
         ContentControl target;
         if (page is not null && IsCacheable(page))
         {
@@ -94,6 +113,19 @@ public sealed class PageHost : Grid
         foreach (var (pg, host) in _cached)
             if (pg is IPageVisibilityAware aware) aware.SetPageVisible(ReferenceEquals(host, target));
         foreach (UIElement c in Children) c.Visibility = ReferenceEquals(c, target) ? Visibility.Visible : Visibility.Collapsed;
+        PlayEnter(target);
+    }
+
+    /// <summary>01/12/2026 giao diện kính mờ: đổi trang thì nội dung trượt lên + hiện dần (0,24 s, chỉ dùng độ mờ/dịch chuyển nên không tốn CPU).</summary>
+    public static bool AnimationsEnabled { get; set; } = true;
+    private static void PlayEnter(FrameworkElement el)
+    {
+        if (!AnimationsEnabled) return;
+        if (el.RenderTransform is not System.Windows.Media.TranslateTransform tt || tt.IsFrozen) { tt = new System.Windows.Media.TranslateTransform(); el.RenderTransform = tt; }
+        var dur = new Duration(TimeSpan.FromMilliseconds(120));
+        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+        el.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.55, 1, dur) { EasingFunction = ease });
+        tt.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(6, 0, dur) { EasingFunction = ease });
     }
 
     /// <summary>Dựng sẵn MỘT bảng chính chưa từng mở, chỉ khi cửa sổ đang hiện, đã có dữ liệu và người dùng rảnh tay ≥ 2 giây.</summary>

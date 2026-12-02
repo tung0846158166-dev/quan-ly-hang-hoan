@@ -222,6 +222,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsDemoMode = isDemoMode
         };
         HomeVm.PropertyChanged += OnHomeKpiChanged;
+        HomeVm.NavigateTo = NavigateByKey;
 
         _writeGate.Changed += OnWriteGateChanged;
         CloudVm = new CloudStatusViewModel(
@@ -466,7 +467,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _pageCache["stats"] = StatisticsVm;
         _pageCache["legacy_import"] = LegacyImportVm;
         _pageCache["settings"] = SettingsVm;
-        SettingsVm.AttachImportPages(k => k switch { "file_import" => FileImportVm, "folder_watch" => FolderWatchVm, "google_sheet" => googleSheetPage, "salework" => SaleworkVm, _ => null });
+        SettingsVm.AttachImportPages(k => k switch { "file_import" => FileImportVm, "folder_watch" => FolderWatchVm, "google_sheet" => googleSheetPage, "salework" => SaleworkVm, "deleted" => DeletedOrdersVm, "activity" => ActivityLogVm, _ => null });
         _pageCache["help"] = HelpVm;
         _pageCache["activity"] = ActivityLogVm;
 
@@ -516,19 +517,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _shopeeCancelledNavItem,
             _tiktokReturnNavItem,
             _offPlatformNavItem,
-            _scanReceiveNavItem,
+            // 02/12/2026 (chủ dự án): ẩn Quét nhận hàng (chưa có máy quét; mở lại sau), bỏ Bảng đơn mới,
+            // Đã xóa + Nhật ký hoạt động chuyển vào Cài đặt
             .. (_cloudMode ? Array.Empty<NavigationItem>() : new[] { _phoneSyncNavItem }),
             _returnWatchNavItem,
             _receivedStockNavItem,
-            _newOrdersNavItem,
             _watchlistNavItem,
             _complaintsNavItem,
             _archiveNavItem,
-            _deletedNavItem,
             new NavigationItem("stats", "📊", "Thống kê đơn & sản phẩm", "CHUNG", () => StatisticsVm),
             // chế độ cloud: dữ liệu cũ đã chuyển lên cloud, nhập lại vào máy sẽ lệch với cloud -> ẩn
             .. (_cloudMode ? Array.Empty<NavigationItem>() : new[] { new NavigationItem("legacy_import", "📂", "Nhập dữ liệu cũ", "CHUNG", () => LegacyImportVm) }),
-            new NavigationItem("activity", "🧾", "Nhật ký hoạt động", "CHUNG", () => ActivityLogVm),
             new NavigationItem("settings", "⚙️", "Cài đặt", "CHUNG", () => SettingsVm),
             new NavigationItem("help", "❓", "Trợ giúp", "CHUNG", () => HelpVm)
         ];
@@ -551,6 +550,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrWhiteSpace(g)) _collapsedGroups.Add(g);
         }
 
+        if (!uiSettings.FrameLayoutApplied)
+        {
+            // 02/12/2026 (ảnh 38): khung tối + tấm nội dung SÁNG là giao diện mặc định mới (một lần cho mọi máy)
+            uiSettings.Theme = ThemeService.LightTheme; uiSettings.GlassThemeApplied = true;
+            _uiSettingsStore.Update(s => { s.Theme = ThemeService.LightTheme; s.GlassThemeApplied = true; s.FrameLayoutApplied = true; });
+        }
         if (!uiSettings.GlassThemeApplied)
         {
             // 01/12/2026: giao diện mới (kính mờ xanh navy) bật một lần cho mọi máy; sau đó người dùng tự đổi sáng/tối
@@ -940,7 +945,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string ThemeToggleText => IsDarkTheme ? "☀️ Giao diện sáng" : "🌙 Giao diện tối";
 
-    public string WindowTitle => "Quản Lý Hàng Hoàn v2 — Native WPF (.NET 8)" + AppEdition.TitleSuffix;
+    // 02/12/2026 (chủ dự án): bỏ "Native WPF (.NET 8)", hiện số phiên bản thật
+    public string WindowTitle => $"Quản Lý Hàng Hoàn v{Services.SqliteDiagnosticsProvider.ReadVersion()}" + AppEdition.TitleSuffix;
 
     [RelayCommand]
     public void ToggleTheme()
@@ -1035,7 +1041,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
         // Các đường nạp đơn nay nằm trong Cài đặt (thẻ riêng): khóa cũ mở Cài đặt đúng thẻ đó.
         var importKey = SettingsViewModel.ImportTabKeys.FirstOrDefault(k => k.Equals(key, StringComparison.OrdinalIgnoreCase));
-        if (importKey is not null) { SettingsVm.SelectTab(importKey); key = "settings"; }
+        if (importKey is not null) { SettingsVm.SelectTab(importKey); key = "settings"; if (importKey == "activity") _ = ActivityLogVm.ReloadAsync(); }
         var item = NavigationItems.FirstOrDefault(n => n.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (item is not null) SelectNavigation(item);
     }
@@ -1774,6 +1780,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnGlobalSearchTextChanged(string value)
     {
+        IsGlobalSearchExpanded = false;   // từ khóa mới: quay về danh sách gọn
         ScheduleGlobalSearch(value);
     }
 
@@ -1846,7 +1853,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var archived = _searchArchivedOrders;
         var deleted = _searchDeletedOrders;
 
-        var output = await Task.Run(() => GlobalSearchService.Search(query, active, archived, deleted), cancellationToken);
+        var unlimited = IsGlobalSearchExpanded;
+        var output = await Task.Run(() => GlobalSearchService.Search(query, active, archived, deleted, unlimited), cancellationToken);
         if (cancellationToken.IsCancellationRequested) return;
 
         _dispatchToUi(() =>
@@ -1856,6 +1864,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SelectedGlobalSearchResult = output.Items.Count > 0 ? output.Items[0] : null;
             HasGlobalSearchOverflow = output.HasOverflow;
             GlobalSearchOverflowMessage = output.OverflowMessage;
+            GlobalSearchTotal = output.TotalMatches;
             HasGlobalSearchNoResults = output.Items.Count == 0;
             GlobalSearchStatusText = output.TotalMatches > 0
                 ? $"Tìm thấy {output.TotalMatches:N0} kiện"

@@ -14,7 +14,7 @@
         MinWidth="1024"
         MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource AppBgBrush}"
+        Background="{DynamicResource FrameBgBrush}"
         FontFamily="Segoe UI"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
@@ -99,100 +99,23 @@
         </Grid.ColumnDefinitions>
 
         <!-- Left Navigation Sidebar: mặc định thu gọn thành cột biểu tượng (60px); rê chuột vào thì mở rộng đè lên nội dung, rời chuột thì thu lại. -->
-        <Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="60"
-                Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1" Margin="8,8,0,8"
-                CornerRadius="28"
-                MouseEnter="Sidebar_MouseEnter" MouseLeave="Sidebar_MouseLeave">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Width" Value="60" />
-                    <Setter Property="Effect">
-                        <Setter.Value>
-                            <DropShadowEffect BlurRadius="24" ShadowDepth="6" Opacity="0.45" Color="#000000" />
-                        </Setter.Value>
-                    </Setter>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsSidebarExpanded}" Value="True">
-                            <Setter Property="Effect">
-                                <Setter.Value>
-                                    <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.35" Color="#000000" />
-                                </Setter.Value>
-                            </Setter>
-                            <DataTrigger.EnterActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="318" Duration="0:0:0.16">
-                                            <DoubleAnimation.EasingFunction><CubicEase EasingMode="EaseOut" /></DoubleAnimation.EasingFunction>
-                                        </DoubleAnimation>
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </DataTrigger.EnterActions>
-                            <DataTrigger.ExitActions>
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetProperty="Width" To="60" Duration="0:0:0.12" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </DataTrigger.ExitActions>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Border.Style>
+        <Border x:Name="SidebarShell" Grid.Column="0" Grid.ColumnSpan="2" Width="76" HorizontalAlignment="Left" Panel.ZIndex="60"
+                Background="{DynamicResource SidebarBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="0" Margin="0"
+               >
+            <!-- 02/12/2026: chiều rộng do MainWindow.NavIndicator.cs điều khiển (mở/thu mượt, tấm nội dung chỉ tính lại bố cục MỘT lần) -->
             <DockPanel LastChildFill="True" ClipToBounds="True">
                 <!-- Brand Header -->
-                <!-- Cột TRẮNG bên phải (đặc trưng của mẫu Glassy Sidebar, 01/12/2026): nút nhanh + tên trang viết dọc; mục đang chọn nối liền vào cột này -->
-                <Border DockPanel.Dock="Right" Width="54" Background="#F7F9FD" CornerRadius="0,27,27,0"
-                        Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
-                    <DockPanel Margin="0,14,0,16">
-                        <StackPanel DockPanel.Dock="Top" HorizontalAlignment="Center">
-                            <Border Width="38" Height="38" CornerRadius="12" Cursor="Hand" MouseLeftButtonUp="RailRefresh_Click" ToolTip="Làm mới dữ liệu">
-                                <Border.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                        <GradientStop Color="#5B8DEF" Offset="0" />
-                                        <GradientStop Color="#2C5FD1" Offset="1" />
-                                    </LinearGradientBrush>
-                                </Border.Background>
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.35" Color="#2C5FD1" />
-                                </Border.Effect>
-                                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="15" Foreground="#FFFFFF"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Border Width="34" Height="34" CornerRadius="17" Margin="0,16,0,0" Background="#EEF2F8" Cursor="Hand" MouseLeftButtonUp="RailNew_Click" ToolTip="Bảng đơn mới">
-                                <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7B8798"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Border Width="34" Height="34" CornerRadius="17" Margin="0,12,0,0" Background="#EEF2F8" Cursor="Hand" MouseLeftButtonUp="SidebarSearch_Click" ToolTip="Tìm đơn (Ctrl+K)">
-                                <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7B8798"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                            <Border Width="34" Height="34" CornerRadius="17" Margin="0,12,0,0" Background="#EEF2F8" Cursor="Hand" MouseLeftButtonUp="RailBell_Click" ToolTip="Thông báo">
-                                <TextBlock Text="&#xEA8F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#7B8798"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            </Border>
-                        </StackPanel>
-                        <TextBlock DockPanel.Dock="Bottom" HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                   Text="{Binding SelectedNavigation.Title}" FontSize="10.5" FontWeight="Bold" Foreground="#B3BCCB"
-                                   TextTrimming="CharacterEllipsis" MaxWidth="260">
-                            <TextBlock.LayoutTransform>
-                                <RotateTransform Angle="-90" />
-                            </TextBlock.LayoutTransform>
-                        </TextBlock>
-                        <Grid />
-                    </DockPanel>
-                </Border>
-
                 <!-- Đầu thanh (kính mờ 01/12/2026): logo tròn + tên + nút thu gọn; ô tìm kiếm viên thuốc khi mở rộng -->
                 <StackPanel DockPanel.Dock="Top" Margin="9,12,9,4">
                     <DockPanel LastChildFill="True">
-                        <Border DockPanel.Dock="Right" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Center"
+                        <Border DockPanel.Dock="Right" Width="24" Height="24" CornerRadius="12" VerticalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="SidebarToggle_Click" ToolTip="Thu gọn (Ctrl+B)"
                                 Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1"
                                 Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="&#xE76B;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="10" Foreground="{DynamicResource SidebarTextBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Grid Width="40" Height="40">
+                            <Grid Width="40" Height="40" Cursor="Hand" MouseLeftButtonUp="SidebarToggle_Click" ToolTip="Mở rộng / thu gọn (Ctrl+B)">
                                 <Ellipse>
                                     <Ellipse.Fill>
                                         <RadialGradientBrush GradientOrigin="0.3,0.25">
@@ -206,27 +129,19 @@
                                 <TextBlock Text="&#xE7B8;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="16" Foreground="#FFFFFF"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" />
                             </Grid>
-                            <StackPanel VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                            <StackPanel x:Name="SbHeaderText" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="Hàng Hoàn" Foreground="#FFFFFF" FontSize="15" FontWeight="Bold" />
                                 <TextBlock Text="Lavi Studio · kho hàng hoàn" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
                             </StackPanel>
                         </StackPanel>
                     </DockPanel>
-                    <Border Margin="0,12,0,2" Height="36" CornerRadius="18" Cursor="Hand" MouseLeftButtonUp="SidebarSearch_Click"
-                            Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1"
-                            Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
-                        <DockPanel Margin="13,0" VerticalAlignment="Center">
-                            <TextBlock DockPanel.Dock="Right" Text="Ctrl K" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource SidebarMutedBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="Tìm đơn..." Margin="10,0,0,0" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="12.5" VerticalAlignment="Center" />
-                        </DockPanel>
-                    </Border>
+                    <!-- 02/12/2026: bỏ ô tìm kiếm trong thanh menu (đã có ô tìm kiếm chung trên đầu trang) -->
                 </StackPanel>
 
                 <!-- Cuối thanh (kính mờ 01/12/2026, như thẻ "Go Pro" + hồ sơ trong mẫu): vòng tiến độ nhận hàng hôm nay + hồ sơ shop -->
                 <StackPanel DockPanel.Dock="Bottom" Margin="9,6,9,12">
                     <Border CornerRadius="24" Cursor="Hand" MouseLeftButtonUp="SidebarScan_Click"
-                            ToolTip="Hôm nay đã nhận / tổng cần nhận (đã nhận hôm nay + đang chờ). Bấm để mở Quét nhận hàng.">
+                            ToolTip="Hôm nay đã nhận / tổng cần nhận (đã nhận hôm nay + đang chờ). Bấm để về Trang chủ.">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Background" Value="Transparent" />
@@ -243,7 +158,7 @@
                         </Border.Style>
                         <DockPanel LastChildFill="True">
                             <Border DockPanel.Dock="Right" CornerRadius="14" Padding="13,6" VerticalAlignment="Center"
-                                    Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                    Visibility="Collapsed"><!-- 02/12/2026: ẩn nút Quét (chưa có máy quét) -->
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                         <GradientStop Color="#FCD34D" Offset="0" />
@@ -264,7 +179,7 @@
                                     <TextBlock Text="&#xED14;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="#FCD34D"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
-                                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                                <StackPanel x:Name="SbCardText" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
                                     <TextBlock Text="{Binding SidebarTodayReceived, StringFormat='Hôm nay nhận {0:N0}'}" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" />
                                     <TextBlock Text="{Binding SidebarTodayPercent, StringFormat='{}{0}% đã xong'}" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
                                 </StackPanel>
@@ -298,7 +213,7 @@
                                 <TextBlock Text="LS" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <Ellipse Width="11" Height="11" Fill="#22C55E" Stroke="#0D1A36" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
                             </Grid>
-                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
+                            <StackPanel x:Name="SbProfileText" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsSidebarExpanded, Converter={StaticResource BoolToVis}}">
                                 <TextBlock Text="Lavi Studio" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" />
                                 <TextBlock Text="{Binding CloudVm.StatusText}" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" />
                             </StackPanel>
@@ -307,7 +222,7 @@
                 </StackPanel>
 
                 <!-- Scrollable Sidebar Navigation List -->
-                <ScrollViewer Padding="0,8">
+                <ScrollViewer x:Name="NavScroll" Padding="0,8">
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer">
                             <Setter Property="VerticalScrollBarVisibility" Value="Hidden" />
@@ -318,7 +233,18 @@
                             </Style.Triggers>
                         </Style>
                     </ScrollViewer.Style>
-                    <ItemsControl ItemsSource="{Binding NavigationItems}">
+                    <!-- 01/12/2026 (theo chuyển động của mẫu): khối trắng chỉ báo mục đang chọn TRƯỢT + kéo giãn kiểu giọt nước tới mục mới -->
+                    <Grid x:Name="NavLayer" Margin="0,12,0,12">
+                    <Canvas x:Name="NavIndicatorCanvas" IsHitTestVisible="False">
+                        <Grid x:Name="NavIndicator" Opacity="0">
+                            <Path x:Name="NavFilletTop" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-12,0,0"
+                                  Fill="{DynamicResource SidebarActiveBrush}" Data="M12,0 L12,12 L0,12 A12,12 0 0 0 12,0 Z" />
+                            <Path x:Name="NavFilletBottom" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,-12"
+                                  Fill="{DynamicResource SidebarActiveBrush}" Data="M12,12 L12,0 L0,0 A12,12 0 0 1 12,12 Z" />
+                            <Border x:Name="NavIndicatorBody" Background="{DynamicResource SidebarActiveBrush}" CornerRadius="21" />
+                        </Grid>
+                    </Canvas>
+                    <ItemsControl x:Name="NavList" ItemsSource="{Binding NavigationItems}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel>
@@ -358,7 +284,7 @@
                                         </DockPanel>
                                     </Button>
 
-                                    <Button Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}"
+                                    <Button x:Name="NavBtn" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVis}}"
                                             Command="{Binding DataContext.SelectNavigationCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                             CommandParameter="{Binding}"
                                             ToolTip="{Binding Title}"
@@ -382,24 +308,35 @@
                                         <DockPanel LastChildFill="True">
                                             <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center"
                                                         Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
-                                                <Border Background="{DynamicResource SidebarBadgeBgBrush}"
+                                                <Border Background="Transparent"
                                                         CornerRadius="10"
                                                         Padding="7,1"
                                                         Visibility="{Binding Badge, Converter={StaticResource StringNotEmptyToVis}}">
-                                                    <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource SidebarBadgeFgBrush}" FontSize="10.5" FontWeight="Bold" />
+                                                    <TextBlock Text="{Binding Badge}" Foreground="{DynamicResource SidebarMutedBrush}" FontSize="11" FontWeight="SemiBold" />
                                                 </Border>
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                 <!-- 01/12/2026 kính mờ: biểu tượng nét mảnh trong ô tròn + chấm màu theo sàn -->
                                                 <Grid Width="30" Height="30" VerticalAlignment="Center">
-                                                    <Border CornerRadius="15" Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1" />
+                                                    <Border CornerRadius="15" Background="{DynamicResource SidebarCardBgBrush}" BorderBrush="{DynamicResource SidebarBorderBrush}" BorderThickness="1">
+                                                        <!-- mở rộng: biểu tượng trơn, không ô tròn (như mẫu) -->
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Hidden" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                    </Border>
                                                     <TextBlock Text="{Binding Glyph}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14"
                                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     <Ellipse Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-1,0"
                                                              Fill="{Binding DotColor, Converter={StaticResource HexToBrush}}"
                                                              Visibility="{Binding HasDot, Converter={StaticResource BoolToVis}}" />
                                                 </Grid>
-                                                <TextBlock Text="{Binding Title}" Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                <TextBlock x:Name="NavTitle" Text="{Binding Title}" FontSize="14" Margin="6,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                                            Visibility="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
                                             </StackPanel>
                                         </DockPanel>
@@ -408,12 +345,14 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    </Grid>
                 </ScrollViewer>
             </DockPanel>
         </Border>
 
-        <!-- Main Content Area + Top Global Search Bar + Cloud Banner + Floating Toast -->
-        <Grid Grid.Column="1">
+        <!-- Tấm nội dung sáng bo góc đặt trong khung tối (02/12/2026, theo ảnh 38): mục menu đang chọn nối liền vào tấm này -->
+        <Border x:Name="ContentPanel" Grid.Column="1" Margin="0,10,10,10" CornerRadius="24" Background="{DynamicResource AppBgBrush}">
+        <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -421,11 +360,15 @@
             </Grid.RowDefinitions>
 
             <!-- Top Global Search Bar (T020) + Cloud Status Pill (T041) + Notification Bell (T027) -->
-            <Border Grid.Row="0"
-                    Background="{DynamicResource CardBgBrush}"
+            <!-- 02/12/2026: cụm tìm kiếm + kết nối + chuông nằm GÓC PHẢI, chung hàng với tiêu đề trang (không chiếm dòng riêng -> bảng đơn cao hơn) -->
+            <Border Grid.Row="0" Grid.RowSpan="3"
+                    Panel.ZIndex="90"
+                    VerticalAlignment="Top"
+                    HorizontalAlignment="Right"
+                    Background="Transparent"
                     BorderBrush="{DynamicResource BorderBrushLight}"
-                    BorderThickness="0,0,0,1"
-                    Padding="16,8">
+                    BorderThickness="0"
+                    Padding="24,14,24,4">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -434,13 +377,15 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
+                    <!-- 02/12/2026: ô tìm kiếm gọn dạng viên thuốc (trước đây kéo hết chiều ngang, viền cam) -->
                     <Border Grid.Column="0"
-                            Background="{DynamicResource SearchBoxBgBrush}"
-                            BorderBrush="{DynamicResource SearchBoxBorderBrush}"
-                            BorderThickness="1.2"
-                            CornerRadius="8"
-                            Padding="10,0"
-                            Height="34">
+                            HorizontalAlignment="Left" Width="460"
+                            Background="{DynamicResource CardBgBrush}"
+                            BorderBrush="{DynamicResource BorderBrushLight}"
+                            BorderThickness="1"
+                            CornerRadius="19"
+                            Padding="14,0"
+                            Height="38">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -448,7 +393,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="🔎" VerticalAlignment="Center" Margin="0,0,8,0" FontSize="13.5" />
+                            <TextBlock Grid.Column="0" Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="13" />
                             <TextBox x:Name="GlobalSearchBox"
                                      Grid.Column="1"
                                      Text="{Binding GlobalSearchText, UpdateSourceTrigger=PropertyChanged}"
@@ -461,7 +406,7 @@
                                      Foreground="{DynamicResource InkPrimaryBrush}"
                                      CaretBrush="{DynamicResource InkPrimaryBrush}" />
                             <TextBlock Grid.Column="1"
-                                       Text="Tìm toàn cục theo mã vận đơn, mã đơn, mã hoàn, mã phụ, tên sản phẩm, ghi chú... (Ctrl+K)"
+                                       Text="Tìm mã đơn, mã vận đơn, sản phẩm… (dán nhiều mã cũng được)"
                                        Foreground="{DynamicResource SearchBoxPlaceholderBrush}"
                                        Opacity="0.75"
                                        FontSize="12"
@@ -676,13 +621,13 @@
 
             <!-- Trợ lý AI: cửa sổ chat dạng popup (mở bằng nút ✨ nổi ở góc phải dưới, có ở mọi màn hình) -->
             <Border x:Name="AiChatPanel" Grid.Row="2" Panel.ZIndex="115" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                    Margin="0,0,20,132" Width="440" Height="560"
-                    Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushStrong}" BorderThickness="1.2" CornerRadius="12"
+                    Margin="0,0,20,132" Width="460" Height="550"
+                    Background="{DynamicResource AppBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="24"
                     Visibility="{Binding AiChatVm.IsPanelOpen, Converter={StaticResource BoolToVis}}">
                 <Border.Effect>
-                    <DropShadowEffect BlurRadius="24" ShadowDepth="5" Opacity="0.30" Color="#000000" />
+                    <DropShadowEffect BlurRadius="32" ShadowDepth="8" Opacity="0.22" Color="#0F172A" />
                 </Border.Effect>
-                <Border CornerRadius="11" ClipToBounds="True">
+                <Border CornerRadius="23" ClipToBounds="True">
                     <views:AiChatView DataContext="{Binding AiChatVm}" />
                 </Border>
             </Border>
@@ -720,7 +665,7 @@
 
             <!-- Chi tiết trạng thái Cloud (popup khi bấm chấm trạng thái, T041 mục 1 & 5) -->
             <Border x:Name="CloudStatusPopup" Grid.Row="2" Panel.ZIndex="112" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="0,4,72,0" Width="390"
+                    Margin="0,60,72,0" Width="390"
                     Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushStrong}" BorderThickness="1.2" CornerRadius="10"
                     Padding="16,14"
                     Visibility="{Binding CloudVm.IsPopupOpen, Converter={StaticResource BoolToVis}}">
@@ -861,7 +806,7 @@
 
             <!-- Chuông thông báo: khung thả xuống (T027) -->
             <Border x:Name="NotificationDropdown" Grid.Row="2" Panel.ZIndex="110" HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="0,4,16,0" Width="430" MaxHeight="520"
+                    Margin="0,60,16,0" Width="430" MaxHeight="520"
                     Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushStrong}" BorderThickness="1.2" CornerRadius="10"
                     Visibility="{Binding NotificationsVm.IsOpen, Converter={StaticResource BoolToVis}}">
                 <Border.Effect>
@@ -971,12 +916,14 @@
                     Grid.Row="2"
                     Panel.ZIndex="100"
                     VerticalAlignment="Top"
-                    Margin="16,4,16,0"
-                    MaxHeight="460"
+                    HorizontalAlignment="Right"
+                    Width="780"
+                    Margin="24,60,24,0"
+                    MaxHeight="{Binding GlobalSearchDropdownMaxHeight}"
                     Background="{DynamicResource CardBgBrush}"
-                    BorderBrush="{DynamicResource BorderBrushStrong}"
-                    BorderThickness="1.2"
-                    CornerRadius="10"
+                    BorderBrush="{DynamicResource BorderBrushLight}"
+                    BorderThickness="1"
+                    CornerRadius="16"
                     Visibility="{Binding IsGlobalSearchOpen, Converter={StaticResource BoolToVis}}">
                 <Border.Effect>
                     <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.22" Color="#000000" />
@@ -996,7 +943,28 @@
                              BorderThickness="0"
                              Background="Transparent"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             MaxHeight="400">
+                             MaxHeight="{Binding GlobalSearchListMaxHeight}">
+                        <!-- 02/12/2026: chuột phải vào kết quả tìm kiếm để thao tác luôn (cùng các lệnh của bảng đơn) -->
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Xem chi tiết" FontWeight="SemiBold" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="detail" />
+                                <MenuItem Header="Mở trong bảng đơn" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="table" />
+                                <Separator />
+                                <MenuItem Header="Đổi trạng thái..." Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="status" />
+                                <MenuItem Header="Ghi chú của tôi..." Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="note" />
+                                <MenuItem Header="Sửa lý do..." Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="reason" />
+                                <MenuItem Header="Bật/tắt theo dõi..." Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="watch" />
+                                <MenuItem Header="Khiếu nại (chuyển sang bảng Khiếu nại)" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="complain" />
+                                <Separator />
+                                <MenuItem Header="Sao chép mã đơn" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="copy_order" />
+                                <MenuItem Header="Sao chép mã vận đơn" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="copy_track" />
+                                <Separator />
+                                <MenuItem Header="Dời sang kho lưu trữ" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="archive" />
+                                <MenuItem Header="Xem lịch sử sửa" Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="history" />
+                                <Separator />
+                                <MenuItem Header="Xóa..." Command="{Binding PlacementTarget.DataContext.GlobalSearchActionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" CommandParameter="delete" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
                                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -1116,7 +1084,7 @@
                             BorderThickness="0,1,0,0"
                             Padding="12,7"
                             CornerRadius="0,0,10,10"
-                            Visibility="{Binding HasGlobalSearchOverflow, Converter={StaticResource BoolToVis}}">
+                            Visibility="{Binding ShowGlobalSearchFooter, Converter={StaticResource BoolToVis}}">
                         <DockPanel LastChildFill="True">
                             <Button DockPanel.Dock="Right"
                                     Content="Đóng (Esc)"
@@ -1124,6 +1092,13 @@
                                     Style="{StaticResource FilterPillButtonStyle}"
                                     Padding="8,2"
                                     Margin="0" />
+                            <!-- 02/12/2026: tìm nhiều đơn mà danh sách không hiện hết -> mở rộng xem TẤT CẢ -->
+                            <Button DockPanel.Dock="Right" Content="{Binding ExpandGlobalSearchText}" Command="{Binding ExpandGlobalSearchCommand}"
+                                    Style="{StaticResource PrimaryActionButtonStyle}" Padding="12,4" Margin="0,0,8,0"
+                                    Visibility="{Binding CanExpandGlobalSearch, Converter={StaticResource BoolToVis}}" />
+                            <Button DockPanel.Dock="Right" Content="Thu gọn" Command="{Binding CollapseGlobalSearchCommand}"
+                                    Style="{StaticResource FilterPillButtonStyle}" Padding="10,2" Margin="0,0,8,0"
+                                    Visibility="{Binding IsGlobalSearchExpanded, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="{Binding GlobalSearchOverflowMessage}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
@@ -1194,5 +1169,6 @@
                 </StackPanel>
             </Border>
         </Grid>
+        </Border>
     </Grid>
 </Window>

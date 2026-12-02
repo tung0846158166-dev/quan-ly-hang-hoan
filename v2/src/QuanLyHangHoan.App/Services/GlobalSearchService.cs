@@ -37,7 +37,8 @@ public static class GlobalSearchService
         string? query,
         IReadOnlyList<Order> activeOrders,
         IReadOnlyList<Order> archivedOrders,
-        IReadOnlyList<DeletedOrderRecord> deletedOrders)
+        IReadOnlyList<DeletedOrderRecord> deletedOrders,
+        bool unlimited = false)
     {
         // nhiều mã một lúc: tìm từng mã rồi gộp (mỗi kiện một lần), giữ thứ tự mã đã gõ
         if (MultiCodeQuery.Split(query) is { } codes)
@@ -53,7 +54,7 @@ public static class GlobalSearchService
                 if (use.Count == 0) missing.Add(c);
                 foreach (var it in use) if (seen.Add(it.Source.Id)) all.Add(it);
             }
-            var cap = Math.Max(MaxResults, codes.Count * 3);
+            var cap = unlimited ? int.MaxValue : Math.Max(MaxResults, codes.Count * 3);
             var shown = all.Count <= cap ? all : all.Take(cap).ToList();
             var msg = missing.Count > 0 ? $"Không thấy {missing.Count} mã: {string.Join(", ", missing.Take(10))}{(missing.Count > 10 ? "…" : "")}" : string.Empty;
             return new GlobalSearchOutput(shown, all.Count, all.Count - shown.Count, msg.Length > 0, msg);
@@ -93,8 +94,9 @@ public static class GlobalSearchService
         });
 
         var total = matches.Count;
-        var top = total <= MaxResults ? matches : matches.Take(MaxResults).ToList();
-        var remaining = Math.Max(0, total - MaxResults);
+        var max = unlimited ? int.MaxValue : MaxResults;   // 02/12/2026: nút "Mở rộng" hiện TẤT CẢ kết quả
+        var top = total <= max ? matches : matches.Take(max).ToList();
+        var remaining = Math.Max(0, total - top.Count);
         var hasOverflow = remaining > 0;
         var overflowMsg = hasOverflow ? $"Còn {remaining:N0} kết quả, hãy gõ thêm" : string.Empty;
 

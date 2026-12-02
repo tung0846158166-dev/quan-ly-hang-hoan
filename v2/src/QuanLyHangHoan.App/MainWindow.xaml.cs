@@ -46,6 +46,8 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitNavIndicator();
+        InitNavMotion();
         // dán cột mã từ Excel (mỗi dòng một mã) vào ô tìm kiếm: giữ đủ các mã (ô một dòng mặc định chỉ lấy dòng đầu)
         DataObject.AddPastingHandler(GlobalSearchBox, (_, e) =>
         {
@@ -92,6 +94,13 @@ public partial class MainWindow : Window
     private void OnMainWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (DataContext is not MainViewModel vm) return;
+
+        if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            vm.IsSidebarExpanded = !vm.IsSidebarExpanded;
+            e.Handled = true;
+            return;
+        }
 
         if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
         {
@@ -153,10 +162,13 @@ public partial class MainWindow : Window
     private void RailRefresh_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) _ = vm.ReloadAllDataAsync(); }
     private void RailNew_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.NavigateByKey("new_orders"); }
     private void RailBell_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.NotificationsVm.ToggleCommand.Execute(null); }
+    // 02/12/2026 (như mẫu): thanh menu mở/thu bằng BẤM nút logo hoặc nút ‹ (Ctrl+B), KHÔNG tự mở khi rê chuột
+    private void SidebarToggle_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = !vm.IsSidebarExpanded; e.Handled = true; }
+
     private void SidebarSearch_Click(object sender, MouseButtonEventArgs e) => FocusGlobalSearchBox();
     private void SidebarScan_Click(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is MainViewModel vm) vm.NavigateByKey("scan_receive");
+        if (DataContext is MainViewModel vm) vm.NavigateByKey("home");
     }
 
     public void FocusGlobalSearchBox()

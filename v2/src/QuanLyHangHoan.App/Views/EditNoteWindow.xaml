@@ -54,7 +54,7 @@
                 <Button Content="Lưu thay đổi"
                         Click="SaveButton_Click"
                         Style="{StaticResource PrimaryActionButtonStyle}"
-                        Background="#2563EB"
+                        Background="{DynamicResource PrimaryBtnBgBrush}"
                         MinWidth="110" />
             </StackPanel>
         </StackPanel>

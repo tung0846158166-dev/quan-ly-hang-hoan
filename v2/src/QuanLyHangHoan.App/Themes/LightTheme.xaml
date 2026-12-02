@@ -1,18 +1,28 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <!-- Sidebar -->
-    <SolidColorBrush x:Key="SidebarBgBrush" Color="#0F172A" />
-    <SolidColorBrush x:Key="SidebarBorderBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="SidebarCardBgBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="SidebarHoverBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#EE4D2D" />
-    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="SidebarTextBrush" Color="#CBD5E1" />
-    <SolidColorBrush x:Key="SidebarMutedBrush" Color="#94A3B8" />
-    <SolidColorBrush x:Key="SidebarSectionBrush" Color="#64748B" />
-    <SolidColorBrush x:Key="SidebarBadgeBgBrush" Color="#334155" />
-    <SolidColorBrush x:Key="SidebarBadgeFgBrush" Color="#F1F5F9" />
+    <!-- Khung tối + thanh menu (02/12/2026, theo ảnh 38): cả cửa sổ là khung navy, nội dung là tấm sáng bo góc;
+         mục đang chọn là "lưỡi" CÙNG MÀU tấm nội dung (AppBgBrush) nối liền vào tấm. -->
+    <LinearGradientBrush x:Key="FrameBgBrush" StartPoint="0,0" EndPoint="0.35,1">
+        <GradientStop Color="#FF2E5BAF" Offset="0" />
+        <GradientStop Color="#FF173468" Offset="0.35" />
+        <GradientStop Color="#FF0B1630" Offset="0.7" />
+        <GradientStop Color="#FF070B17" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="SidebarBgBrush" Color="Transparent" />
+    <SolidColorBrush x:Key="SidebarBorderBrush" Color="#405B85C7" />
+    <LinearGradientBrush x:Key="SidebarCardBgBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#38FFFFFF" Offset="0" />
+        <GradientStop Color="#14FFFFFF" Offset="1" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="SidebarHoverBrush" Color="#2EFFFFFF" />
+    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#F1F5F9" />
+    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#0F172A" />
+    <SolidColorBrush x:Key="SidebarTextBrush" Color="#E6EDF9" />
+    <SolidColorBrush x:Key="SidebarMutedBrush" Color="#9FB3D6" />
+    <SolidColorBrush x:Key="SidebarSectionBrush" Color="#8FA6CC" />
+    <SolidColorBrush x:Key="SidebarBadgeBgBrush" Color="#F59E0B" />
+    <SolidColorBrush x:Key="SidebarBadgeFgBrush" Color="#1A1203" />
 
     <!-- App & Surfaces -->
     <SolidColorBrush x:Key="AppBgBrush" Color="#F1F5F9" />
@@ -45,17 +55,17 @@
     <SolidColorBrush x:Key="PillBgBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="PillFgBrush" Color="#334155" />
     <SolidColorBrush x:Key="PillBorderBrush" Color="#CBD5E1" />
-    <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#0F172A" />
+    <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#0F2A5C" />
     <SolidColorBrush x:Key="PrimaryBtnFgBrush" Color="#FFFFFF" />
 
     <!-- DataGrid -->
     <SolidColorBrush x:Key="DataGridBgBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="DataGridRowBgBrush" Color="#FFFFFF" />
     <SolidColorBrush x:Key="DataGridAltRowBgBrush" Color="#F8FAFC" />
-    <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#1E293B" />
-    <SolidColorBrush x:Key="DataGridHeaderFgBrush" Color="#F8FAFC" />
+    <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#F6F8FB" />
+    <SolidColorBrush x:Key="DataGridHeaderFgBrush" Color="#64748B" />
     <SolidColorBrush x:Key="DataGridHeaderBorderBrush" Color="#334155" />
-    <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#E2E8F0" />
+    <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#EEF2F7" />
     <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#BFDBFE" />
     <SolidColorBrush x:Key="DataGridSelectedFgBrush" Color="#0F172A" />
 
@@ -110,4 +120,16 @@
     <SolidColorBrush x:Key="SafeBadgeBgBrush" Color="#E0F2FE" />
     <SolidColorBrush x:Key="SafeBadgeFgBrush" Color="#0369A1" />
 
+    <!-- Kính (giao diện sáng: rất nhẹ) -->
+    <LinearGradientBrush x:Key="GlassShineBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#33FFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="0.6" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassShineStrongBrush" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#38FFFFFF" Offset="0" />
+        <GradientStop Color="#00FFFFFF" Offset="0.6" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="GlassHoverBrush" Color="#14000000" />
+    <SolidColorBrush x:Key="GlassEdgeBrush" Color="#E2E8F0" />
+    <SolidColorBrush x:Key="DataGridHoverBgBrush" Color="#EEF4FF" />
 </ResourceDictionary>

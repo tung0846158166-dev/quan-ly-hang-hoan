@@ -62,6 +62,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             new("folder_watch", "📁", "Theo dõi thư mục"),
             new("google_sheet", "📊", "Google Sheet"),
             new("salework", "🛒", "Salework"),
+            // 02/12/2026 (chủ dự án): Đơn đã xóa + Nhật ký hoạt động đưa vào Cài đặt
+            new("deleted", "🗑️", "Đơn đã xóa"),
+            new("activity", "🧾", "Nhật ký hoạt động"),
         };
         if (cloud is { IsEnabled: true })
         {
@@ -87,7 +90,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     // ---------------- các thẻ (tab): Chung + 4 đường nạp đơn + Cloud (khi bật cloud) ----------------
     public const string GeneralTabKey = "general";
     public const string CloudTabKey = "cloud";
-    public static readonly string[] ImportTabKeys = { "file_import", "folder_watch", "google_sheet", "salework" };
+    public static readonly string[] ImportTabKeys = { "file_import", "folder_watch", "google_sheet", "salework", "deleted", "activity" };
 
     private Func<string, object?>? _importPageResolver;
 

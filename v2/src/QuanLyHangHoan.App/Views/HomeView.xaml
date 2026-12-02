@@ -16,44 +16,6 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="22,14">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="📂 Nhập dữ liệu cũ"
-                            Command="{Binding NavigateToLegacyImportCommand}"
-                            Style="{StaticResource FilterPillButtonStyle}"
-                            Margin="0,0,8,0" />
-                    <Button Content="🔄 Làm mới"
-                            Command="{Binding RefreshCommand}"
-                            Style="{StaticResource PrimaryActionButtonStyle}"
-                            Background="#2563EB" />
-                </StackPanel>
-
-                <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="🏠 Trang chủ — Tổng quan vận hành" FontSize="19" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                        <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
-                        </Border>
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                        <TextBlock Text="{Binding LastUpdatedText}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" />
-                        <TextBlock Text="{Binding ReturnWatchOnTheWayCount, StringFormat=' • 🚚 Hàng đang về: {0:N0}'}"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource InfoBlueTextBrush}" />
-                        <TextBlock Text="{Binding MissingPhotoText, StringFormat=' • {0}'}"
-                                   Visibility="{Binding HasMissingPhotos, Converter={StaticResource BoolToVis}}"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource AlertYellowTextBrush}" />
-                    </StackPanel>
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
         <!-- Empty State (when no data yet) -->
         <Grid Grid.Row="1" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" Margin="32">
             <Border Style="{StaticResource DashboardCardStyle}" MaxWidth="540" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="32,28">
@@ -83,188 +45,269 @@
         </Grid>
 
         <!-- Main Dashboard Content -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="22,18"
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,24"
                       Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}">
             <StackPanel>
-                <!-- Section 1: Overall KPI Strip -->
-                <TextBlock Text="CHỈ SỐ TOÀN SHOP" Style="{StaticResource SectionHeadingStyle}" />
-                <UniformGrid Columns="5" Margin="0,0,0,14">
-                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,10,0">
-                        <StackPanel>
-                            <TextBlock Text="⏳ Đang chờ hàng về" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkMutedBrush}" />
-                            <TextBlock Text="{Binding OverallKpi.PendingCount, StringFormat='{}{0:N0}'}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,4,0,2" />
-                            <TextBlock Text="{Binding OverallKpi.TotalCount, StringFormat='Trên tổng {0:N0} đơn'}" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" />
+                <!-- ===== Đầu Trang chủ kiểu bảng điều khiển (02/12/2026, học theo video 4) ===== -->
+                <DockPanel Margin="0,0,0,18" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button Command="{Binding RefreshCommand}" Style="{StaticResource FilterPillButtonStyle}" Margin="0,0,10,0" Padding="16,9">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="Làm mới" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Visibility="Collapsed" Command="{Binding OpenInsightCommand}" CommandParameter="scan_receive" Style="{StaticResource PrimaryActionButtonStyle}" Background="#0F2A5C" Padding="18,9">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xED14;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Text="Quét nhận hàng" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                            <Ellipse Width="6" Height="6" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,7,0" />
+                            <TextBlock Text="TỔNG QUAN" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource InkMutedBrush}" />
+                            <TextBlock Text="{Binding TodayDateText, StringFormat='  ·  {0}'}" FontSize="10.5" Foreground="{DynamicResource InkMutedBrush}" />
+                            <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="8" Padding="7,0" Margin="10,0,0,0"
+                                    Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="DỮ LIỆU GIẢ" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
+                            </Border>
                         </StackPanel>
-                    </Border>
+                        <TextBlock Text="{Binding GreetingTitle}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                        <TextBlock Text="{Binding GreetingSubtitle}" FontSize="13" Foreground="{DynamicResource InkMutedBrush}" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
 
-                    <Border Style="{StaticResource DashboardCardStyle}" Background="{DynamicResource AlertGreenCardBgBrush}" BorderBrush="{DynamicResource AlertGreenCardBorderBrush}" Margin="0,0,10,0">
-                        <StackPanel>
-                            <TextBlock Text="✅ Đã nhận hôm nay" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AlertGreenTextBrush}" />
-                            <TextBlock Text="{Binding OverallKpi.ReceivedTodayCount, StringFormat='{}{0:N0}'}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AlertGreenStrongTextBrush}" Margin="0,4,0,2" />
-                            <TextBlock Text="Đã quét nhận trong ngày" FontSize="11" Foreground="{DynamicResource AlertGreenTextBrush}" />
-                        </StackPanel>
+                <!-- 4 thẻ số liệu: nhãn + số to + so sánh + đường xu hướng nhỏ -->
+                <UniformGrid Columns="4" Margin="0,0,0,14">
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,12,0">
+                        <Grid>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE916;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="Đang chờ hàng về" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
+                                    <TextBlock Text="{Binding OverallKpi.PendingCount, StringFormat='{}{0:N0}'}" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                    <TextBlock Text="{Binding OverallKpi.TotalCount, StringFormat=' / {0:N0} kiện'}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding OverallKpi.PendingTotalValueFormatted, StringFormat='{}{0} chưa về'}" FontSize="11.5" FontWeight="SemiBold" Foreground="#0EA5E9" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
-
-                    <Border Style="{StaticResource DashboardCardStyle}" Background="{DynamicResource AlertYellowCardBgBrush}" BorderBrush="{DynamicResource AlertYellowCardBorderBrush}" Margin="0,0,10,0">
-                        <StackPanel>
-                            <TextBlock Text="⚠️ Cảnh báo Vàng (&gt;12h)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AlertYellowTextBrush}" />
-                            <TextBlock Text="{Binding OverallKpi.YellowAlertCount, StringFormat='{}{0:N0}'}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AlertYellowStrongTextBrush}" Margin="0,4,0,2" />
-                            <TextBlock Text="Chờ xử lý 12h – 24h" FontSize="11" Foreground="{DynamicResource AlertYellowDarkTextBrush}" />
-                        </StackPanel>
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,12,0">
+                        <Grid>
+                            <Path Data="{Binding ReceivedSpark}" Stroke="#10B981" StrokeThickness="2" Width="100" Height="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stretch="None" />
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="Đã nhận hôm nay" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding OverallKpi.ReceivedTodayCount, StringFormat='{}{0:N0}'}" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,8,0,6" />
+                                <TextBlock Text="{Binding ReceivedDeltaText}" FontSize="11.5" FontWeight="SemiBold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="#EF4444" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ReceivedDeltaUp}" Value="True"><Setter Property="Foreground" Value="#10B981" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Grid>
                     </Border>
-
-                    <Border Style="{StaticResource DashboardCardStyle}" Background="{DynamicResource AlertRedCardBgBrush}" BorderBrush="{DynamicResource AlertRedCardBorderBrush}" Margin="0,0,10,0">
-                        <StackPanel>
-                            <TextBlock Text="🚨 Cảnh báo Đỏ (&gt;24h)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AlertRedTextBrush}" />
-                            <TextBlock Text="{Binding OverallKpi.RedAlertCount, StringFormat='{}{0:N0}'}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AlertRedStrongTextBrush}" Margin="0,4,0,2" />
-                            <TextBlock Text="Quá 24h chưa nhận kho" FontSize="11" Foreground="{DynamicResource AlertRedDarkTextBrush}" />
-                        </StackPanel>
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,12,0">
+                        <Grid>
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7BA;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="Quá hạn chưa nhận" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,6">
+                                    <TextBlock Text="{Binding OverallKpi.RedAlertCount, StringFormat='{}{0:N0}'}" FontSize="28" FontWeight="Bold" Foreground="#EF4444" />
+                                    <TextBlock Text=" đỏ &gt;24h" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding OverallKpi.YellowAlertCount, StringFormat='+ {0:N0} vàng 12–24h'}" FontSize="11.5" FontWeight="SemiBold" Foreground="#F59E0B" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
-
-                    <Border Style="{StaticResource DashboardCardStyle}" Background="{DynamicResource InfoBlueCardBgBrush}" BorderBrush="{DynamicResource InfoBlueCardBorderBrush}">
-                        <StackPanel>
-                            <TextBlock Text="💰 Giá trị chưa về" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InfoBlueTextBrush}" />
-                            <TextBlock Text="{Binding OverallKpi.PendingTotalValueFormatted}" FontSize="20" FontWeight="Bold" Foreground="{DynamicResource InfoBlueStrongTextBrush}" Margin="0,6,0,4" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="Tổng tiền các kiện đang chờ" FontSize="11" Foreground="{DynamicResource InfoBlueSubTextBrush}" />
-                        </StackPanel>
+                    <Border Style="{StaticResource DashboardCardStyle}">
+                        <Grid>
+                            <Path Data="{Binding ReturnedSpark}" Stroke="#F97316" StrokeThickness="2" Width="100" Height="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Stretch="None" />
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE7BF;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                    <TextBlock Text="Bị hoàn 7 ngày" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding ReturnedWeekCount, StringFormat='{}{0:N0}'}" FontSize="28" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,8,0,6" />
+                                <TextBlock Text="{Binding ReturnedWeekText}" FontSize="11.5" FontWeight="SemiBold" Foreground="#F97316" />
+                            </StackPanel>
+                        </Grid>
                     </Border>
                 </UniformGrid>
 
-                <!-- Section 1b: Platform KPI Split (Shopee vs TikTok) -->
+                <!-- Dải gợi ý -->
+                <Border Style="{StaticResource DashboardCardStyle}" Padding="10" Margin="0,0,0,14">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="74" CornerRadius="14" Margin="0,0,10,0" Background="#E8F7F1">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Border Width="30" Height="30" CornerRadius="9" Background="#10B981" HorizontalAlignment="Center">
+                                    <TextBlock Text="&#xE82F;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <TextBlock Text="GỢI Ý" FontSize="9.5" FontWeight="Bold" Foreground="#047857" HorizontalAlignment="Center" Margin="0,5,0,0" />
+                            </StackPanel>
+                        </Border>
+                        <ItemsControl ItemsSource="{Binding Insights}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,10,0" Padding="12,10" CornerRadius="14" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1">
+                                        <DockPanel>
+                                            <Grid DockPanel.Dock="Left" Width="28" Height="28" VerticalAlignment="Top">
+                                                <Border CornerRadius="9" Background="{Binding AccentHex, Converter={StaticResource HexToBrush}}" Opacity="0.14" />
+                                                <TextBlock Text="{Binding Icon}" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Grid>
+                                            <StackPanel Margin="10,0,0,0">
+                                                <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource InkSecondaryBrush}">
+                                                    <Run Text="{Binding Lead, Mode=OneWay}" /><Run Text="{Binding Bold, Mode=OneWay}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Run Text="{Binding Tail, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <Button Content="{Binding ActionText}" HorizontalAlignment="Left" Margin="0,6,0,0" Cursor="Hand" FontSize="11.5" FontWeight="SemiBold"
+                                                        Command="{Binding DataContext.OpenInsightCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding NavKey}">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <TextBlock Text="{TemplateBinding Content}" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </DockPanel>
+                </Border>
+
+                <!-- Biểu đồ vùng 7 ngày + đồng hồ tiến độ hôm nay -->
                 <Grid Margin="0,0,0,18">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="2*" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0" Style="{StaticResource DashboardCardStyle}" BorderBrush="{DynamicResource ShopeeCardBorderBrush}">
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,14,0">
                         <DockPanel>
-                            <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,16,0">
-                                <TextBlock Text="🟠 SHOPEE" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
-                                <TextBlock Text="{Binding ShopeeKpi.TotalCount, StringFormat='{}{0:N0} đơn'}" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" />
-                            </StackPanel>
-                            <UniformGrid Columns="4">
-                                <StackPanel>
-                                    <TextBlock Text="Chờ về" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" />
-                                    <TextBlock Text="{Binding ShopeeKpi.PendingCount, StringFormat='{}{0:N0}'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                                    <Border Width="18" Height="3" CornerRadius="2" Background="#10B981" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Text="Nhận về kho" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" Margin="0,0,14,0" />
+                                    <Line X1="0" Y1="1" X2="18" Y2="1" Stroke="#F97316" StrokeThickness="2" StrokeDashArray="2 2" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Text="Bị hoàn" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Text="Nhận h.nay" FontSize="11" Foreground="{DynamicResource AlertGreenTextBrush}" />
-                                    <TextBlock Text="{Binding ShopeeKpi.ReceivedTodayCount, StringFormat='{}{0:N0}'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AlertGreenStrongTextBrush}" />
+                                    <TextBlock Text="Nhận về kho 7 ngày" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                    <TextBlock Text="Số kiện quét nhận mỗi ngày so với số kiện bị hoàn" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" />
                                 </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Vàng / Đỏ" FontSize="11" Foreground="{DynamicResource AlertRedTextBrush}" />
-                                    <TextBlock FontSize="16" FontWeight="Bold">
-                                        <Run Text="{Binding ShopeeKpi.YellowAlertCount, Mode=OneWay}" Foreground="{DynamicResource AlertYellowStrongTextBrush}" />
-                                        <Run Text=" / " Foreground="{DynamicResource InkSubtleBrush}" />
-                                        <Run Text="{Binding ShopeeKpi.RedAlertCount, Mode=OneWay}" Foreground="{DynamicResource AlertRedStrongTextBrush}" />
-                                    </TextBlock>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Giá trị chờ" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" />
-                                    <TextBlock Text="{Binding ShopeeKpi.PendingTotalValueFormatted}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InfoBlueTextBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </UniformGrid>
+                            </DockPanel>
+                            <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding AreaPoints}" Margin="0,6,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel HorizontalAlignment="Center" ToolTip="{Binding Tip}">
+                                            <TextBlock Text="{Binding Date}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" HorizontalAlignment="Center" />
+                                            <TextBlock FontSize="10.5" HorizontalAlignment="Center" Margin="0,1,0,0"><Run Text="{Binding Received, Mode=OneWay}" Foreground="#10B981" FontWeight="Bold" /><Run Text=" · " Foreground="{DynamicResource InkSubtleBrush}" /><Run Text="{Binding Returned, Mode=OneWay}" Foreground="#F97316" FontWeight="SemiBold" /></TextBlock>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Grid>
+                            <Viewbox Stretch="Fill" Height="180">
+                                <Canvas Width="600" Height="170">
+                                    <Line X1="0" Y1="42" X2="600" Y2="42" Stroke="{DynamicResource BorderBrushLight}" StrokeThickness="1" StrokeDashArray="4 4" />
+                                    <Line X1="0" Y1="85" X2="600" Y2="85" Stroke="{DynamicResource BorderBrushLight}" StrokeThickness="1" StrokeDashArray="4 4" />
+                                    <Line X1="0" Y1="128" X2="600" Y2="128" Stroke="{DynamicResource BorderBrushLight}" StrokeThickness="1" StrokeDashArray="4 4" />
+                                    <Path Data="{Binding AreaReceived}">
+                                        <Path.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#5510B981" Offset="0" />
+                                                <GradientStop Color="#0510B981" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Path.Fill>
+                                    </Path>
+                                    <Path Data="{Binding AreaReceivedLine}" Stroke="#10B981" StrokeThickness="3" StrokeLineJoin="Round" />
+                                    <Path Data="{Binding AreaReturnedLine}" Stroke="#F97316" StrokeThickness="2" StrokeDashArray="3 3" StrokeLineJoin="Round" />
+                                </Canvas>
+                            </Viewbox>
+                            <!-- chấm + số từng ngày (đè lên biểu đồ, cùng cột với nhãn ngày) -->
+                            <ItemsControl ItemsSource="{Binding AreaPoints}" Height="180" VerticalAlignment="Top">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Background="Transparent" ToolTip="{Binding Tip}">
+                                            <Ellipse Width="8" Height="8" Fill="White" Stroke="#F97316" StrokeThickness="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="{Binding RetDot}" />
+                                            <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="{Binding RetLabel}" CornerRadius="6" Padding="5,0" Background="#F97316">
+                                                <TextBlock Text="{Binding Returned}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                            </Border>
+                                            <Ellipse Width="10" Height="10" Fill="White" Stroke="#10B981" StrokeThickness="2.5" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="{Binding RecvDot}" />
+                                            <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="{Binding RecvLabel}" CornerRadius="6" Padding="5,0" Background="#10B981">
+                                                <TextBlock Text="{Binding Received}" FontSize="10.5" FontWeight="Bold" Foreground="White" />
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            </Grid>
                         </DockPanel>
                     </Border>
-
-                    <Border Grid.Column="2" Style="{StaticResource DashboardCardStyle}" BorderBrush="{DynamicResource TikTokCardBorderBrush}">
-                        <DockPanel>
-                            <StackPanel DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,16,0">
-                                <TextBlock Text="⚫ TIKTOK" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                                <TextBlock Text="{Binding TikTokKpi.TotalCount, StringFormat='{}{0:N0} đơn'}" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" />
-                            </StackPanel>
-                            <UniformGrid Columns="4">
-                                <StackPanel>
-                                    <TextBlock Text="Chờ về" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" />
-                                    <TextBlock Text="{Binding TikTokKpi.PendingCount, StringFormat='{}{0:N0}'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Nhận h.nay" FontSize="11" Foreground="{DynamicResource AlertGreenTextBrush}" />
-                                    <TextBlock Text="{Binding TikTokKpi.ReceivedTodayCount, StringFormat='{}{0:N0}'}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource AlertGreenStrongTextBrush}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Vàng / Đỏ" FontSize="11" Foreground="{DynamicResource AlertRedTextBrush}" />
-                                    <TextBlock FontSize="16" FontWeight="Bold">
-                                        <Run Text="{Binding TikTokKpi.YellowAlertCount, Mode=OneWay}" Foreground="{DynamicResource AlertYellowStrongTextBrush}" />
-                                        <Run Text=" / " Foreground="{DynamicResource InkSubtleBrush}" />
-                                        <Run Text="{Binding TikTokKpi.RedAlertCount, Mode=OneWay}" Foreground="{DynamicResource AlertRedStrongTextBrush}" />
-                                    </TextBlock>
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="Giá trị chờ" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" />
-                                    <TextBlock Text="{Binding TikTokKpi.PendingTotalValueFormatted}" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InfoBlueTextBrush}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </UniformGrid>
-                        </DockPanel>
+                    <Border Grid.Column="1" Style="{StaticResource DashboardCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Tiến độ nhận hôm nay" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                            <TextBlock Text="Đã nhận so với tổng cần nhận (đã nhận + đang chờ)" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,10" TextWrapping="Wrap" />
+                            <Viewbox Height="120" HorizontalAlignment="Center">
+                                <Grid Width="200" Height="112">
+                                    <Path Data="M20,100 A80,80 0 0 1 180,100" Stroke="#E6F4EE" StrokeThickness="18" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <Path Data="{Binding GaugeArc}" Stroke="#10B981" StrokeThickness="18" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                                    <StackPanel VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,6">
+                                        <TextBlock Text="{Binding TodayPercent, StringFormat='{}{0}%'}" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" HorizontalAlignment="Center" />
+                                        <TextBlock Text="đã nhận" FontSize="10.5" Foreground="{DynamicResource InkMutedBrush}" HorizontalAlignment="Center" />
+                                    </StackPanel>
+                                </Grid>
+                            </Viewbox>
+                            <Grid Margin="0,12,0,0">
+                                <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                <Ellipse Width="8" Height="8" Fill="#10B981" Margin="0,0,8,0" />
+                                <TextBlock Grid.Column="1" Text="Đã nhận hôm nay" FontSize="12" Foreground="{DynamicResource InkSecondaryBrush}" />
+                                <TextBlock Grid.Column="2" Text="{Binding OverallKpi.ReceivedTodayCount, StringFormat='{}{0:N0}'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                <Ellipse Grid.Row="1" Width="8" Height="8" Fill="#94A3B8" Margin="0,6,8,0" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="Đang chờ về" FontSize="12" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,6,0,0" />
+                                <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding OverallKpi.PendingCount, StringFormat='{}{0:N0}'}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,6,0,0" />
+                                <Ellipse Grid.Row="2" Width="8" Height="8" Fill="#EF4444" Margin="0,6,8,0" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="Quá 24h" FontSize="12" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,6,0,0" />
+                                <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding OverallKpi.RedAlertCount, StringFormat='{}{0:N0}'}" FontSize="12" FontWeight="Bold" Foreground="#EF4444" Margin="0,6,0,0" />
+                            </Grid>
+                        </StackPanel>
                     </Border>
                 </Grid>
 
                 <!-- Section 2: Charts Row (Trend, OrderType Breakdown, Top Reasons) -->
                 <Grid Margin="0,0,0,18">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="1.2*" />
-                        <ColumnDefinition Width="12" />
                         <ColumnDefinition Width="1.1*" />
-                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="14" />
                         <ColumnDefinition Width="1*" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- Chart 1: 7-Day Trend -->
+                    <!-- Chart 2: OrderType Breakdown -->
                     <Border Grid.Column="0" Style="{StaticResource DashboardCardStyle}">
                         <StackPanel>
-                            <DockPanel Margin="0,0,0,10">
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Width="10" Height="10" CornerRadius="2" Background="#EE4D2D" Margin="0,0,4,0" />
-                                    <TextBlock Text="Shopee" FontSize="11" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,10,0" />
-                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource TikTokBarBrush}" Margin="0,0,4,0" />
-                                    <TextBlock Text="TikTok" FontSize="11" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,10,0" />
-                                    <Border Width="10" Height="10" CornerRadius="2" Background="#16A34A" Margin="0,0,4,0" />
-                                    <TextBlock Text="Nhận về kho" FontSize="11" Foreground="{DynamicResource InkSecondaryBrush}" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="📈 Bị hoàn và nhận về kho mỗi ngày (7 ngày gần nhất)" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                                    <TextBlock Text="Cam / đen = số đơn bị hoàn trong ngày (theo ngày hoàn, Shopee / TikTok). Xanh = số đơn quét nhận về kho trong ngày. Số dưới cột: bị hoàn • nhận kho. Rê chuột vào cột để xem chi tiết." FontSize="11" Foreground="{DynamicResource InkMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
-                                </StackPanel>
-                            </DockPanel>
-
-                            <ItemsControl ItemsSource="{Binding DailyTrendPoints}" Height="155">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Rows="1" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="4,0">
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="*" />
-                                                <RowDefinition Height="Auto" />
-                                            </Grid.RowDefinitions>
-                                            <StackPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom">
-                                                <Border Width="13" Height="{Binding ShopeeBarHeight}" Background="#EE4D2D" CornerRadius="3,3,0,0" Margin="0,0,3,0"
-                                                        ToolTip="{Binding ShopeeCount, StringFormat='Shopee: {0} đơn'}" />
-                                                <Border Width="13" Height="{Binding TikTokBarHeight}" Background="{DynamicResource TikTokBarBrush}" CornerRadius="3,3,0,0"
-                                                        ToolTip="{Binding TikTokCount, StringFormat='TikTok: {0} đơn'}" Margin="0,0,3,0" />
-                                                <Border Width="13" Height="{Binding ReceivedBarHeight}" Background="#16A34A" CornerRadius="3,3,0,0"
-                                                        ToolTip="{Binding ReceivedCount, StringFormat='Nhận về kho: {0} đơn'}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Row="1" HorizontalAlignment="Center" Margin="0,6,0,0">
-                                                <TextBlock FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" HorizontalAlignment="Center" ToolTip="{Binding TooltipText}"><Run Text="{Binding TotalCount, Mode=OneWay}" /><Run Text=" • " Foreground="{DynamicResource InkMutedBrush}" /><Run Text="{Binding ReceivedCount, Mode=OneWay}" Foreground="#16A34A" /></TextBlock>
-                                                <TextBlock Text="{Binding DateLabel}" FontSize="10.5" Foreground="{DynamicResource InkMutedBrush}" HorizontalAlignment="Center" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Chart 2: OrderType Breakdown -->
-                    <Border Grid.Column="2" Style="{StaticResource DashboardCardStyle}">
-                        <StackPanel>
-                            <TextBlock Text="📊 Cơ cấu loại đơn theo sàn" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                            <TextBlock Text="Cơ cấu loại đơn theo sàn" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="Số kiện theo sàn và loại đơn (bảng chính)" Style="{StaticResource CardSubtitleStyle}" />
                             <ItemsControl ItemsSource="{Binding OrderTypeBars}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -280,7 +323,7 @@
                                                     <Run Text="{Binding OrderType, Mode=OneWay}" />
                                                 </TextBlock>
                                             </DockPanel>
-                                            <Border Background="{DynamicResource SurfaceSubtleBgBrush}" Height="7" CornerRadius="4" HorizontalAlignment="Stretch">
+                                            <Border Background="{DynamicResource SurfaceSubtleBgBrush}" Height="9" CornerRadius="5" HorizontalAlignment="Stretch">
                                                 <Border Width="{Binding BarWidth}" HorizontalAlignment="Left" CornerRadius="4" Background="{Binding Platform, Converter={StaticResource PlatformBrushConverter}}" />
                                             </Border>
                                         </StackPanel>
@@ -291,9 +334,10 @@
                     </Border>
 
                     <!-- Chart 3: Top Reasons -->
-                    <Border Grid.Column="4" Style="{StaticResource DashboardCardStyle}">
+                    <Border Grid.Column="2" Style="{StaticResource DashboardCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="💬 Top lý do hoàn / hủy" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                            <TextBlock Text="Lý do hoàn / hủy nhiều nhất" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="5 lý do khách đưa ra nhiều nhất" Style="{StaticResource CardSubtitleStyle}" />
                             <ItemsControl ItemsSource="{Binding TopReasons}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
@@ -302,8 +346,8 @@
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Count, StringFormat='{}{0:N0}'}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBlueBrush}" />
                                                 <TextBlock Text="{Binding Reason}" FontSize="11.5" Foreground="{DynamicResource InkTertiaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
                                             </DockPanel>
-                                            <Border Background="{DynamicResource SurfaceSubtleBgBrush}" Height="7" CornerRadius="4">
-                                                <Border Width="{Binding BarWidth}" HorizontalAlignment="Left" CornerRadius="4" Background="{DynamicResource AccentBarBlueBrush}" />
+                                            <Border Background="{DynamicResource SurfaceSubtleBgBrush}" Height="9" CornerRadius="5">
+                                                <Border Width="{Binding BarWidth}" HorizontalAlignment="Left" CornerRadius="4" Background="#10B981" />
                                             </Border>
                                         </StackPanel>
                                     </DataTemplate>
@@ -318,16 +362,16 @@
                     <StackPanel>
                         <DockPanel Margin="0,0,0,10">
                             <TextBlock DockPanel.Dock="Right" Text="Chi tiết màu/size: mục Thống kê đơn &amp; sản phẩm" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="🛍️ Sản phẩm bị hoàn nhiều nhất" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                            <TextBlock Text="Sản phẩm bị hoàn nhiều nhất" Style="{StaticResource CardTitleStyle}" />
                         </DockPanel>
-                        <WrapPanel Margin="0,0,0,8">
-                            <Button Content="Hôm nay" Command="{Binding SetProductPeriodCommand}" CommandParameter="day"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodDay}" Value="True"><Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" /><Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                            <Button Content="Tuần này" Command="{Binding SetProductPeriodCommand}" CommandParameter="week"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodWeek}" Value="True"><Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" /><Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                            <Button Content="Tháng này" Command="{Binding SetProductPeriodCommand}" CommandParameter="month"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodMonth}" Value="True"><Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" /><Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                            <Button Content="7 ngày" Command="{Binding SetProductPeriodCommand}" CommandParameter="7d"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriod7}" Value="True"><Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" /><Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                            <Button Content="30 ngày" Command="{Binding SetProductPeriodCommand}" CommandParameter="30d"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriod30}" Value="True"><Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" /><Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                            <Button Content="Tất cả" Command="{Binding SetProductPeriodCommand}" CommandParameter="all"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodAll}" Value="True"><Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" /><Setter Property="Foreground" Value="#FFFFFF" /><Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
-                        </WrapPanel>
+                        <Border Style="{StaticResource SegmentGroupStyle}" HorizontalAlignment="Left" Margin="0,0,0,10"><StackPanel Orientation="Horizontal">
+                            <Button Content="Hôm nay" Command="{Binding SetProductPeriodCommand}" CommandParameter="day"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodDay}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+                            <Button Content="Tuần này" Command="{Binding SetProductPeriodCommand}" CommandParameter="week"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodWeek}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+                            <Button Content="Tháng này" Command="{Binding SetProductPeriodCommand}" CommandParameter="month"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodMonth}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+                            <Button Content="7 ngày" Command="{Binding SetProductPeriodCommand}" CommandParameter="7d"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriod7}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+                            <Button Content="30 ngày" Command="{Binding SetProductPeriodCommand}" CommandParameter="30d"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriod30}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+                            <Button Content="Tất cả" Command="{Binding SetProductPeriodCommand}" CommandParameter="all"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsPeriodAll}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style></Button>
+                        </StackPanel></Border>
                         <TextBlock Text="{Binding ProductSummaryText}" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,0,0,8" />
                         <ItemsControl ItemsSource="{Binding TopProducts}">
                             <ItemsControl.ItemTemplate>
@@ -364,7 +408,7 @@
                             <Button DockPanel.Dock="Right" Content="Mở bảng Khiếu nại →" Command="{Binding OpenComplaintsCommand}"
                                     Style="{StaticResource FilterPillButtonStyle}" Margin="0" Padding="12,5" FontWeight="SemiBold" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding ComplaintSummaryText}" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                            <TextBlock Text="⚖️ Khiếu nại gần nhất" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Khiếu nại gần nhất" Style="{StaticResource CardTitleStyle}" VerticalAlignment="Center" />
                         </DockPanel>
                         <TextBlock Text="Chưa có đơn khiếu nại. Chuột phải một đơn ở bảng đơn → ⚖️ Khiếu nại (cần ghi lý do)."
                                    Visibility="{Binding HasRecentComplaints, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
@@ -443,7 +487,8 @@
                         <StackPanel>
                             <DockPanel Margin="0,0,0,10">
                                 <TextBlock DockPanel.Dock="Right" Text="Bấm vào dòng để mở thẳng bảng đúng sàn" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="🚨 Cần xử lý ngay (Đỏ / Vàng)" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                <TextBlock Text="Cần xử lý ngay" Style="{StaticResource CardTitleStyle}" />
+                                <TextBlock Text="Kiện cảnh báo đỏ (&gt;24h) và vàng (12–24h), gấp nhất trước" Style="{StaticResource CardSubtitleStyle}" Margin="0,2,0,0" />
                             </DockPanel>
 
                             <TextBlock Text="Tuyệt vời! Hiện không có kiện nào quá 12h."
@@ -501,7 +546,8 @@
                     <!-- Report Export Block -->
                     <Border Grid.Column="2" Style="{StaticResource DashboardCardStyle}">
                         <StackPanel>
-                            <TextBlock Text="📑 Báo cáo nhanh" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                            <TextBlock Text="Báo cáo nhanh" Style="{StaticResource CardTitleStyle}" />
+                            <TextBlock Text="Xuất số liệu theo khoảng ngày và sàn" Style="{StaticResource CardSubtitleStyle}" />
 
                             <TextBlock Text="Từ ngày:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,0,3" />
                             <DatePicker SelectedDate="{Binding ReportFromDate}" Margin="0,0,0,8" />

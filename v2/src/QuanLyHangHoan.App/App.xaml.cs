@@ -388,6 +388,35 @@ public partial class App : Application
         {
             mainWindow.Show();
             // chụp ảnh xem thử giao diện (chỉ dữ liệu mẫu): mở sẵn thanh menu
+            if (isDemoMode && e.Args.FirstOrDefault(x => x.StartsWith("--search=", StringComparison.OrdinalIgnoreCase)) is { } searchArg)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.GlobalSearchText = searchArg[9..].Replace("_", " "));
+            if (isDemoMode && e.Args.Contains("--open-ai"))
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.AiChatVm.IsPanelOpen = true);
+            if (isDemoMode && e.Args.Contains("--stats-main"))
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.StatisticsVm.ScopeFilter = "main_only");
+            // chụp ảnh xem thử (chỉ dữ liệu mẫu): mở chi tiết đơn đầu tiên của bảng Shopee
+            if (isDemoMode && e.Args.Any(x => x.Equals("--open-detail", StringComparison.OrdinalIgnoreCase)))
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => { if (mainViewModel.ShopeeReturnVm.VisibleOrders.FirstOrDefault() is { } row) mainViewModel.ShopeeReturnVm.OpenDetailCommand.Execute(row); });
+            // chụp ảnh xem thử (chỉ dữ liệu mẫu): mở thẳng một trang, vd --page=shopee_return
+            if (isDemoMode && e.Args.FirstOrDefault(x => x.StartsWith("--page=", StringComparison.OrdinalIgnoreCase)) is { } pageArg)
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.NavigateByKey(pageArg[7..]));
+            if (isDemoMode && e.Args.Any(x => x.Equals("--toggle-demo", StringComparison.OrdinalIgnoreCase)))
+            {
+                QuanLyHangHoan.App.MainWindow.PinSidebarForPreview = true;
+                var tg = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+                tg.Tick += (_, _) => mainViewModel.IsSidebarExpanded = !mainViewModel.IsSidebarExpanded;
+                tg.Start();
+            }
+            // tự kiểm tra chuyển động (chỉ dữ liệu mẫu): mở thanh menu rồi tự đổi mục mỗi 1,6 s để chụp khung hình từ bên ngoài
+            if (isDemoMode && e.Args.Any(x => x.Equals("--nav-demo", StringComparison.OrdinalIgnoreCase)))
+            {
+                QuanLyHangHoan.App.MainWindow.PinSidebarForPreview = true; mainViewModel.IsSidebarExpanded = true;
+                var keys = new[] { "shopee_return", "tiktok_return", "archive", "shopee_cancelled", "received_stock", "stats", "home", "shopee_return" };
+                var step = 0;
+                var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+                t.Tick += (_, _) => mainViewModel.NavigateByKey(keys[step++ % keys.Length]);
+                t.Start();
+            }
             if (isDemoMode && e.Args.Any(x => x.Equals("--sidebar-open", StringComparison.OrdinalIgnoreCase))) { QuanLyHangHoan.App.MainWindow.PinSidebarForPreview = true; mainViewModel.IsSidebarExpanded = true; }
         }
 

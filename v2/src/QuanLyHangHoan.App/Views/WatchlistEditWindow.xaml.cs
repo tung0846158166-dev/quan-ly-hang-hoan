@@ -9,7 +9,8 @@ public partial class WatchlistEditWindow : Window
     {
         InitializeComponent();
         OrderInfoText.Text = $"Mã đơn: {orderId}  •  MVĐ: {tracking}";
-        WatchlistCheck.IsChecked = currentWatchlist;
+        WatchlistCheck.IsChecked = true;   // bấm Xác nhận = theo dõi
+        if (currentWatchlist) { UnwatchButton.Visibility = Visibility.Visible; SaveButton.Content = "Lưu lý do"; }
         ReasonInput.Text = currentReason ?? string.Empty;
     }
 
@@ -17,6 +18,8 @@ public partial class WatchlistEditWindow : Window
     public string WatchlistReason => ReasonInput.Text ?? string.Empty;
 
     private void SaveButton_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+
+    private void UnwatchButton_Click(object sender, RoutedEventArgs e) { WatchlistCheck.IsChecked = false; DialogResult = true; }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e) => DialogResult = false;
 

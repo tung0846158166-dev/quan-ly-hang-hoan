@@ -75,6 +75,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     private readonly WriteGate _writeGate;
     private readonly Func<Core.Stats.ProductCatalog>? _productCatalog;
     private List<ReturnOrderRowViewModel> _allRows = [];
+    /// <summary>Dòng của bảng theo mã nội bộ (dùng cho thao tác từ kết quả tìm kiếm).</summary>
+    public ReturnOrderRowViewModel? FindRow(string id) => _allRows.FirstOrDefault(r => r.Source.Id == id);
     private IReadOnlyList<ReturnOrderRowViewModel> _selectedRows = Array.Empty<ReturnOrderRowViewModel>();
     private long _lastLoadMs;
     private bool _suppressFilterRefresh;
@@ -221,7 +223,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         ReturnTableScope.ShopeeReturn =>
             $"Bao gồm mọi đơn Shopee không phải \"{OrderTypeNames.Cancelled}\" (Trả hàng/Hoàn tiền & Giao không thành công) • {AlertRuleDescription}",
         ReturnTableScope.ShopeeCancelled =>
-            $"Bộ lọc đơn Shopee có loại \"{OrderTypeNames.Cancelled}\" trên bảng đơn chung • {AlertRuleDescription}",
+            $"Bộ lọc đơn Shopee có loại \"{OrderTypeNames.Cancelled}\" trên bảng đơn chung • Vàng > {AlertThresholds.YellowHours:0}h • Đỏ > {AlertThresholds.RedHours:0}h kể từ lúc XÁC NHẬN HỦY (đơn hủy không có giờ về shop)",
         ReturnTableScope.TikTokReturn =>
             $"Hiển thị tất cả loại đơn TikTok (THẤT THOÁT, Trả hàng/Hoàn tiền, Giao không thành công, Chỉ hoàn tiền) • {AlertRuleDescription}",
         ReturnTableScope.NewCreated =>

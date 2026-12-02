@@ -18,12 +18,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" CornerRadius="8" Background="#26FFFFFF" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bg" CornerRadius="16" Background="#1FFFFFFF" BorderBrush="#33FFFFFF" BorderThickness="1" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="Background" Value="#47FFFFFF" />
+                                <Setter TargetName="Bg" Property="Background" Value="#40FFFFFF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -45,16 +45,26 @@
         </Style>
 
         <Style x:Key="BubbleBorder" TargetType="Border">
-            <Setter Property="CornerRadius" Value="4,14,14,14" />
-            <Setter Property="Background" Value="{DynamicResource SurfaceMutedBgBrush}" />
+            <Setter Property="CornerRadius" Value="6,18,18,18" />
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushLight}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Effect">
+                <Setter.Value><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.06" Color="#0F172A" /></Setter.Value>
+            </Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsUser}" Value="True">
-                    <Setter Property="CornerRadius" Value="14,4,14,14" />
-                    <Setter Property="Background" Value="#4F46E5" />
-                    <Setter Property="BorderBrush" Value="#4F46E5" />
+                    <Setter Property="CornerRadius" Value="18,6,18,18" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Background">
+                        <Setter.Value>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#1E40AF" Offset="0" />
+                                <GradientStop Color="#0F2A5C" Offset="1" />
+                            </LinearGradientBrush>
+                        </Setter.Value>
+                    </Setter>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsError}" Value="True">
                     <Setter Property="Background" Value="#FEE2E2" />
@@ -70,14 +80,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bg" CornerRadius="8" Padding="10,7" Margin="0,0,0,5"
+                        <Border x:Name="Bg" CornerRadius="12" Padding="12,9" Margin="0,0,0,6"
                                 Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1">
                             <ContentPresenter />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bg" Property="BorderBrush" Value="#6366F1" />
-                                <Setter TargetName="Bg" Property="Background" Value="#EEF2FF" />
+                                <Setter TargetName="Bg" Property="BorderBrush" Value="#93C5FD" />
+                                <Setter TargetName="Bg" Property="Background" Value="#EFF6FF" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -86,7 +96,7 @@
         </Style>
     </UserControl.Resources>
 
-    <Grid Background="{DynamicResource CardBgBrush}">
+    <Grid Background="Transparent">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -95,21 +105,34 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Tiêu đề -->
-        <Border Grid.Row="0" Padding="14,11">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                    <GradientStop Color="#4F46E5" Offset="0" />
-                    <GradientStop Color="#8B5CF6" Offset="0.65" />
-                    <GradientStop Color="#EC4899" Offset="1" />
-                </LinearGradientBrush>
-            </Border.Background>
+        <!-- Tiêu đề (02/12/2026): navy kính mờ như thanh menu, hình đại diện có chấm "đang hoạt động" -->
+        <Border Grid.Row="0" Padding="16,14,14,14" CornerRadius="23,23,0,0" Background="{DynamicResource FrameBgBrush}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="✕" Command="{Binding ClosePanelCommand}" Width="30" Height="30" Style="{StaticResource HeaderButton}" ToolTip="Đóng" />
-                <Button DockPanel.Dock="Right" Content="Mới" Command="{Binding NewChatCommand}" Padding="12,5" Margin="0,0,8,0" Style="{StaticResource HeaderButton}" ToolTip="Bắt đầu cuộc trò chuyện mới" />
+                <Button DockPanel.Dock="Right" Command="{Binding ClosePanelCommand}" Width="32" Height="32" Style="{StaticResource HeaderButton}" ToolTip="Đóng">
+                    <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="White" />
+                </Button>
+                <Button DockPanel.Dock="Right" Command="{Binding NewChatCommand}" Height="32" Padding="12,0" Margin="0,0,8,0" Style="{StaticResource HeaderButton}" ToolTip="Bắt đầu cuộc trò chuyện mới">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE710;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Foreground="White" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock Text="Chat mới" FontSize="12" Foreground="White" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Grid Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <Ellipse>
+                        <Ellipse.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#818CF8" Offset="0" />
+                                <GradientStop Color="#C084FC" Offset="0.55" />
+                                <GradientStop Color="#F472B6" Offset="1" />
+                            </LinearGradientBrush>
+                        </Ellipse.Fill>
+                    </Ellipse>
+                    <TextBlock Text="✨" FontSize="18" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" />
+                    <Ellipse Width="11" Height="11" Fill="#22C55E" Stroke="#0F2A5C" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
+                </Grid>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="✨ Hỏi AI về đơn hàng" FontSize="15" FontWeight="Bold" Foreground="White" />
-                    <TextBlock Text="Chỉ đọc dữ liệu · Tên, SĐT, địa chỉ người nhận được ẩn" FontSize="11" Foreground="#E0E7FF" Margin="0,1,0,0" />
+                    <TextBlock Text="Trợ lý AI" FontSize="16" FontWeight="Bold" Foreground="White" />
+                    <TextBlock Text="Đang hoạt động · ẩn thông tin khách" FontSize="11" Foreground="#B4C3E0" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -128,24 +151,37 @@
             <StackPanel Margin="12,6,12,8">
                 <!-- Màn chào -->
                 <StackPanel Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" Margin="0,20,0,0">
-                    <TextBlock Text="✨" FontSize="40" HorizontalAlignment="Center" />
-                    <TextBlock Text="Bạn muốn biết gì về đơn hàng?" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center"
-                               Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,4,0,14" />
+                    <Grid Width="72" Height="72" HorizontalAlignment="Center">
+                        <Ellipse>
+                            <Ellipse.Fill>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                    <GradientStop Color="#818CF8" Offset="0" />
+                                    <GradientStop Color="#C084FC" Offset="0.55" />
+                                    <GradientStop Color="#F472B6" Offset="1" />
+                                </LinearGradientBrush>
+                            </Ellipse.Fill>
+                            <Ellipse.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="4" Opacity="0.35" Color="#8B5CF6" /></Ellipse.Effect>
+                        </Ellipse>
+                        <TextBlock Text="✨" FontSize="30" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Text="Xin chào! Tôi giúp gì được cho bạn?" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,16,0,4" />
+                    <TextBlock Text="Bấm một gợi ý bên dưới hoặc tự gõ câu hỏi" FontSize="12" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource InkMutedBrush}" Margin="0,0,0,16" />
                     <ItemsControl ItemsSource="{Binding Suggestions}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <WrapPanel HorizontalAlignment="Center" />
+                                <UniformGrid Columns="2" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Button Command="{Binding DataContext.AskCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Short}" Style="{StaticResource OrderChip}" ToolTip="{Binding Meaning}">
-                                    <TextBlock FontSize="12.5" Foreground="{DynamicResource InkPrimaryBrush}" TextWrapping="Wrap">
-                                        <Run Text="{Binding Short, Mode=OneWay}" FontWeight="SemiBold" />
-                                        <Run Text="·" Foreground="{DynamicResource InkMutedBrush}" />
-                                        <Run Text="{Binding Meaning, Mode=OneWay}" Foreground="{DynamicResource InkMutedBrush}" />
-                                    </TextBlock>
+                                        CommandParameter="{Binding Short}" Style="{StaticResource OrderChip}" ToolTip="{Binding Meaning}" Margin="3,0,3,0">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Short}" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                        <TextBlock Text="{Binding Meaning}" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0" MaxHeight="32" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
                                 </Button>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
@@ -167,8 +203,8 @@
                                 <Border Width="30" Height="30" CornerRadius="15" VerticalAlignment="Top" Margin="0,0,8,0">
                                     <Border.Background>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                            <GradientStop Color="#6366F1" Offset="0" />
-                                            <GradientStop Color="#EC4899" Offset="1" />
+                                            <GradientStop Color="#818CF8" Offset="0" />
+                                            <GradientStop Color="#F472B6" Offset="1" />
                                         </LinearGradientBrush>
                                     </Border.Background>
                                     <TextBlock Text="✨" FontSize="15" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -183,7 +219,7 @@
                                     </Border.Style>
                                 </Border>
 
-                                <StackPanel Grid.Column="1" MaxWidth="340">
+                                <StackPanel Grid.Column="1" MaxWidth="360">
                                     <StackPanel.Style>
                                         <Style TargetType="StackPanel">
                                             <Setter Property="HorizontalAlignment" Value="Left" />
@@ -216,7 +252,7 @@
                                                         CommandParameter="{Binding}">
                                                     <DockPanel>
                                                         <TextBlock DockPanel.Dock="Right" Text="{Binding Status}" FontSize="10.5" FontWeight="SemiBold" Margin="8,0,0,0"
-                                                                   Foreground="#166534" Background="#DCFCE7" Padding="6,2" VerticalAlignment="Center" />
+                                                                   Foreground="#1E40AF" Background="#DBEAFE" Padding="8,3" VerticalAlignment="Center" />
                                                         <StackPanel>
                                                             <TextBlock Text="{Binding OrderId}" FontWeight="SemiBold" FontSize="12.5" Foreground="{DynamicResource InkPrimaryBrush}" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Track}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource InkMutedBrush}" TextWrapping="Wrap" />
@@ -253,14 +289,52 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <Border Width="30" Height="30" CornerRadius="15" VerticalAlignment="Top" Margin="0,0,8,0" Background="#8B5CF6">
+                    <Border Width="30" Height="30" CornerRadius="15" VerticalAlignment="Top" Margin="0,0,8,0" Background="#A78BFA">
                         <TextBlock Text="✨" FontSize="15" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <Border Grid.Column="1" HorizontalAlignment="Left" CornerRadius="4,14,14,14" Padding="14,10" Width="150"
-                            Background="{DynamicResource SurfaceMutedBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1">
-                        <StackPanel>
-                            <TextBlock Text="Đang trả lời…" FontSize="12.5" Foreground="{DynamicResource InkSecondaryBrush}" />
-                            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,7,0,0" Foreground="#8B5CF6" Background="Transparent" BorderThickness="0" />
+                    <Border Grid.Column="1" HorizontalAlignment="Left" CornerRadius="6,18,18,18" Padding="16,12"
+                            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Fill="#8B5CF6" Margin="2,0">
+                                <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
+                                <Ellipse.Triggers>
+                                    <EventTrigger RoutedEvent="Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0">
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
+                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Ellipse.Triggers>
+                            </Ellipse>
+                            <Ellipse Width="7" Height="7" Fill="#8B5CF6" Margin="2,0">
+                                <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
+                                <Ellipse.Triggers>
+                                    <EventTrigger RoutedEvent="Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0.15">
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
+                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Ellipse.Triggers>
+                            </Ellipse>
+                            <Ellipse Width="7" Height="7" Fill="#8B5CF6" Margin="2,0">
+                                <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
+                                <Ellipse.Triggers>
+                                    <EventTrigger RoutedEvent="Loaded">
+                                        <BeginStoryboard>
+                                            <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0.3">
+                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
+                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
+                                            </Storyboard>
+                                        </BeginStoryboard>
+                                    </EventTrigger>
+                                </Ellipse.Triggers>
+                            </Ellipse>
+                            <TextBlock Text="Đang tìm trong dữ liệu…" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -271,8 +345,9 @@
         <TextBlock Grid.Row="3" Text="{Binding StatusText}" Margin="16,4,16,2" FontSize="10.5" Foreground="{DynamicResource InkMutedBrush}" TextWrapping="Wrap" MaxHeight="70" />
 
         <!-- Ô nhập -->
-        <Border Grid.Row="4" Margin="12,2,12,12" CornerRadius="22" BorderThickness="1.2" BorderBrush="{DynamicResource BorderBrushStrong}"
+        <Border Grid.Row="4" Margin="14,4,14,14" CornerRadius="24" BorderThickness="1" BorderBrush="{DynamicResource BorderBrushLight}" Padding="0,3"
                 Background="{DynamicResource CardBgBrush}">
+            <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity="0.10" Color="#0F172A" /></Border.Effect>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -281,7 +356,7 @@
                 <TextBox x:Name="InputBox" Text="{Binding Input, UpdateSourceTrigger=PropertyChanged}" Padding="16,10" FontSize="13.5"
                          BorderThickness="0" Background="Transparent" Foreground="{DynamicResource InkPrimaryBrush}" CaretBrush="{DynamicResource InkPrimaryBrush}"
                          AcceptsReturn="False" VerticalContentAlignment="Center" IsEnabled="{Binding Available}" KeyDown="InputBox_KeyDown" />
-                <TextBlock Text="Hỏi về đơn hàng... (gõ tắt được: đỏ, về hn, chờ sp)" IsHitTestVisible="False" Margin="18,0,0,0" VerticalAlignment="Center" FontSize="13.5"
+                <TextBlock Text="Hỏi về đơn hàng… (gõ tắt: đỏ, về hn, chờ sp)" IsHitTestVisible="False" Margin="18,0,0,0" VerticalAlignment="Center" FontSize="13.5"
                            Foreground="{DynamicResource InkMutedBrush}">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock">
@@ -294,19 +369,19 @@
                         </Style>
                     </TextBlock.Style>
                 </TextBlock>
-                <Button Grid.Column="1" Command="{Binding SendCommand}" Width="34" Height="34" Margin="0,0,5,0" Cursor="Hand" ToolTip="Gửi (Enter)">
+                <Button Grid.Column="1" Command="{Binding SendCommand}" Width="38" Height="38" Margin="0,0,5,0" Cursor="Hand" ToolTip="Gửi (Enter)">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Grid>
-                                <Ellipse x:Name="Disc" Fill="#4F46E5" />
-                                <TextBlock Text="➤" Foreground="White" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0" />
+                                <Ellipse x:Name="Disc" Fill="#0F2A5C" />
+                                <TextBlock Text="&#xE724;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="White" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="1,1,0,0" />
                             </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsEnabled" Value="False">
                                     <Setter TargetName="Disc" Property="Fill" Value="#CBD5E1" />
                                 </Trigger>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="Disc" Property="Fill" Value="#4338CA" />
+                                    <Setter TargetName="Disc" Property="Fill" Value="#1E40AF" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

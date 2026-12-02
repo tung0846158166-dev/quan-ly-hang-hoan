@@ -38,7 +38,7 @@ public sealed class ReturnWatchRowViewModel
         ItemLines = ItemDisplay.Build(Source.Items);
         PartialChip = ItemDisplay.Chip(Source.Items, Source.IsPartialReturn);
         ItemsTooltip = ItemDisplay.Tooltip(Source.Items, Source.IsPartialReturn);
-        ArrivedAtDate = AlertThresholds.TryParseVietnamDateTime(Source.ReturnedAt);
+        ArrivedAtDate = AlertThresholds.AlertAnchor(Source);
 
         var activePolicy = policy ?? AlertThresholds.MainPolicy;
         if (Stage == 3)

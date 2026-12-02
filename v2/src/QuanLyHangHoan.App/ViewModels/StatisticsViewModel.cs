@@ -101,6 +101,8 @@ public sealed partial class StatisticsViewModel : ObservableObject
 
     [ObservableProperty]
     private int _totalOrders;
+    /// <summary>Số mã đơn khác nhau (một đơn có thể có nhiều kiện).</summary>
+    public int DistinctOrderIds { get; private set; }
 
     [ObservableProperty]
     private int _receivedCount;
@@ -308,9 +310,10 @@ public sealed partial class StatisticsViewModel : ObservableObject
         return parts.Length == 0 ? "(không ghi màu/size)" : string.Join(" / ", parts);
     }
 
-    private void BuildProductStatistics(IReadOnlyList<Order> filtered)
+    private void BuildProductStatistics(IReadOnlyList<Order> filtered) => ApplyProductStatistics(ProductStatistics.Compute(filtered));
+
+    private void ApplyProductStatistics(ProductStatsResult result)
     {
-        var result = ProductStatistics.Compute(filtered);
         var keep = SelectedProduct?.Name;
         var rows = result.Products.Take(100).Select((p, i) => new ProductRowVm(
             i + 1, p.Name, p.Units, p.Orders,
@@ -322,7 +325,7 @@ public sealed partial class StatisticsViewModel : ObservableObject
         ProductRows = rows;
         ProductSummaryText = result.TotalUnits == 0
             ? "Chưa có sản phẩm nào trong bộ lọc hiện tại."
-            : $"{result.Products.Count:N0} sản phẩm • {result.TotalUnits:N0} cái {(IsProductReceived ? "đã nhận tại kho" : "bị hoàn")} trong {result.OrdersWithItems:N0} đơn" + (result.UnknownUnits > 0 ? $" • {result.UnknownUnits:N0} cái chưa rõ sản phẩm (không tính)" : "") + (result.Products.Count > rows.Count ? $" • đang hiện {rows.Count} sản phẩm đầu" : "");
+            : $"{result.Products.Count:N0} sản phẩm • {result.TotalUnits:N0} cái {(IsProductReceived ? "đã nhận tại kho" : "bị hoàn")} trong {result.OrdersWithItems:N0} kiện" + (result.UnknownUnits > 0 ? $" • {result.UnknownUnits:N0} cái chưa rõ sản phẩm (không tính)" : "") + (result.Products.Count > rows.Count ? $" • đang hiện {rows.Count} sản phẩm đầu" : "");
         SelectedProduct = keep is null ? null : rows.FirstOrDefault(r => r.Name == keep);
     }
 
@@ -363,7 +366,25 @@ public sealed partial class StatisticsViewModel : ObservableObject
         return list;
     }
 
+    private int _recalcGen;
+
+    /// <summary>
+    /// 02/12/2026 (chủ dự án: trang Thống kê đơ, cuộn lag): tính số liệu ở LUỒNG NỀN, chỉ gán kết quả trên luồng giao diện.
+    /// Không có luồng giao diện (test) thì tính ngay như cũ. Lần tính cũ bị bỏ nếu đã có lần mới hơn.
+    /// </summary>
     public void Recalculate()
+    {
+        var gen = ++_recalcGen;
+        if (SynchronizationContext.Current is null) { RecalculateCore()(); return; }
+        var ui = TaskScheduler.FromCurrentSynchronizationContext();
+        Task.Run(RecalculateCore).ContinueWith(t =>
+        {
+            if (t.IsFaulted || gen != _recalcGen) return;
+            t.Result();
+        }, ui);
+    }
+
+    private Action RecalculateCore()
     {
         var active = new List<Order>(_mainOrders.Count + (IsScopeIncludeArchive ? _archivedOrders.Count : 0));
         active.AddRange(_mainOrders);
@@ -400,7 +421,6 @@ public sealed partial class StatisticsViewModel : ObservableObject
             filtered.Add(order);
         }
 
-        _lastFilteredOrders = filtered;
 
         int received = 0, pending = 0, yellow = 0, red = 0, lost = 0, unneeded = 0, pendingSafeOrTransit = 0;
         decimal totalVal = 0m;
@@ -447,7 +467,26 @@ public sealed partial class StatisticsViewModel : ObservableObject
             }
         }
 
+        // 02/12/2026: một mã đơn có thể có nhiều kiện hoàn (A/B/C) -> "Tổng đơn" cũ thực ra là số KIỆN; hiện thêm số mã đơn thật
+        var distinctIds = filtered.Select(o => (o.OrderId ?? string.Empty).Trim()).Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        var platformRows = BuildPlatformBreakdown(filtered);
+        var typeRows = BuildOrderTypeBreakdown(filtered);
+        var statusRows = BuildStatusBreakdown(
+            filtered.Count,
+            received, receivedVal,
+            red, redVal,
+            yellow, yellowVal,
+            pendingSafeOrTransit, safeVal,
+            lost, lostVal,
+            unneeded, unneededVal);
+        var productResult = ProductStatistics.Compute(IsProductReceived ? ReceivedProductSource(active) : filtered);
+
+        return () =>
+        {
+        _lastFilteredOrders = filtered;
         TotalOrders = filtered.Count;
+        DistinctOrderIds = distinctIds;
+        OnPropertyChanged(nameof(DistinctOrderIds));
         ReceivedCount = received;
         PendingCount = pending;
         YellowAlertCount = yellow;
@@ -457,22 +496,16 @@ public sealed partial class StatisticsViewModel : ObservableObject
         TotalValue = totalVal;
         TotalValueFormatted = FormatMoney(totalVal);
 
-        PlatformBreakdown = BuildPlatformBreakdown(filtered);
-        OrderTypeBreakdown = BuildOrderTypeBreakdown(filtered);
-        StatusBreakdown = BuildStatusBreakdown(
-            filtered.Count,
-            received, receivedVal,
-            red, redVal,
-            yellow, yellowVal,
-            pendingSafeOrTransit, safeVal,
-            lost, lostVal,
-            unneeded, unneededVal);
+        PlatformBreakdown = platformRows;
+        OrderTypeBreakdown = typeRows;
+        StatusBreakdown = statusRows;
 
-        BuildProductStatistics(IsProductReceived ? ReceivedProductSource(active) : filtered);
+        ApplyProductStatistics(productResult);
 
         var scopeLabel = IsScopeIncludeArchive ? "Bảng chính + Kho lưu trữ" : "Chỉ bảng chính";
         var platLabel = PlatformFilter == "all" ? "Tất cả sàn" : PlatformFilter;
-        StatusBarText = $"Phạm vi: {scopeLabel} • {platLabel} • Tổng đơn: {TotalOrders:N0} • Giá trị: {TotalValueFormatted} • Cập nhật lúc {_snapshotTime:dd/MM/yyyy HH:mm}";
+        StatusBarText = $"Phạm vi: {scopeLabel} • {platLabel} • Tổng: {TotalOrders:N0} kiện / {DistinctOrderIds:N0} mã đơn • Giá trị: {TotalValueFormatted} • Cập nhật lúc {_snapshotTime:dd/MM/yyyy HH:mm}";
+        };
     }
 
     public string BuildCsvSummary()

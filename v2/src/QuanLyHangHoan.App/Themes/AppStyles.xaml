@@ -10,6 +10,8 @@
     <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
     <conv:StringNotEmptyToVisibilityConverter x:Key="StringNotEmptyToVis" />
     <conv:HexToBrushConverter x:Key="HexToBrush" />
+    <conv:PercentOfConverter x:Key="PercentOf" />
+    <conv:RingDashConverter x:Key="RingDash" />
 
     <!-- Sidebar Navigation Group Header Button -->
     <Style x:Key="SidebarGroupHeaderButtonStyle" TargetType="Button">
@@ -57,38 +59,55 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <!-- góc lượn vào (chỗ "lưỡi" trắng nối với cột trắng) — chỉ hiện khi đang chọn + thanh menu mở rộng -->
-                        <Path x:Name="FilletTop" Visibility="Collapsed" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Top"
-                              Margin="0,-10,0,0" Fill="{DynamicResource SidebarActiveBrush}" Data="M10,0 L10,10 L0,10 A10,10 0 0 0 10,0 Z" />
-                        <Path x:Name="FilletBottom" Visibility="Collapsed" Width="10" Height="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                              Margin="0,0,0,-10" Fill="{DynamicResource SidebarActiveBrush}" Data="M10,10 L10,0 L0,0 A10,10 0 0 1 10,10 Z" />
-                        <Border x:Name="RootBorder"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="16"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        <Border x:Name="RootBorder" Background="{TemplateBinding Background}" CornerRadius="18" />
+                        <!-- rê chuột: đốm sáng tròn mờ đi theo con trỏ (như mẫu); vị trí do MainWindow.NavIndicator.cs đặt -->
+                        <Border x:Name="Glow" CornerRadius="18" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
+                            <Canvas>
+                                <Ellipse x:Name="Spot" Width="90" Height="90">
+                                    <Ellipse.Fill>
+                                        <RadialGradientBrush>
+                                            <GradientStop Color="#66FFFFFF" Offset="0" />
+                                            <GradientStop Color="#22FFFFFF" Offset="0.45" />
+                                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                                        </RadialGradientBrush>
+                                    </Ellipse.Fill>
+                                    <Ellipse.RenderTransform>
+                                        <TranslateTransform X="-200" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                            </Canvas>
                         </Border>
+                        <ContentPresenter x:Name="Content" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter.RenderTransform>
+                                <ScaleTransform ScaleX="1" ScaleY="1" />
+                            </ContentPresenter.RenderTransform>
+                        </ContentPresenter>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <!-- rê chuột: sáng dần; khi thanh menu THU GỌN thì biểu tượng phóng to (như mẫu) -->
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource SidebarHoverBrush}" />
-                            <Setter Property="Foreground" Value="#FFFFFF" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.25" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
+                        <!-- đang chọn: chữ/biểu tượng đổi màu; nền trắng do khối chỉ báo trượt phía sau đảm nhận -->
                         <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                            <Setter TargetName="RootBorder" Property="Background" Value="{DynamicResource SidebarActiveBrush}" />
+                            <Setter TargetName="RootBorder" Property="Background" Value="Transparent" />
+                            <Setter TargetName="Glow" Property="Visibility" Value="Collapsed" />
                             <Setter Property="Foreground" Value="{DynamicResource SidebarActiveFgBrush}" />
                         </DataTrigger>
-                        <!-- mở rộng + đang chọn: "lưỡi" trắng kéo sát sang cột trắng bên phải, góc phải vuông, có 2 góc lượn vào -->
-                        <MultiDataTrigger>
-                            <MultiDataTrigger.Conditions>
-                                <Condition Binding="{Binding IsSelected}" Value="True" />
-                                <Condition Binding="{Binding DataContext.IsSidebarExpanded, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
-                            </MultiDataTrigger.Conditions>
-                            <Setter Property="Margin" Value="8,9,0,9" />
-                            <Setter TargetName="RootBorder" Property="CornerRadius" Value="18,0,0,18" />
-                            <Setter TargetName="FilletTop" Property="Visibility" Value="Visible" />
-                            <Setter TargetName="FilletBottom" Property="Visibility" Value="Visible" />
-                        </MultiDataTrigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
@@ -129,34 +148,83 @@
     </Style>
 
     <!-- Filter Pill Button -->
+    <!--
+        GIAO DIỆN KÍNH MỜ + CHUYỂN ĐỘNG (01/12/2026, theo mẫu Glassy Sidebar chủ dự án gửi).
+        Chỉ dùng hiệu ứng chạy bằng card đồ họa (phóng / trượt / độ mờ), KHÔNG dùng bóng đổ mềm cho thẻ (vẽ bằng CPU, làm cuộn giật).
+    -->
+
+    <!-- Nút lọc: viên thuốc kính; rê chuột phóng nhẹ + sáng, bấm lún xuống -->
     <Style x:Key="FilterPillButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource PillBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PillFgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource PillBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="10,5" />
+        <Setter Property="Padding" Value="14,6" />
         <Setter Property="Margin" Value="0,0,6,0" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform ScaleX="1" ScaleY="1" />
+            </Setter.Value>
+        </Setter>
         <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="PillBorder"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="7"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="PillBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="16" />
+                        <Border x:Name="Shine" CornerRadius="16" Background="{DynamicResource GlassShineBrush}" IsHitTestVisible="False" />
+                        <Border x:Name="Glow" CornerRadius="16" Background="{DynamicResource GlassHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PillBorder" Property="Opacity" Value="0.9" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.15" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.15" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.2" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="0.96" Duration="0:0:0.06" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="0.96" Duration="0:0:0.06" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.1" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.1" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="PillBorder" Property="Opacity" Value="0.45" />
+                            <Setter Property="Opacity" Value="0.45" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -164,31 +232,72 @@
         </Setter>
     </Style>
 
-    <!-- Action Button -->
+    <!-- Nút chính: viên thuốc xanh bóng (nửa trên sáng như kính); rê chuột phóng + sáng, bấm lún -->
     <Style x:Key="PrimaryActionButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="12,6" />
+        <Setter Property="Padding" Value="16,7" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <ScaleTransform ScaleX="1" ScaleY="1" />
+            </Setter.Value>
+        </Setter>
         <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
-                    <Border x:Name="BtnBorder"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="7"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Grid>
+                        <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="18" />
+                        <Border CornerRadius="18" Background="{DynamicResource GlassShineStrongBrush}" IsHitTestVisible="False" />
+                        <Border x:Name="Glow" CornerRadius="18" Background="{DynamicResource GlassHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="BtnBorder" Property="Opacity" Value="0.88" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.15" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.15" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="Glow" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1" Duration="0:0:0.2" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1" Duration="0:0:0.2" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="0.96" Duration="0:0:0.06" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="0.96" Duration="0:0:0.06" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleX" To="1.04" Duration="0:0:0.1" />
+                                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.ScaleY" To="1.04" Duration="0:0:0.1" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="BtnBorder" Property="Opacity" Value="0.45" />
+                            <Setter Property="Opacity" Value="0.45" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
@@ -196,22 +305,22 @@
         </Setter>
     </Style>
 
-    <!-- Crisp DataGrid Column Header -->
+    <!-- Tiêu đề cột bảng: mờ, chữ nhỏ đậm, không kẻ dọc -->
     <Style x:Key="ModernDataGridHeaderStyle" TargetType="DataGridColumnHeader">
         <Setter Property="Background" Value="{DynamicResource DataGridHeaderBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource DataGridHeaderFgBrush}" />
         <Setter Property="FontWeight" Value="Bold" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Padding" Value="12,11" />
         <Setter Property="BorderBrush" Value="{DynamicResource DataGridHeaderBorderBrush}" />
-        <Setter Property="BorderThickness" Value="0,0,1,1" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
 
-    <!-- Crisp DataGrid Cell -->
+    <!-- Ô bảng -->
     <Style x:Key="ModernDataGridCellStyle" TargetType="DataGridCell">
         <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="Padding" Value="10,0" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
         <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
         <Setter Property="Template">
@@ -233,13 +342,16 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Theme-aware DataGrid Row (non-alert tables) -->
+    <!-- Dòng bảng (không cảnh báo): rê chuột sáng lên -->
     <Style x:Key="ThemeDataGridRowStyle" TargetType="DataGridRow">
         <Setter Property="Background" Value="{DynamicResource DataGridRowBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
         <Style.Triggers>
             <Trigger Property="AlternationIndex" Value="1">
                 <Setter Property="Background" Value="{DynamicResource DataGridAltRowBgBrush}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource DataGridHoverBgBrush}" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="{DynamicResource DataGridSelectedBgBrush}" />
@@ -248,7 +360,7 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Theme-aware DataGrid Row (with AlertLevel support) -->
+    <!-- Dòng bảng có cảnh báo vàng/đỏ: rê chuột sáng lên (giữ màu cảnh báo khi không rê) -->
     <Style x:Key="AlertDataGridRowStyle" TargetType="DataGridRow">
         <Setter Property="Background" Value="{DynamicResource DataGridRowBgBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
@@ -259,6 +371,9 @@
             <DataTrigger Binding="{Binding AlertLevel}" Value="Red">
                 <Setter Property="Background" Value="{DynamicResource AlertRedRowBrush}" />
             </DataTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter Property="Background" Value="{DynamicResource DataGridHoverBgBrush}" />
+            </Trigger>
             <Trigger Property="IsSelected" Value="True">
                 <Setter Property="Background" Value="{DynamicResource DataGridSelectedBgBrush}" />
                 <Setter Property="Foreground" Value="{DynamicResource DataGridSelectedFgBrush}" />
@@ -266,14 +381,150 @@
         </Style.Triggers>
     </Style>
 
-    <!-- Dashboard Shared Card & Typography Styles -->
+    <!-- Thẻ kính: bo tròn lớn, viền sáng mép trên; mở trang thì trượt vào, rê chuột thì nổi lên -->
     <Style x:Key="DashboardCardStyle" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushLight}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource GlassEdgeBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
-        <Setter Property="Padding" Value="16,14" />
-        <!-- Không dùng DropShadowEffect: vẽ bằng CPU, làm trang chủ cuộn giật. -->
+        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="Padding" Value="18,16" />
+        <Setter Property="RenderTransform">
+            <Setter.Value>
+                <TranslateTransform Y="0" />
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.5" To="1" Duration="0:0:0.15" />
+                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" From="6" To="0" Duration="0:0:0.15">
+                            <DoubleAnimation.EasingFunction>
+                                <CubicEase EasingMode="EaseOut" />
+                            </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+            <EventTrigger RoutedEvent="Mouse.MouseEnter">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" To="-3" Duration="0:0:0.18">
+                            <DoubleAnimation.EasingFunction>
+                                <CubicEase EasingMode="EaseOut" />
+                            </DoubleAnimation.EasingFunction>
+                        </DoubleAnimation>
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+            <EventTrigger RoutedEvent="Mouse.MouseLeave">
+                <BeginStoryboard>
+                    <Storyboard>
+                        <DoubleAnimation Storyboard.TargetProperty="RenderTransform.Y" To="0" Duration="0:0:0.22" />
+                    </Storyboard>
+                </BeginStoryboard>
+            </EventTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- Nút chuyển dạng nhóm (video 4: "Revenue | Deals"): chữ xám; mục đang chọn (Tag=on) là viên trắng nổi, chữ đậm -->
+    <Style x:Key="SegmentButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="13,5" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Seg" Background="{TemplateBinding Background}" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" /></Trigger>
+                        <Trigger Property="Tag" Value="on">
+                            <Setter TargetName="Seg" Property="Background" Value="{DynamicResource CardBgBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+                            <Setter TargetName="Seg" Property="BorderBrush" Value="{DynamicResource BorderBrushLight}" />
+                            <Setter TargetName="Seg" Property="BorderThickness" Value="1" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="SegmentGroupStyle" TargetType="Border">
+        <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBgBrush}" />
+        <Setter Property="CornerRadius" Value="15" />
+        <Setter Property="Padding" Value="3" />
+    </Style>
+
+    <!-- Tiêu đề thẻ (video 4): chữ to đậm, không emoji; dòng phụ xám ở dưới -->
+    <Style x:Key="CardTitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="Bold" />
+        <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+    </Style>
+    <Style x:Key="CardSubtitleStyle" TargetType="TextBlock">
+        <Setter Property="FontSize" Value="11.5" />
+        <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
+        <Setter Property="Margin" Value="0,2,0,12" />
+        <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+
+    <!-- Menu chuột phải toàn app (02/12/2026): khung trắng bo tròn + bóng mờ, mục cao thoáng, rê chuột nền xám nhạt bo tròn -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="HasDropShadow" Value="True" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Border Margin="6,4,10,12" Padding="6" CornerRadius="14" MinWidth="230"
+                            Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="18" ShadowDepth="4" Opacity="0.18" Color="#0F172A" />
+                        </Border.Effect>
+                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style TargetType="MenuItem">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border x:Name="Bd" CornerRadius="9" Padding="12,8" Background="Transparent">
+                        <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" TextBlock.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceSubtleBgBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource InkSubtleBrush}" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border Height="1" Margin="10,5" Background="{DynamicResource BorderBrushLight}" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="SectionHeadingStyle" TargetType="TextBlock">

@@ -19,7 +19,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right"
                         Content="↺ Xóa bộ lọc"
@@ -29,7 +29,7 @@
                         Margin="0" />
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="📥 Bảng đơn mới (Từ điện thoại)" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                        <TextBlock Text="📥 Bảng đơn mới (Từ điện thoại)" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
                         <Border Background="{DynamicResource InfoBlueBadgeBgBrush}" BorderBrush="{DynamicResource InfoBlueCardBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource InfoBlueTextBrush}" />
@@ -41,7 +41,7 @@
         </Border>
 
         <!-- Search, Platform Filter, Sort -->
-        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -110,7 +110,7 @@
 
         <!-- DataGrid + Empty State -->
         <Grid Grid.Row="2" Margin="14,10">
-            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
                 <DataGrid x:Name="NewOrdersGrid"
                           ItemsSource="{Binding VisibleOrders}"
                           SelectedItem="{Binding SelectedRow, Mode=TwoWay}"

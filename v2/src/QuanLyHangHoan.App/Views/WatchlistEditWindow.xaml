@@ -27,7 +27,8 @@
                        Foreground="{DynamicResource InkMutedBrush}"
                        Margin="0,3,0,12" />
 
-            <CheckBox x:Name="WatchlistCheck"
+            <!-- 02/12/2026 (chủ dự án): bỏ ô tích, bấm Xác nhận là theo dõi -->
+            <CheckBox x:Name="WatchlistCheck" Visibility="Collapsed"
                       Content="Bật đánh dấu theo dõi đơn này"
                       FontSize="13"
                       FontWeight="SemiBold"
@@ -52,18 +53,22 @@
                      BorderThickness="1"
                      Margin="0,0,0,14" />
 
+            <DockPanel>
+            <Button x:Name="UnwatchButton" DockPanel.Dock="Left" Content="Bỏ theo dõi" Click="UnwatchButton_Click" Visibility="Collapsed"
+                    Style="{StaticResource FilterPillButtonStyle}" Foreground="#DC2626" MinWidth="100" />
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="Hủy"
                         Click="CancelButton_Click"
                         Style="{StaticResource FilterPillButtonStyle}"
                         MinWidth="82"
                         Margin="0,0,8,0" />
-                <Button Content="Lưu thay đổi"
+                <Button x:Name="SaveButton" Content="Xác nhận theo dõi" IsDefault="True"
                         Click="SaveButton_Click"
                         Style="{StaticResource PrimaryActionButtonStyle}"
-                        Background="#2563EB"
+                        Background="{DynamicResource PrimaryBtnBgBrush}"
                         MinWidth="110" />
             </StackPanel>
+            </DockPanel>
         </StackPanel>
     </Border>
 </Window>

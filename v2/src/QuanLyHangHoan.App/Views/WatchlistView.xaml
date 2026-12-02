@@ -20,21 +20,21 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Screen Title -->
-        <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
             <DockPanel LastChildFill="True">
                 <CheckBox DockPanel.Dock="Right"
                           Content="Gồm cả kho lưu trữ"
                           IsChecked="{Binding IncludeArchived, Mode=TwoWay}"
-                          VerticalAlignment="Center"
+                          VerticalAlignment="Bottom"
                           FontSize="12.5"
                           FontWeight="SemiBold"
                           Foreground="{DynamicResource InkPrimaryBrush}"
                           Cursor="Hand"
-                          ToolTip="Hiển thị thêm các đơn đang theo dõi đã dời vào Kho lưu trữ" />
+                          ToolTip="Hiển thị thêm các đơn đang theo dõi đã dời vào Kho lưu trữ"  Margin="0,46,0,0"/>
 
                 <StackPanel VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="⭐ Đang theo dõi" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                        <TextBlock Text="⭐ Đang theo dõi" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
                         <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
@@ -49,7 +49,7 @@
         </Border>
 
         <!-- Row 1: Quick Search + Platform Filter -->
-        <Border Grid.Row="1" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="18,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -134,8 +134,72 @@
         </Border>
 
         <!-- Row 2: DataGrid + Empty State -->
-        <Grid Grid.Row="2" Margin="14,10,14,10">
-            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
+        <Grid Grid.Row="2" Margin="28,6,28,20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="268" />
+            </Grid.ColumnDefinitions>
+            <!-- 02/12/2026: khung tiến độ giống bảng đơn: bao nhiêu kiện theo dõi đã về kho -->
+            <ScrollViewer Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,0,12">
+                        <StackPanel Orientation="Horizontal">
+                            <Grid Width="78" Height="78">
+                                <Ellipse Stroke="#E6F4EE" StrokeThickness="7" />
+                                <Ellipse Stroke="#10B981" StrokeThickness="7" StrokeDashCap="Round" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.StrokeDashArray>
+                                        <MultiBinding Converter="{StaticResource RingDash}" ConverterParameter="31.8">
+                                            <Binding Path="ReceivedCount" />
+                                            <Binding Path="TotalCount" />
+                                        </MultiBinding>
+                                    </Ellipse.StrokeDashArray>
+                                    <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
+                                </Ellipse>
+                                <TextBlock FontSize="17" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Text>
+                                        <MultiBinding Converter="{StaticResource PercentOf}">
+                                            <Binding Path="ReceivedCount" />
+                                            <Binding Path="TotalCount" />
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
+                            </Grid>
+                            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Đã về kho" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                <TextBlock FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,3,0,0">
+                                    <Run Text="{Binding ReceivedCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" / " /><Run Text="{Binding TotalCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" kiện đã nhận" />
+                                </TextBlock>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,0,12">
+                        <StackPanel>
+                            <TextBlock Text="Theo trạng thái" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,10" />
+                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding PendingCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Ellipse Width="8" Height="8" Fill="#94A3B8" Margin="0,0,8,0" /><TextBlock Text="Chưa nhận" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding ReceivedCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Ellipse Width="8" Height="8" Fill="#10B981" Margin="0,0,8,0" /><TextBlock Text="Đã nhận" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding YellowAlertCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="#D97706" /><Ellipse Width="8" Height="8" Fill="#F59E0B" Margin="0,0,8,0" /><TextBlock Text="Vàng 12–24h" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                            <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding RedAlertCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="#EF4444" /><Ellipse Width="8" Height="8" Fill="#EF4444" Margin="0,0,8,0" /><TextBlock Text="Đỏ &gt;24h" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border CornerRadius="20" Padding="18,16" Background="#0F2A5C">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="#FCA5A5" VerticalAlignment="Center" Margin="0,0,7,0" />
+                                <TextBlock Text="CẦN XỬ LÝ TIẾP" FontSize="10" FontWeight="Bold" Foreground="#A9C4F2" />
+                            </StackPanel>
+                            <TextBlock Margin="0,8,0,4" FontSize="15" FontWeight="Bold" Foreground="White" TextWrapping="Wrap">
+                                <Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" kiện quá 24h chưa nhận" />
+                            </TextBlock>
+                            <TextBlock Text="Kiểm tra với bên vận chuyển hoặc tạo khiếu nại" FontSize="11.5" Foreground="#A9C4F2" TextWrapping="Wrap" />
+
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
                 <DataGrid x:Name="WatchlistGrid"
                           ItemsSource="{Binding VisibleOrders}"
                           SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
@@ -153,7 +217,7 @@
                           HorizontalGridLinesBrush="{DynamicResource DataGridGridLinesBrush}"
                           BorderThickness="0"
                           Background="{DynamicResource CardBgBrush}"
-                          MinRowHeight="36"
+                          MinRowHeight="42"
                           EnableRowVirtualization="True"
                           EnableColumnVirtualization="True"
                           VirtualizingPanel.IsVirtualizing="True"

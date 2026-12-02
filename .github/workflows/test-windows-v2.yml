@@ -1,0 +1,35 @@
+name: Test máy tính v2 (chỉ chạy test, không phát hành)
+
+# 02/12/2026: máy chủ dự án thiếu RAM, test chạy trên máy Windows của GitHub. Không đụng release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [ v2-rewrite ]
+    paths:
+      - "v2/src/**"
+      - "v2/tests/**"
+      - ".github/workflows/test-windows-v2.yml"
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test lõi
+        shell: pwsh
+        run: |
+          dotnet test v2/tests/QuanLyHangHoan.Tests -c Release --filter "FullyQualifiedName!~UiTests" --nologo -v q --logger "trx;LogFileName=core.trx" --results-directory tr
+          if ($LASTEXITCODE -ne 0) {
+            Get-ChildItem tr -Filter *.trx | ForEach-Object {
+              [xml]$x = Get-Content $_.FullName
+              $x.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' } | Select-Object -First 30 | ForEach-Object {
+                $m = ($_.Output.ErrorInfo.Message -replace "`r?`n", ' ')
+                if ($m.Length -gt 300) { $m = $m.Substring(0, 300) }
+                Write-Output "::error::$($_.testName) :: $m"
+              }
+            }
+            exit 1
+          }

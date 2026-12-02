@@ -19,7 +19,7 @@
         <!-- Header -->
         <Border Grid.Row="0" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="20,14">
             <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,46,0,0">
                     <CheckBox IsChecked="{Binding IsSoundEnabled}"
                               Content="🔊 Âm báo"
                               FontSize="12.5"
@@ -47,7 +47,7 @@
 
                 <StackPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="📷 Quét nhận hàng" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                        <TextBlock Text="📷 Quét nhận hàng" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
                         <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="GIẢ LẬP — KHÔNG GHI DB" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
@@ -119,7 +119,7 @@
                                     Command="{Binding SubmitScanCommand}"
                                     ToolTip="{Binding WriteDisabledTooltip}"
                                     Style="{StaticResource PrimaryActionButtonStyle}"
-                                    Background="#2563EB"
+                                    Background="{DynamicResource PrimaryBtnBgBrush}"
                                     Height="46"
                                     Padding="18,0"
                                     FontSize="13.5"

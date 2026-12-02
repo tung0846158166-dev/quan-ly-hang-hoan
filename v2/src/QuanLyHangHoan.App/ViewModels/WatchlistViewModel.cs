@@ -20,7 +20,7 @@ public sealed class WatchlistRowViewModel
         IsArchived = isArchived;
         (LocationLabel, _) = GlobalSearchService.ResolveLocation(source, isArchived, isDeleted: false);
 
-        ArrivedAtDate = AlertThresholds.TryParseVietnamDateTime(source.ReturnedAt);
+        ArrivedAtDate = AlertThresholds.AlertAnchor(source);
         AlertLevel = AlertThresholds.EvaluateOrder(source, now, policy);
 
         if (ArrivedAtDate is not null && AlertLevel is AlertLevel.Safe or AlertLevel.Yellow or AlertLevel.Red)
@@ -293,6 +293,12 @@ public sealed partial class WatchlistViewModel : ObservableObject, IPageVisibili
     [ObservableProperty]
     private int _tikTokCount;
 
+    // khung tiến độ bên phải (02/12/2026)
+    [ObservableProperty] private int _receivedCount;
+    [ObservableProperty] private int _pendingCount;
+    [ObservableProperty] private int _yellowAlertCount;
+    [ObservableProperty] private int _redAlertCount;
+
     [ObservableProperty]
     private string _statusBarText = string.Empty;
 
@@ -364,6 +370,10 @@ public sealed partial class WatchlistViewModel : ObservableObject, IPageVisibili
         TotalCount = rows.Count;
         ShopeeCount = shopee;
         TikTokCount = tiktok;
+        ReceivedCount = rows.Count(r => AlertThresholds.IsOrderReceivedOrDone(r.Source.Status));
+        PendingCount = rows.Count(r => AlertThresholds.IsOrderPending(r.Source.Status));
+        YellowAlertCount = rows.Count(r => r.AlertLevel == AlertLevel.Yellow);
+        RedAlertCount = rows.Count(r => r.AlertLevel == AlertLevel.Red);
 
         ApplyFiltersAndSort(previousId, resetPage: false);
         CountsUpdated?.Invoke();

@@ -38,6 +38,8 @@ public static class PhoneSnapshot
     {
         var s = (o.ReturnedAt ?? "").Trim();
         if (s.Length == 0 && o.Import.RawDetails.TryGetValue("returnSuccessTime", out var rs)) s = (rs ?? "").Trim();
+        // 02/12/2026: đơn hủy không có giờ về shop -> cảnh báo tính từ lúc xác nhận hủy (ReturnDate)
+        if (s.Length == 0 && (o.OrderType ?? "").Trim() is "Đơn hủy" or "Đơn huỷ") s = (o.ReturnDate ?? "").Trim();
         if (s.Length == 0) return null;
         var m = System.Text.RegularExpressions.Regex.Match(s, @"^(\d{1,2}:\d{1,2}(?::\d{1,2})?)\s+(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})");
         return SheetPipeline.ParseFullDate(m.Success ? m.Groups[2].Value + " " + m.Groups[1].Value : s);

@@ -87,9 +87,23 @@ public static class AlertThresholds
             return AlertLevel.None;
         }
 
-        var arrivedAt = TryParseVietnamDateTime(order.ReturnedAt);
-        return activePolicy.Evaluate(arrivedAt, received: false, now);
+        return activePolicy.Evaluate(AlertAnchor(order), received: false, now);
     }
+
+    /// <summary>
+    /// Mốc bắt đầu tính cảnh báo. 02/12/2026 (chủ dự án): đơn hủy Shopee KHÔNG có giờ về shop
+    /// -> tính từ lúc xác nhận hủy (trường ngày hủy/yêu cầu = ReturnDate). Loại khác: giờ hàng về shop.
+    /// </summary>
+    public static DateTime? AlertAnchor(Order order)
+    {
+        var arrived = TryParseVietnamDateTime(order.ReturnedAt);
+        if (arrived is not null) return arrived;
+        return IsCancelledOrder(order) ? TryParseVietnamDateTime(order.ReturnDate) : null;
+    }
+
+    public static bool IsCancelledOrder(Order order) =>
+        string.Equals((order.OrderType ?? string.Empty).Trim(), "Đơn hủy", StringComparison.OrdinalIgnoreCase)
+        || string.Equals((order.OrderType ?? string.Empty).Trim(), "Đơn huỷ", StringComparison.OrdinalIgnoreCase);
 
     public static string NormalizeForSearch(string? input)
     {

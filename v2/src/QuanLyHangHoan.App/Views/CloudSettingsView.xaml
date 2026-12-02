@@ -200,7 +200,7 @@
                         <Button Content="🔄 Đồng bộ ngay"
                                 Command="{Binding SyncNowCommand}"
                                 Style="{StaticResource PrimaryActionButtonStyle}"
-                                Background="#2563EB"
+                                Background="{DynamicResource PrimaryBtnBgBrush}"
                                 Padding="14,7"
                                 Margin="0,0,10,0" />
                         <Button Content="🔌 Quên ghép trên máy này"
@@ -364,7 +364,7 @@
                     <Button Content="🔑 Tạo mã ghép cho máy khác"
                             Command="{Binding StartPairingCommand}"
                             Style="{StaticResource PrimaryActionButtonStyle}"
-                            Background="#2563EB"
+                            Background="{DynamicResource PrimaryBtnBgBrush}"
                             Padding="16,8"
                             FontSize="12.5"
                             HorizontalAlignment="Left" />

@@ -1085,6 +1085,13 @@
                             Padding="12,7"
                             CornerRadius="0,0,10,10"
                             Visibility="{Binding ShowGlobalSearchFooter, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                        <!-- 03/12/2026 (ảnh 43): các mã KHÔNG THẤY bị nút che mất -> dòng riêng, tự xuống dòng, hiện đủ, bôi đen chép được -->
+                        <TextBox Text="{Binding GlobalSearchOverflowMessage, Mode=OneWay}"
+                                 Visibility="{Binding GlobalSearchOverflowMessage, Converter={StaticResource StringNotEmptyToVis}}"
+                                 IsReadOnly="True" IsTabStop="False" TextWrapping="Wrap" MaxHeight="110" VerticalScrollBarVisibility="Auto"
+                                 BorderThickness="0" Background="Transparent" Padding="0" Margin="0,0,0,6"
+                                 FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AlertYellowTextBrush}" />
                         <DockPanel LastChildFill="True">
                             <Button DockPanel.Dock="Right"
                                     Content="Đóng (Esc)"
@@ -1099,12 +1106,9 @@
                             <Button DockPanel.Dock="Right" Content="Thu gọn" Command="{Binding CollapseGlobalSearchCommand}"
                                     Style="{StaticResource FilterPillButtonStyle}" Padding="10,2" Margin="0,0,8,0"
                                     Visibility="{Binding IsGlobalSearchExpanded, Converter={StaticResource BoolToVis}}" />
-                            <TextBlock Text="{Binding GlobalSearchOverflowMessage}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource AlertYellowTextBrush}"
-                                       VerticalAlignment="Center" />
+                            <Border />
                         </DockPanel>
+                        </StackPanel>
                     </Border>
                 </Grid>
             </Border>

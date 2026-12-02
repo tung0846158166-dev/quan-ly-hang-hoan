@@ -26,4 +26,13 @@ public sealed class MultiCodeSearchTests
         Assert.Equal(["3", "1"], r.Items.Select(i => i.Source.Id));
         Assert.Contains("SPXDEMO999", r.OverflowMessage);
     }
+
+    [Fact]
+    public void Missing_codes_are_all_listed_not_cut_at_ten()
+    {
+        var codes = Enumerable.Range(1, 15).Select(i => $"SPXDEMO9{i:00}").ToList();
+        var r = GlobalSearchService.Search(string.Join(" ", codes), [], [], []);
+        Assert.All(codes, c => Assert.Contains(c, r.OverflowMessage));
+        Assert.DoesNotContain("…", r.OverflowMessage);
+    }
 }

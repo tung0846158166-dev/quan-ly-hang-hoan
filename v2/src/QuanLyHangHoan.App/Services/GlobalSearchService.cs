@@ -56,7 +56,7 @@ public static class GlobalSearchService
             }
             var cap = unlimited ? int.MaxValue : Math.Max(MaxResults, codes.Count * 3);
             var shown = all.Count <= cap ? all : all.Take(cap).ToList();
-            var msg = missing.Count > 0 ? $"Không thấy {missing.Count} mã: {string.Join(", ", missing.Take(10))}{(missing.Count > 10 ? "…" : "")}" : string.Empty;
+            var msg = missing.Count > 0 ? $"Không thấy {missing.Count} mã: {string.Join(", ", missing)}" : string.Empty;
             return new GlobalSearchOutput(shown, all.Count, all.Count - shown.Count, msg.Length > 0, msg);
         }
 

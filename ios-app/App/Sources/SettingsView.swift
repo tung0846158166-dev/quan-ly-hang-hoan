@@ -56,6 +56,7 @@ struct SettingsView: View {
                     Text(engine.cloudActive ? "Điện thoại đồng bộ thẳng với cloud, không cần máy tính bật."
                                             : "Ghép cloud bằng mật khẩu cửa hàng để nhận danh sách đơn và quét nhận.")
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 // MARK: - Dữ liệu
                 Section("Dữ liệu") {
@@ -90,6 +91,7 @@ struct SettingsView: View {
                     }
                     .disabled(!engine.cloudActive || engine.isDemoMode)
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 // MARK: - Ảnh cục bộ (T039/T040: chỉ lưu ảnh khi cloud xác nhận đúng 1 kiện, không gửi sang PC, không tự xóa ảnh đã gắn)
                 Section {
@@ -165,6 +167,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 // MARK: - Thông báo
                 Section("Thông báo") {
@@ -188,6 +191,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 // MARK: - Quét
                 Section("Quét") {
@@ -229,6 +233,7 @@ struct SettingsView: View {
                     }
                     .padding(.vertical, 2)
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 // MARK: - Trợ lý AI
                 Section("Trợ lý AI") {
@@ -243,6 +248,7 @@ struct SettingsView: View {
                         }
                     }
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 // MARK: - Giới thiệu
                 Section("Giới thiệu") {
@@ -252,6 +258,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .listRowBackground(Theme.cardBackground)
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -403,6 +410,7 @@ struct ReconcileDetailView: View {
                         }
                     }
                 }
+                .listRowBackground(Theme.cardBackground)
 
                 if let d = store.stats["dropped"], d > 0 {
                     Section {
@@ -410,6 +418,7 @@ struct ReconcileDetailView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                    .listRowBackground(Theme.cardBackground)
                 }
             }
         }

@@ -527,9 +527,9 @@ struct AIFloatingButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "sparkles")
-                .font(.system(size: 24, weight: .semibold))
+                .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(.white)
-                .frame(width: 56, height: 56)
+                .frame(width: 44, height: 44)
                 .background(
                     Circle().fill(LinearGradient(colors: [Color(red: 0.39, green: 0.40, blue: 0.95),
                                                           Color(red: 0.55, green: 0.36, blue: 0.96),

@@ -891,8 +891,8 @@ struct DetailView: View {
                             .font(.caption2.weight(isCurrent ? .bold : .medium))
                             .foregroundColor(isCurrent ? c : (reached ? .primary : .secondary))
                             .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.75)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
                     }
                     .frame(maxWidth: .infinity)
 

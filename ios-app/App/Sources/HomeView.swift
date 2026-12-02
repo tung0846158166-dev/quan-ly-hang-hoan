@@ -211,24 +211,6 @@ struct HomeView: View {
                 }
 
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
-                    Button {
-                        Haptics.medium()
-                        router.tab = NotificationRouter.scanTab
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "barcode.viewfinder")
-                                .font(.system(size: 13, weight: .bold))
-                            Text("Quét")
-                                .font(Theme.Typography.captionBold)
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Theme.accent)
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Quét mã vận đơn")
 
                     if !store.isDemoMode {
                         Button {
@@ -586,9 +568,9 @@ struct HomeView: View {
     private var returnWatchCard: some View {
         let rw = summary.returnWatch
         let total = max(1, rw.total)
-        return NavigationLink {
-            ReturnWatchView()
-        } label: {
+        // NavigationLink trong List tự thêm mũi tên ngoài thẻ + làm thẻ hẹp lại: dùng link ẩn phía sau.
+        return ZStack {
+            NavigationLink { ReturnWatchView() } label: { EmptyView() }.opacity(0)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     SectionTitleRow(
@@ -635,7 +617,6 @@ struct HomeView: View {
             }
             .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
         }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Khiếu nại gần nhất (chủ dự án 27/11/2026): 3 đơn mới nhất, bấm để xem chi tiết; nút mở bảng Khiếu nại

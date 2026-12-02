@@ -80,8 +80,8 @@ struct ContentView: View {
             .overlay(alignment: .bottomTrailing) {
                 // Nút ✨ hỏi AI: có ở mọi tab, nằm trên thanh tab.
                 AIFloatingButton { Haptics.tap(); showAI = true }
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 62)
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 96)
             }
         }
         .environmentObject(aiVM)

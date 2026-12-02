@@ -15,12 +15,12 @@ enum Theme {
     static let teal = Color(red: 0.10, green: 0.68, blue: 0.63)
     static let purple = Color(red: 0.64, green: 0.40, blue: 0.96)
 
-    static let cardRadius: CGFloat = 18
+    static let cardRadius: CGFloat = 16
     static let smallRadius: CGFloat = 10
-    static let cardPadding: CGFloat = 12
-    static let cardSpacing: CGFloat = 8
-    static let sectionSpacing: CGFloat = 10
-    static let screenPadding: CGFloat = 14
+    static let cardPadding: CGFloat = 10
+    static let cardSpacing: CGFloat = 6
+    static let sectionSpacing: CGFloat = 8
+    static let screenPadding: CGFloat = 12
     static let minTapTarget: CGFloat = 44
     static let demoBannerHeight: CGFloat = 24
 

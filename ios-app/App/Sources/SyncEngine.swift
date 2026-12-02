@@ -12,6 +12,12 @@ struct Banner: Equatable {
     var sub: String = ""
 }
 
+struct ScanProductNotice: Equatable {
+    let code: String
+    let duplicate: Bool
+    let summary: ScanProductSummary
+}
+
 enum OrderActionState: Equatable {
     case pending
     case confirmed
@@ -47,6 +53,8 @@ final class SyncEngine: ObservableObject {
     private var chunkPublishedAt = Date.distantPast
     @Published var pcLastSeen: Date?
     @Published var banner: Banner?
+    /// Sản phẩm của lượt quét vừa xong (nhận / quét trùng); giữ tới lượt quét sau hoặc khi người dùng đóng.
+    @Published var scanProducts: ScanProductNotice?
     /// Gợi ý AI mới nhất từ cloud (hiện ở đầu tab Thông báo).
     @Published var aiDigest: CloudAIDigest?
     var digestCheckedAt = Date.distantPast
@@ -1348,6 +1356,7 @@ extension SyncEngine {
         trimHistory()
         flushPersist()
         banner = Banner(code: code, text: "Đang gửi lên cloud...", color: Theme.info)
+        scanProducts = nil
         ScanFeedback.tick()
 
         let fullPhoto = photoData
@@ -1381,6 +1390,7 @@ extension SyncEngine {
                 if let p = r.parcel { self.items[i].orderNum = p.orderId }
             }
             self.banner = Banner(code: code, text: v.text, color: Self.color(v.tone), sub: r.parcel?.orderId ?? "")
+            self.scanProducts = ScanProductSummary.make(r).map { ScanProductNotice(code: code, duplicate: r.outcome == .alreadyReceived, summary: $0) }
             ScanFeedback.play(v.tone == .success ? .success : (v.tone == .danger ? .error : .warning))   // chế độ cloud: có cả âm thanh (28/11/2026)
             // ảnh chỉ lên cloud khi cloud xác nhận đúng MỘT kiện (quy tắc 6)
             if CloudPhotoRules.shouldUpload(r), let data = fullPhoto, !data.isEmpty, let parcel = r.parcel,

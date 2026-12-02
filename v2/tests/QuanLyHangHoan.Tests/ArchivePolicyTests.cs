@@ -52,6 +52,13 @@ public sealed class ArchivePolicyTests : IDisposable
     [InlineData("complaint_status='Thành công', complaint_done_at='01/10/2026 10:00:00'", true)]
     [InlineData("complaint_status='Thành công', complaint_done_at='01/10/2026 10:00:00', status='Bị mất', recv_date=''", true)]
     [InlineData("price=1", true)]
+    // đơn có ghi chú của người dùng: giữ bảng chính; lý do hoàn của sàn (note) không tính; khiếu nại theo luật riêng
+    [InlineData("user_note='thiếu 1 áo'", false)]
+    [InlineData("user_note='  '", true)]
+    [InlineData("is_watchlist=1, watchlist_reason='mới trả 1 sản phẩm'", false)]   // đang theo dõi, có ghi chú
+    [InlineData("is_watchlist=0, watchlist_reason='chưa về'", true)]                // đã bỏ theo dõi: ghi chú cũ không tính
+    [InlineData("note='Đổi ý'", true)]
+    [InlineData("user_note='x', complaint_status='Thành công', complaint_done_at='01/10/2026 10:00:00'", false)]
     public void Sweep_reads_platform_and_complaint(string set, bool archived)
     {
         File.WriteAllText(Path.Combine(_dir, "du_lieu_hang_hoan.json"), JsonSerializer.Serialize(new[] { Row("O1", "A", "Hàng đã trả", "18/11/2026 10:00:00") }));

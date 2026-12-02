@@ -77,6 +77,9 @@ struct ScanView: View {
                     VStack(spacing: Theme.cardSpacing) {
                         topHeader
                         cameraSection(height: camHeight)
+                        if let n = engine.scanProducts {
+                            ScanProductCard(notice: n) { engine.scanProducts = nil }
+                        }
                         if !camera.lastIgnored.isEmpty {
                             Label("Camera thấy nhưng bỏ qua: \(camera.lastIgnored)", systemImage: "eye.trianglebadge.exclamationmark")
                                 .font(Theme.Typography.caption)
@@ -566,5 +569,52 @@ private struct ScanStatusLine: View {
         .padding(.vertical, 3)
         .background(banner.color.opacity(0.14), in: Capsule())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Thẻ sản phẩm ngay dưới camera sau lượt quét: tên + phân loại + số lượng. Xanh = vừa nhận, đỏ = quét trùng.
+private struct ScanProductCard: View {
+    let notice: ScanProductNotice
+    let onClose: () -> Void
+    private var tint: Color { notice.duplicate ? Theme.danger : Theme.success }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: notice.duplicate ? "exclamationmark.triangle.fill" : "shippingbox.fill")
+                Text((notice.duplicate ? "Quét trùng · " : "") + notice.summary.title)
+                    .font(Theme.Typography.secondaryBold)
+                Spacer(minLength: 4)
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Đóng thông báo sản phẩm")
+            }
+            .foregroundColor(tint)
+            ForEach(Array(notice.summary.lines.enumerated()), id: \.offset) { pair in
+                lineRow(pair.element)
+            }
+            if !notice.summary.knownReturned {
+                Text("Sàn không ghi số hoàn từng sản phẩm, đây là số trong kiện.")
+                    .font(Theme.Typography.micro).foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .background(tint.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(tint.opacity(0.45), lineWidth: 1))
+    }
+
+    private func lineRow(_ l: ScanProductSummary.Line) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(l.name).font(Theme.Typography.secondaryBold).foregroundColor(.primary).lineLimit(2)
+                if !l.variant.isEmpty {
+                    Text(l.variant).font(Theme.Typography.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            Text("×\(l.qty)").font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit().foregroundColor(tint)
+        }
     }
 }

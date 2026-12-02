@@ -9,11 +9,11 @@ namespace QuanLyHangHoan.Data;
 public static class ArchiveSweep
 {
     /// <summary>Đủ MỌI cột ArchivePolicy cần: thiếu cột khiếu nại thì đơn đang khiếu nại bị dời sau 24h (lỗi sửa 03/12/2026).</summary>
-    private const string PolicyColumns = "status, recv_date, platform, complaint_status, complaint_done_at";
+    private const string PolicyColumns = "status, recv_date, platform, complaint_status, complaint_done_at, user_note, is_watchlist, watchlist_reason";
 
     private static Order ReadForPolicy(SqliteDataReader r) => new()
     {
-        Status = r.GetString(1), RecvDate = r.GetString(2), Platform = r.GetString(3), ComplaintStatus = r.GetString(4), ComplaintDoneAt = r.GetString(5),
+        Status = r.GetString(1), RecvDate = r.GetString(2), Platform = r.GetString(3), ComplaintStatus = r.GetString(4), ComplaintDoneAt = r.GetString(5), UserNote = r.GetString(6), IsWatchlist = r.GetInt64(7) != 0, WatchlistReason = r.GetString(8),
     };
 
     /// <summary>Chỉ ĐỌC: mã (id) các đơn đủ điều kiện dời vào lưu trữ. Chế độ cloud gửi thao tác "archive" lên cloud thay vì sửa máy.</summary>

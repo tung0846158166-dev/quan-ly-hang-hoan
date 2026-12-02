@@ -23,6 +23,8 @@ public sealed record ArchivePolicy(TimeSpan After)
 
     public bool Check(Order o, DateTime now)
     {
+        // đơn ngoài sàn: chỉ vào lưu trữ khi người dùng bấm (chủ dự án 03/12/2026), không bao giờ tự dời
+        if (OffPlatform.Is(o)) return false;
         // đơn đang/đã khiếu nại: KHÔNG theo quy tắc 24h. Chỉ tự lưu trữ khi khiếu nại Thành công đủ 30 ngày (kể cả hàng mất);
         // Đang xử lý / Thất bại: giữ ở bảng chính. Không rõ ngày xong: không đoán.
         if (o.ComplaintStatus.Length > 0)

@@ -8,6 +8,14 @@ namespace QuanLyHangHoan.Data;
 /// <summary>Tự dời lưu trữ: đặt cờ is_archived + archived_at cho đơn đủ điều kiện. Không xóa, không đụng đơn đã xóa/đã lưu trữ.</summary>
 public static class ArchiveSweep
 {
+    /// <summary>Đủ MỌI cột ArchivePolicy cần: thiếu cột khiếu nại thì đơn đang khiếu nại bị dời sau 24h (lỗi sửa 03/12/2026).</summary>
+    private const string PolicyColumns = "status, recv_date, platform, complaint_status, complaint_done_at";
+
+    private static Order ReadForPolicy(SqliteDataReader r) => new()
+    {
+        Status = r.GetString(1), RecvDate = r.GetString(2), Platform = r.GetString(3), ComplaintStatus = r.GetString(4), ComplaintDoneAt = r.GetString(5),
+    };
+
     /// <summary>Chỉ ĐỌC: mã (id) các đơn đủ điều kiện dời vào lưu trữ. Chế độ cloud gửi thao tác "archive" lên cloud thay vì sửa máy.</summary>
     public static IReadOnlyList<string> DueIds(string dbPath, DateTime now, ArchivePolicy? policy = null)
     {
@@ -17,10 +25,10 @@ public static class ArchiveSweep
         using var conn = new SqliteConnection($"Data Source={dbPath};Pooling=False");
         conn.Open();
         using var q = conn.CreateCommand();
-        q.CommandText = "SELECT id, status, recv_date FROM orders WHERE is_archived=0 AND is_deleted=0";
+        q.CommandText = "SELECT id, " + PolicyColumns + " FROM orders WHERE is_archived=0 AND is_deleted=0";
         using var r = q.ExecuteReader();
         while (r.Read())
-            if (policy.Check(new Order { Status = r.GetString(1), RecvDate = r.GetString(2) }, now)) due.Add(r.GetString(0));
+            if (policy.Check(ReadForPolicy(r), now)) due.Add(r.GetString(0));
         return due;
     }
 
@@ -38,10 +46,10 @@ public static class ArchiveSweep
         using (var q = conn.CreateCommand())
         {
             q.Transaction = tx;
-            q.CommandText = "SELECT source_key, status, recv_date FROM orders WHERE is_archived=0 AND is_deleted=0";
+            q.CommandText = "SELECT source_key, " + PolicyColumns + " FROM orders WHERE is_archived=0 AND is_deleted=0";
             using var r = q.ExecuteReader();
             while (r.Read())
-                if (policy.Check(new Order { Status = r.GetString(1), RecvDate = r.GetString(2) }, now)) due.Add(r.GetString(0));
+                if (policy.Check(ReadForPolicy(r), now)) due.Add(r.GetString(0));
         }
 
         var stamp = now.ToString("dd/MM/yyyy HH:mm:ss", CultureInfo.InvariantCulture);

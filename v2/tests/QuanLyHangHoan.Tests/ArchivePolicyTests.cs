@@ -42,6 +42,32 @@ public sealed class ArchivePolicyTests : IDisposable
         platform = "Shopee", orderType = "x", orderId = oid, track, status, recvDate = recv, price = 1, items = Array.Empty<object>()
     };
 
+    // 03/12/2026 (chủ dự án): đơn ngoài sàn chỉ vào lưu trữ khi bấm tay; đơn khiếu nại không theo mốc 24h (bộ dò phải đọc cột khiếu nại)
+    [Theory]
+    [InlineData("platform='Ngoài sàn'", false)]
+    [InlineData("platform='Ngoài sàn', complaint_status='Thành công', complaint_done_at='01/10/2026 10:00:00'", false)]
+    [InlineData("complaint_status='Đang xử lý'", false)]
+    [InlineData("complaint_status='Thất bại', complaint_done_at='01/10/2026 10:00:00'", false)]
+    [InlineData("complaint_status='Thành công', complaint_done_at='20/11/2026 10:00:00'", false)]
+    [InlineData("complaint_status='Thành công', complaint_done_at='01/10/2026 10:00:00'", true)]
+    [InlineData("complaint_status='Thành công', complaint_done_at='01/10/2026 10:00:00', status='Bị mất', recv_date=''", true)]
+    [InlineData("price=1", true)]
+    public void Sweep_reads_platform_and_complaint(string set, bool archived)
+    {
+        File.WriteAllText(Path.Combine(_dir, "du_lieu_hang_hoan.json"), JsonSerializer.Serialize(new[] { Row("O1", "A", "Hàng đã trả", "18/11/2026 10:00:00") }));
+        var db = Path.Combine(_dir, "t.db");
+        LegacyImporter.Import(_dir, db);
+        using (var c = new SqliteConnection($"Data Source={db};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "UPDATE orders SET " + set;
+            Assert.Equal(1, cmd.ExecuteNonQuery());
+        }
+        Assert.Equal(archived ? 1 : 0, ArchiveSweep.DueIds(db, Now).Count);   // đường cloud
+        Assert.Equal(archived ? 1 : 0, ArchiveSweep.Run(db, Now));            // đường trên máy
+    }
+
     [Fact]
     public void Sweep_flags_eligible_only_idempotent_never_touches_deleted_and_never_deletes()
     {

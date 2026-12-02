@@ -375,7 +375,9 @@ public sealed partial class StatisticsViewModel : ObservableObject
     public void Recalculate()
     {
         var gen = ++_recalcGen;
-        if (SynchronizationContext.Current is null) { RecalculateCore()(); return; }
+        // Chỉ tính nền khi đang ở luồng giao diện WPF thật; test (xUnit có SynchronizationContext riêng) tính ngay.
+        if (SynchronizationContext.Current is not System.Windows.Threading.DispatcherSynchronizationContext)
+        { RecalculateCore()(); return; }
         var ui = TaskScheduler.FromCurrentSynchronizationContext();
         Task.Run(RecalculateCore).ContinueWith(t =>
         {

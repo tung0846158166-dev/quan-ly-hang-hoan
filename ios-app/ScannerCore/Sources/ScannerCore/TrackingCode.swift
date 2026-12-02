@@ -192,7 +192,7 @@ public enum TrackingCode {
     }
 
     /// Mã quét từ camera có đáng tin để gửi đi không. Chặn kết quả "linh tinh" do camera đọc nhầm hoa văn/chữ thành mã vạch
-    /// (chuỗi quá ngắn, có khoảng trắng, chữ có dấu, không có chữ số). Nhập tay không đi qua bộ lọc này.
+    /// (chuỗi quá ngắn, có khoảng trắng, chữ có dấu, không có chữ số trừ mã GHN 8 chữ bắt đầu bằng G). Nhập tay không đi qua bộ lọc này.
     public static func isPlausibleScan(_ raw: String) -> Bool {
         isPlausibleCleaned(clean(raw))
     }

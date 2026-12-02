@@ -127,22 +127,20 @@ struct CardModifier: ViewModifier {
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        content
+        // 02/12/2026 (chủ dự án: "tối ưu độ mượt"): bỏ lớp kính mờ thật trên từng thẻ (iPhone phải làm mờ lại nền
+        // cho mọi thẻ mỗi khung hình khi cuộn) và chỉ đổ bóng cho HÌNH NỀN, không đổ bóng cả nội dung (tránh vẽ lớp riêng).
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return content
             .padding(padding)
             .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                shape
                     .fill(Theme.cardBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .fill(.ultraThinMaterial.opacity(scheme == .dark ? 0.30 : 0.14))
-                    )
+                    .overlay(shape.fill(Color.white.opacity(scheme == .dark ? 0.035 : 0.0)))
+                    .overlay(shape.stroke(scheme == .dark ? Theme.glassBorder : Color.primary.opacity(0.06), lineWidth: 0.8))
+                    .shadow(color: Color.black.opacity(scheme == .dark ? 0.22 : 0.03), radius: 6, x: 0, y: 2)
             }
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(scheme == .dark ? Theme.glassBorder : Color.primary.opacity(0.06), lineWidth: 0.8)   // viền sáng mờ kiểu kính
-            )
-            .shadow(color: Color.black.opacity(scheme == .dark ? 0.22 : 0.03), radius: 6, x: 0, y: 2)
+            .clipShape(shape)
+            .contentShape(shape)
     }
 }
 

@@ -834,8 +834,7 @@ struct HomeView: View {
 
     // MARK: - 7. 7 ngày gần nhất (gọn)
     private var last7DaysCard: some View {
-        let avgRatio = summary.average7DaysRatio
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 SectionTitleRow(
                     title: "7 ngày: bị hoàn & nhận kho",
@@ -852,51 +851,10 @@ struct HomeView: View {
             .font(.system(size: 10, weight: .semibold))
             .labelStyle(.titleAndIcon)
 
-            GeometryReader { geo in
-                let barAreaHeight: CGFloat = 56
-                let avgY = barAreaHeight * (1 - CGFloat(avgRatio))
-
-                ZStack(alignment: .top) {
-                    if summary.average7Days > 0 {
-                        Path { path in
-                            path.move(to: CGPoint(x: 0, y: avgY + 14))
-                            path.addLine(to: CGPoint(x: geo.size.width, y: avgY + 14))
-                        }
-                        .stroke(Theme.accent.opacity(0.55), style: StrokeStyle(lineWidth: 1.0, dash: [4, 3]))
-                    }
-
-                    HStack(alignment: .bottom, spacing: 6) {
-                        ForEach(summary.last7Days) { day in
-                            let ratio = summary.dailyRatio(for: day)
-                            let barH = day.count > 0 ? max(8, CGFloat(ratio) * barAreaHeight) : 3
-                            let retRatio = summary.maxDailyCount > 0 ? Double(day.returnedCount) / Double(summary.maxDailyCount) : 0
-                            let retH = day.returnedCount > 0 ? max(8, CGFloat(retRatio) * barAreaHeight) : 3
-                            VStack(spacing: 3) {
-                                Text(day.returnedCount + day.count > 0 ? "\(day.returnedCount)•\(day.count)" : "")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundColor(day.isToday ? Theme.accent : .secondary)
-                                    .monospacedDigit()
-                                    .frame(height: 12)
-
-                                HStack(alignment: .bottom, spacing: 2) {
-                                    Capsule().fill(Color.orange.opacity(day.returnedCount > 0 ? 0.85 : 0.2))
-                                        .frame(width: 8, height: retH)
-                                    Capsule().fill(Color.green.opacity(day.count > 0 ? 0.85 : 0.2))
-                                        .frame(width: 8, height: barH)
-                                }
-                                .frame(height: barAreaHeight, alignment: .bottom)
-
-                                Text(day.label)
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundColor(day.isToday ? Theme.accent : .secondary)
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    }
-                    .frame(height: barAreaHeight + 30, alignment: .bottom)
-                }
-            }
-            .frame(height: 88)
+            // 02/12/2026: biểu đồ sóng giống bản máy tính đã chốt — 2 đường cong (xanh = nhận kho, cam = bị hoàn),
+            // chấm + số từng ngày, điểm nằm giữa cột ngày; hàng dưới "ngày / hoàn · nhận".
+            WaveChart7(days: summary.last7Days)
+                .frame(height: 132)
         }
         .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
     }
@@ -1046,5 +1004,88 @@ struct HomeView: View {
             .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Biểu đồ sóng 7 ngày (theo bản máy tính): x = (i + 0,5)·w/n, y = h − 18 − (h − 40)·v/max.
+private struct WaveChart7: View {
+    let days: [DailyReceiveCount]
+    private let recvColor = Theme.success
+    private let retColor = Theme.accent
+
+    var body: some View {
+        VStack(spacing: 4) {
+            GeometryReader { geo in
+                let w = geo.size.width, h = geo.size.height
+                let n = max(days.count, 1)
+                let maxV = CGFloat(max(1, days.map { max($0.count, $0.returnedCount) }.max() ?? 1))
+                let xs = (0..<days.count).map { (CGFloat($0) + 0.5) * w / CGFloat(n) }
+                let y: (Int) -> CGFloat = { v in h - 18 - (h - 40) * CGFloat(v) / maxV }
+                let recv = zip(xs, days).map { CGPoint(x: $0, y: y($1.count)) }
+                let ret = zip(xs, days).map { CGPoint(x: $0, y: y($1.returnedCount)) }
+                ZStack(alignment: .topLeading) {
+                    area(recv, bottom: h).fill(LinearGradient(colors: [recvColor.opacity(0.30), recvColor.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                    area(ret, bottom: h).fill(LinearGradient(colors: [retColor.opacity(0.26), retColor.opacity(0.0)], startPoint: .top, endPoint: .bottom))
+                    curve(recv).stroke(recvColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    curve(ret).stroke(retColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    ForEach(days.indices, id: \.self) { i in
+                        let d = days[i]
+                        let recvTop = recv[i].y <= ret[i].y          // số của đường cao hơn nằm trên, đường thấp hơn nằm dưới
+                        dot(recv[i], recvColor)
+                        dot(ret[i], retColor)
+                        label("\(d.count)", recvColor, at: recv[i], above: recvTop)
+                        label("\(d.returnedCount)", retColor, at: ret[i], above: !recvTop)
+                    }
+                }
+            }
+            HStack(spacing: 0) {
+                ForEach(days.indices, id: \.self) { i in
+                    let d = days[i]
+                    VStack(spacing: 0) {
+                        Text(d.label).font(.system(size: 10, weight: .bold))
+                            .foregroundColor(d.isToday ? Theme.accent : .secondary)
+                        (Text("\(d.returnedCount)").foregroundColor(retColor) + Text(" · ").foregroundColor(.secondary) + Text("\(d.count)").foregroundColor(recvColor))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded)).monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+        }
+        .drawingGroup(opaque: false)   // vẽ cả biểu đồ một lần, cuộn không vẽ lại từng đường
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(days.map { "\($0.label): hoàn \($0.returnedCount), nhận \($0.count)" }.joined(separator: "; "))
+    }
+
+    private func curve(_ pts: [CGPoint]) -> Path {
+        Path { p in
+            guard let first = pts.first else { return }
+            p.move(to: first)
+            for i in 1..<max(pts.count, 1) where i < pts.count {
+                let a = pts[i - 1], b = pts[i]
+                let mx = (a.x + b.x) / 2
+                p.addCurve(to: b, control1: CGPoint(x: mx, y: a.y), control2: CGPoint(x: mx, y: b.y))
+            }
+        }
+    }
+
+    private func area(_ pts: [CGPoint], bottom: CGFloat) -> Path {
+        var p = curve(pts)
+        guard let first = pts.first, let last = pts.last else { return p }
+        p.addLine(to: CGPoint(x: last.x, y: bottom))
+        p.addLine(to: CGPoint(x: first.x, y: bottom))
+        p.closeSubpath()
+        return p
+    }
+
+    private func dot(_ pt: CGPoint, _ c: Color) -> some View {
+        Circle().fill(c).frame(width: 7, height: 7)
+            .overlay(Circle().stroke(Theme.cardBackground, lineWidth: 1.5))
+            .position(pt)
+    }
+
+    private func label(_ t: String, _ c: Color, at pt: CGPoint, above: Bool) -> some View {
+        Text(t).font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit()
+            .foregroundColor(c)
+            .position(x: pt.x, y: pt.y + (above ? -11 : 11))
     }
 }

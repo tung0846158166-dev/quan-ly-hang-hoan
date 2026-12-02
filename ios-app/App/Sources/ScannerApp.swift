@@ -59,20 +59,25 @@ struct ContentView: View {
 
             TabView(selection: $router.tab) {
                 HomeView()
+                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Tổng quan", systemImage: "house.fill") }
                     .tag(NotificationRouter.homeTab)
                 ScanView()
+                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Quét", systemImage: "barcode.viewfinder") }
                     .tag(NotificationRouter.scanTab)
                 OrdersView()
+                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Đơn", systemImage: "shippingbox.fill") }
                     .badge(store.overdueCount)
                     .tag(NotificationRouter.ordersTab)
                 HistoryView()
+                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Lịch sử", systemImage: "clock.arrow.circlepath") }
                     .badge(engine.pendingCount)
                     .tag(NotificationRouter.historyTab)
                 SettingsView()
+                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Cài đặt", systemImage: "gearshape.fill") }
                     .tag(NotificationRouter.settingsTab)
             }

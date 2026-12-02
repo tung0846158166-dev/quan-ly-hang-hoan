@@ -403,7 +403,7 @@ struct ProductStatsView: View {
 
             HStack(spacing: 8) {
                 summaryMetric(title: "Tổng cái hoàn", value: summary.totalUnits, color: Theme.accent)
-                summaryMetric(title: "Số đơn", value: summary.ordersWithItems, color: Theme.info)
+                summaryMetric(title: "Số kiện", value: summary.ordersWithItems, color: Theme.info)
                 summaryMetric(title: "Mặt hàng", value: summary.products.count, color: Theme.teal)
             }
         }
@@ -725,7 +725,7 @@ struct ProductStatDetailView: View {
 
             HStack(spacing: 10) {
                 metricBox(value: "\(stat.units)", label: "Số cái hoàn", color: Theme.accent)
-                metricBox(value: "\(stat.orders)", label: "Số đơn", color: Theme.info)
+                metricBox(value: "\(stat.orders)", label: "Số kiện", color: Theme.info)
                 metricBox(value: "\(pct)%", label: "Tỷ trọng", color: Theme.teal)
             }
 

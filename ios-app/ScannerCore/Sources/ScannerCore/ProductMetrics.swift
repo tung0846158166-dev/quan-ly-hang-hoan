@@ -80,7 +80,7 @@ public struct ProductStatsSummary: Equatable {
     public var ordersWithItems: Int = 0
     public var unknownUnits: Int = 0
 
-    /// Dòng tóm tắt đầu trang giống bản máy tính: "N sản phẩm • M cái bị hoàn trong K đơn".
+    /// Dòng tóm tắt đầu trang giống bản máy tính: "N sản phẩm • M cái bị hoàn trong K kiện".
     public var summaryLine: String {
         ProductMetrics.summaryText(for: self)
     }
@@ -221,7 +221,7 @@ public enum ProductMetrics {
         if summary.totalUnits == 0 {
             return "Chưa có sản phẩm nào trong bộ lọc hiện tại."
         }
-        var text = "\(summary.products.count) sản phẩm • \(summary.totalUnits) cái bị hoàn trong \(summary.ordersWithItems) đơn"
+        var text = "\(summary.products.count) sản phẩm • \(summary.totalUnits) cái bị hoàn trong \(summary.ordersWithItems) kiện"
         if summary.unknownUnits > 0 {
             text += " • \(summary.unknownUnits) cái chưa rõ sản phẩm (không tính)"
         }

@@ -317,23 +317,52 @@ struct AIChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                chatHeader
                 messagesScroll
                 statusLine
                 inputBar
             }
-            .navigationTitle("Hỏi AI")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Mới") { vm.newChat() }.disabled(vm.messages.isEmpty)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Đóng") { dismiss() }
-                }
-            }
+            .background(AIChatStyle.page.ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(item: $openRow) { row in DetailView(row: row) }
             .onAppear { vm.bind(store); Task { await vm.refreshCloudAI() } }
         }
+    }
+
+    /// 02/12/2026: đầu khung chat navy giống bản máy tính đã chốt.
+    private var chatHeader: some View {
+        HStack(spacing: 10) {
+            AIAvatar()
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Trợ lý AI").font(.headline.bold()).foregroundColor(.white)
+                HStack(spacing: 5) {
+                    Circle().fill(vm.hasKey ? Theme.success : Theme.warning).frame(width: 7, height: 7)
+                    Text(vm.hasKey ? "Sẵn sàng · chỉ đọc dữ liệu" : "Chưa có khóa API")
+                        .font(.caption).foregroundColor(.white.opacity(0.75))
+                }
+            }
+            Spacer()
+            Button { vm.newChat() } label: {
+                Image(systemName: "square.and.pencil").font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(.white).frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.white.opacity(0.14)))
+            }
+            .disabled(vm.messages.isEmpty)
+            .accessibilityLabel("Cuộc trò chuyện mới")
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white).frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.white.opacity(0.14)))
+            }
+            .accessibilityLabel("Đóng")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(
+            LinearGradient(colors: [Color(Theme.navyDeep), Color(red: 0.129, green: 0.212, blue: 0.388)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+                .ignoresSafeArea(edges: .top)
+        )
     }
 
     private var messagesScroll: some View {
@@ -385,7 +414,7 @@ struct AIChatView: View {
             Text("Hỏi nhanh (chạm để hỏi):")
                 .font(.footnote.bold())
                 .padding(.top, 6)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], alignment: .leading, spacing: 8) {
                 ForEach(suggestions, id: \.self) { s in
                     suggestionButton(s)
                 }
@@ -402,14 +431,15 @@ struct AIChatView: View {
             vm.send(s.short)
         } label: {
             VStack(alignment: .leading, spacing: 1) {
-                Text(s.short).font(.subheadline.bold())
-                Text(s.meaning).font(.caption).foregroundColor(.secondary)
+                Text(s.short).font(.subheadline.bold()).foregroundColor(AIChatStyle.ink)
+                Text(s.meaning).font(.caption).foregroundColor(.secondary).lineLimit(2)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
             .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Theme.accent.opacity(0.12))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .padding(.vertical, 9)
+            .background(AIChatStyle.bubble)
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(AIChatStyle.border, lineWidth: 1))
         }
         .disabled(!vm.hasKey || vm.isBusy)
     }
@@ -430,10 +460,8 @@ struct AIChatView: View {
                 .submitLabel(.send)
                 .onSubmit { vm.send() }
                 .disabled(!vm.hasKey)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color(.secondarySystemBackground))
-                .clipShape(Capsule())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
             Button {
                 vm.send()
             } label: {
@@ -441,11 +469,17 @@ struct AIChatView: View {
                     .font(.system(size: 16, weight: .bold))
                     .foregroundColor(.white)
                     .frame(width: 38, height: 38)
-                    .background(Circle().fill(vm.canSend ? Color(red: 0.31, green: 0.27, blue: 0.90) : Color.gray.opacity(0.4)))
+                    .background(Circle().fill(vm.canSend ? AIChatStyle.navy : Color.gray.opacity(0.4)))
             }
             .disabled(!vm.canSend)
+            .padding(.trailing, 4)
         }
-        .padding(12)
+        .background(AIChatStyle.bubble)
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(AIChatStyle.border, lineWidth: 1))
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
     }
 }
 

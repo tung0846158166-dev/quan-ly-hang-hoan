@@ -106,15 +106,14 @@ struct DetailView: View {
                     }
 
                     heroCard
+                    if live.inReturnWatch {
+                        returnJourneyCard
+                    }
                     quickActionsBar
                     productsCard
                     photosCard
                     if engine.cloudActive {
                         CloudPhotosCard(parcelId: live.cloudId)   // T042: ảnh trên cloud (cả ảnh máy khác chụp)
-                    }
-
-                    if live.inReturnWatch {
-                        returnJourneyCard
                     }
 
                     relatedCodesCard
@@ -268,7 +267,7 @@ struct DetailView: View {
             // Huy hiệu sàn + nguồn bảng + đặt trước
             HStack(spacing: 8) {
                 heroPlatformBadge(live.p)
-                StatusPill(text: sourceName, color: .secondary)
+                StatusPill(text: sourceName, color: .white)
                 if live.pre {
                     StatusPill(text: "Đặt trước", color: Theme.purple)
                 }
@@ -285,7 +284,7 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(primaryCode.isEmpty ? "Chưa có mã" : primaryCode)
                         .font(.system(.title2, design: .monospaced).bold())
-                        .foregroundColor(.primary)
+                        .foregroundColor(.white)
                         .minimumScaleFactor(0.72)
                         .lineLimit(2)
                         .textSelection(.enabled)
@@ -293,7 +292,7 @@ struct DetailView: View {
                     if hasOrderId {
                         Text("Mã đơn: \(live.o)")
                             .font(.system(.footnote, design: .monospaced).weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.white.opacity(0.72))
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                             .textSelection(.enabled)
@@ -308,9 +307,9 @@ struct DetailView: View {
                     } label: {
                         Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                             .font(.body.weight(.semibold))
-                            .foregroundColor(isCopied ? .white : Theme.accent)
+                            .foregroundColor(.white)
                             .frame(width: 44, height: 44)
-                            .background(isCopied ? Theme.success : Theme.accent.opacity(0.16))
+                            .background(isCopied ? Theme.success : Color.white.opacity(0.16))
                             .clipShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -331,29 +330,20 @@ struct DetailView: View {
                 }
             }
         }
-        .padding(Theme.cardPadding)
+        .padding(16)
         .background {
+            // 02/12/2026: phần đầu navy giống chi tiết đơn bản máy tính đã chốt; dải màu trạng thái mờ ở góc.
             RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .fill(Theme.cardBackground)
+                .fill(LinearGradient(colors: [Color(Theme.navyDeep), Color(red: 0.129, green: 0.212, blue: 0.388)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    heroTint.opacity(scheme == .dark ? 0.22 : 0.13),
-                                    heroTint.opacity(scheme == .dark ? 0.04 : 0.02)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(RadialGradient(colors: [heroTint.opacity(0.35), .clear],
+                                             center: .topTrailing, startRadius: 0, endRadius: 220))
                 )
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .stroke(heroTint.opacity(scheme == .dark ? 0.32 : 0.20), lineWidth: 0.8)
-        )
+        .shadow(color: Color(Theme.navyDeep).opacity(scheme == .dark ? 0 : 0.25), radius: 10, y: 4)
     }
 
     private func heroPlatformBadge(_ raw: String) -> some View {
@@ -365,7 +355,7 @@ struct DetailView: View {
             bg = Theme.accent
             fg = .white
         case "TikTok":
-            bg = scheme == .dark ? Color.white.opacity(0.18) : Color.black
+            bg = Color.white.opacity(0.18)
             fg = .white
         case "Lazada":
             bg = Theme.info

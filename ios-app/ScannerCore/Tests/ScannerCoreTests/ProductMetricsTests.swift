@@ -280,12 +280,12 @@ final class ProductMetricsTests: XCTestCase {
             makeRow(c: "DEMO-S2", p: "TikTok", n: "Quần tây", q: 1)
         ]
         let normal = ProductMetrics.compute(rows: rows)
-        XCTAssertEqual(normal.summaryLine, "2 sản phẩm • 3 cái bị hoàn trong 2 đơn")
+        XCTAssertEqual(normal.summaryLine, "2 sản phẩm • 3 cái bị hoàn trong 2 kiện")
 
         let withUnknown = ProductMetrics.compute(rows: rows + [makeRow(c: "DEMO-S3", n: "Chưa rõ sản phẩm", q: 4)])
         XCTAssertEqual(
             withUnknown.summaryLine,
-            "2 sản phẩm • 3 cái bị hoàn trong 2 đơn • 4 cái chưa rõ sản phẩm (không tính)"
+            "2 sản phẩm • 3 cái bị hoàn trong 2 kiện • 4 cái chưa rõ sản phẩm (không tính)"
         )
     }
 

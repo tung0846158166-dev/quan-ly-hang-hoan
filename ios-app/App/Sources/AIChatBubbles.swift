@@ -116,9 +116,9 @@ struct AIMessageRow: View {
     }
 
     private var bubbleColor: Color {
-        if message.isUser { return Color(red: 0.31, green: 0.27, blue: 0.90) }
+        if message.isUser { return AIChatStyle.navy }
         if message.isError { return Color.red.opacity(0.14) }
-        return Color(.secondarySystemBackground)
+        return AIChatStyle.bubble
     }
 
     private var textColor: Color {
@@ -132,7 +132,9 @@ struct AIMessageRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(bubbleColor)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(message.isUser ? Color.clear : AIChatStyle.border, lineWidth: 1))
+            .shadow(color: .black.opacity(message.isUser ? 0 : 0.05), radius: 4, y: 1)
             .contextMenu {
                 Button {
                     UIPasteboard.general.string = ChatMarkdown.toPlainText(message.text)
@@ -185,24 +187,43 @@ struct AIMessageRow: View {
     }
 }
 
-/// Bong bóng "Đang trả lời…" khi chờ AI.
+/// Màu khung chat AI (02/12/2026, theo bản máy tính đã chốt): nền xám nhạt, bong bóng trắng, người dùng navy.
+enum AIChatStyle {
+    static let navy = Color(red: 0.082, green: 0.141, blue: 0.275)
+    static let ink = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? .white : UIColor(red: 0.082, green: 0.141, blue: 0.275, alpha: 1)
+    })
+    static let page = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? Theme.navyDeep : UIColor(red: 0.945, green: 0.953, blue: 0.969, alpha: 1)
+    })
+    static let bubble = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor(red: 0.11, green: 0.17, blue: 0.31, alpha: 1) : .white
+    })
+    static let border = Color(UIColor { t in
+        t.userInterfaceStyle == .dark ? UIColor.white.withAlphaComponent(0.10) : UIColor(red: 0.86, green: 0.88, blue: 0.92, alpha: 1)
+    })
+}
+
+/// Ba chấm nhảy khi chờ AI trả lời.
 struct AITypingBubble: View {
+    @State private var up = false
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             AIAvatar()
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Đang trả lời…")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                ProgressView()
-                    .progressViewStyle(.linear)
-                    .tint(Color.purple)
-                    .frame(width: 120)
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { i in
+                    Circle().fill(AIChatStyle.ink.opacity(0.55)).frame(width: 8, height: 8)
+                        .offset(y: up ? -4 : 2)
+                        .animation(.easeInOut(duration: 0.45).repeatForever().delay(Double(i) * 0.15), value: up)
+                }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(Color(.secondarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .background(AIChatStyle.bubble)
+            .clipShape(RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(AIChatStyle.border, lineWidth: 1))
+            .onAppear { up = true }
+            .accessibilityLabel("Đang trả lời")
             Spacer(minLength: 20)
         }
     }

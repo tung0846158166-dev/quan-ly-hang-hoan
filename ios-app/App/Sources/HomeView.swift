@@ -208,6 +208,7 @@ struct HomeView: View {
                         .foregroundColor(.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
+                        .fixedSize()   // 02/12: thanh tiêu đề co chữ thành "Chào..." -> giữ đủ câu chào
                 }
 
                 ToolbarItemGroup(placement: .navigationBarTrailing) {

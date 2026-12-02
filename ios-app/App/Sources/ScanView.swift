@@ -77,6 +77,13 @@ struct ScanView: View {
                     VStack(spacing: Theme.cardSpacing) {
                         topHeader
                         cameraSection(height: camHeight)
+                        if !camera.lastIgnored.isEmpty {
+                            Label("Camera thấy nhưng bỏ qua: \(camera.lastIgnored)", systemImage: "eye.trianglebadge.exclamationmark")
+                                .font(Theme.Typography.caption)
+                                .foregroundColor(Theme.warning)
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         controlsRow
                         manualInputCard
                         recentSection

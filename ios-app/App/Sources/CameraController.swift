@@ -11,6 +11,8 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     /// Nếu đặt, nhận TẤT CẢ mã đang thấy trong một lần quét (ưu tiên hơn onCode).
     var onCodes: (([String]) -> Void)?
     @Published var torchOn = false
+    /// Chẩn đoán (02/12/2026, chủ dự án: "Salework quét được mà app không"): mã camera ĐỌC ĐƯỢC nhưng bị bỏ, kèm lý do.
+    @Published var lastIgnored: String = 
     @Published var running = false
     @Published var denied = false
     /// Camera tự nghỉ (lâu không quét được mã, máy quá nóng, hoặc có cuộc gọi); chạm để quét tiếp.
@@ -277,7 +279,10 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
             session.addOutput(meta)
             metaOutput = meta
             meta.setMetadataObjectsDelegate(self, queue: metaQueue)
-            let wanted: [AVMetadataObject.ObjectType] = [.code128, .qr, .code39, .code93, .ean13, .ean8, .dataMatrix]
+            // 02/12/2026: thêm ITF/I2of5, UPC-E, PDF417, Aztec, Codabar (trước thiếu -> nhãn dùng loại này không bao giờ đọc được)
+            var wanted: [AVMetadataObject.ObjectType] = [.code128, .qr, .code39, .code39Mod43, .code93, .ean13, .ean8, .upce,
+                                                         .dataMatrix, .itf14, .interleaved2of5, .pdf417, .aztec]
+            if #available(iOS 15.4, *) { wanted.append(.codabar) }
             meta.metadataObjectTypes = wanted.filter { meta.availableMetadataObjectTypes.contains($0) }
         }
 
@@ -336,9 +341,12 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
            abs(l.width - clamped.width) < 0.004,
            abs(l.height - clamped.height) < 0.004 { return }
         lastRegion = clamped
+        // 02/12/2026: khung xem trước chỉ là một dải ngang hẹp -> mã nằm ngoài dải (vẫn trong ảnh camera) bị bỏ.
+        // Đọc cả khung hình giống Salework; khi nhiều mã cùng lúc đã có pickBest chọn mã vận đơn.
+        _ = clamped
         queue.async { [weak self] in
             guard let meta = self?.metaOutput else { return }
-            meta.rectOfInterest = clamped
+            meta.rectOfInterest = CGRect(x: 0, y: 0, width: 1, height: 1)
         }
     }
 
@@ -382,11 +390,13 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     private var weakCandidate: (code: String, hits: Int, last: Date)?
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        let minSize = UserDefaults.standard.object(forKey: "minCodeSize2") as? Double ?? 0.04   // 29/11/2026: trước 0,12 -> phải đưa sát mới nhận
+        let minSize = UserDefaults.standard.object(forKey: "minCodeSize2") as? Double ?? 0.02   // 02/12/2026: 0,04 -> 0,02 (cầm xa như Salework vẫn nhận); 29/11/2026: trước 0,12 -> phải đưa sát mới nhận
         var found: [String] = []
+        var ignored: String?
         for obj in metadataObjects {
             guard let m = obj as? AVMetadataMachineReadableCodeObject, let s = m.stringValue, !s.isEmpty else { continue }
-            if minSize > 0, Double(max(m.bounds.width, m.bounds.height)) < minSize { continue }
+            if minSize > 0, Double(max(m.bounds.width, m.bounds.height)) < minSize { ignored = "\(s) — mã quá nhỏ, đưa gần hơn"; continue }
+            if !TrackingCode.isPlausibleScan(s) { ignored = "\(s) — không giống mã vận đơn"; continue }
             if weakTypes.contains(m.type) {
                 let now = Date()
                 if let c = weakCandidate, c.code == s, now.timeIntervalSince(c.last) < 1.0 {
@@ -398,6 +408,9 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
                 weakCandidate = nil
             }
             if !found.contains(s) { found.append(s) }
+        }
+        if found.isEmpty, let why = ignored {
+            DispatchQueue.main.async { [weak self] in if self?.lastIgnored != why { self?.lastIgnored = why } }
         }
         guard !found.isEmpty else { return }
         let candidates = found

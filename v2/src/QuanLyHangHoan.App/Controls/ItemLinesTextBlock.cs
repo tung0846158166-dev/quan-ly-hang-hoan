@@ -27,14 +27,14 @@ public sealed class ItemLinesTextBlock : TextBlock
     {
         TextTrimming = TextTrimming.CharacterEllipsis;
         TextWrapping = TextWrapping.NoWrap;
-        Loaded += (_, _) => Rebuild();   // lấy lại màu theo theme khi hiện ra
     }
 
-    private Brush Res(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;
+    // Màu gắn theo theme (đổi theme tự đổi màu), không phải dựng lại chữ khi hiện ra (03/12/2026: dựng lại 3 lần mỗi dòng làm khựng bảng).
+    private static Run Themed(Run run, string key) { run.SetResourceReference(TextElement.ForegroundProperty, key); return run; }
 
     private void Rebuild()
     {
-        Inlines.Clear();
+        if (Inlines.Count > 0) Inlines.Clear();
         var lines = Lines?.OfType<ItemLine>().ToList() ?? new List<ItemLine>();
         // Đơn hoàn MỘT PHẦN: mỗi sản phẩm một dòng để thấy ĐỦ mọi sản phẩm (dòng bảng tự cao ra); còn lại giữ một dòng gọn như cũ.
         var vertical = lines.Any(l => l.Kind != ItemLineKind.Neutral);
@@ -43,7 +43,7 @@ public sealed class ItemLinesTextBlock : TextBlock
         var chip = Chip ?? "";
         if (chip.Length > 0)
         {
-            Inlines.Add(new Run(chip) { FontWeight = FontWeights.Bold, Foreground = Res("ItemReturnedBrush", Brushes.OrangeRed) });
+            Inlines.Add(Themed(new Run(chip) { FontWeight = FontWeights.Bold }, "ItemReturnedBrush"));
             if (vertical) Inlines.Add(new LineBreak()); else Inlines.Add(new Run("  "));
         }
         var first = true;
@@ -52,18 +52,18 @@ public sealed class ItemLinesTextBlock : TextBlock
             if (!first)
             {
                 if (vertical) Inlines.Add(new LineBreak());
-                else Inlines.Add(new Run("  ·  ") { Foreground = Res("ItemNotReturnedBrush", Brushes.Gray) });
+                else Inlines.Add(Themed(new Run("  ·  "), "ItemNotReturnedBrush"));
             }
             first = false;
             switch (l.Kind)
             {
                 case ItemLineKind.Returned:
-                    Inlines.Add(new Run(l.Text) { FontWeight = FontWeights.Bold, Foreground = Res("ItemReturnedBrush", Brushes.OrangeRed) });
-                    Inlines.Add(new Run($" [{l.Tag}]") { FontWeight = FontWeights.Bold, Foreground = Res("ItemReturnedBrush", Brushes.OrangeRed) });
+                    Inlines.Add(Themed(new Run(l.Text) { FontWeight = FontWeights.Bold }, "ItemReturnedBrush"));
+                    Inlines.Add(Themed(new Run($" [{l.Tag}]") { FontWeight = FontWeights.Bold }, "ItemReturnedBrush"));
                     break;
                 case ItemLineKind.NotReturned:
-                    Inlines.Add(new Run(l.Text) { Foreground = Res("ItemNotReturnedBrush", Brushes.Gray) });
-                    Inlines.Add(new Run($" [{l.Tag}]") { FontSize = FontSize * 0.9, Foreground = Res("ItemNotReturnedBrush", Brushes.Gray) });
+                    Inlines.Add(Themed(new Run(l.Text), "ItemNotReturnedBrush"));
+                    Inlines.Add(Themed(new Run($" [{l.Tag}]") { FontSize = FontSize * 0.9 }, "ItemNotReturnedBrush"));
                     break;
                 default:
                     Inlines.Add(new Run(l.Text));

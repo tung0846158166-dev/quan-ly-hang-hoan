@@ -1,3 +1,2 @@
-Bản 2.5.4:
-- Chuyển giữa các bảng bớt giật: dựng sẵn ngầm mọi bảng sớm hơn, dữ liệu mới được đưa lên bảng đang ẩn lúc rảnh tay
-- Chuyển động đổi trang chạy sau khi trang đã dựng xong
+Bản 2.5.5:
+- Cột Sản phẩm của bảng đơn dựng một lượt (trước dựng lại nhiều lần mỗi dòng), bảng đỡ khựng khi có dữ liệu mới

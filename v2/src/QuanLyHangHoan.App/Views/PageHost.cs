@@ -89,7 +89,7 @@ public sealed class PageHost : Grid
     private void Show(object? page)
     {
         var swTrace = System.Diagnostics.Stopwatch.StartNew();
-        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { var ms = swTrace.ElapsedMilliseconds; _ = System.Threading.Tasks.Task.Run(() => { try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "qlhh-nav-trace.txt"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + page?.GetType().Name + " hiện sau " + ms + " ms" + Environment.NewLine); } catch { } }); });
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { var ms = swTrace.ElapsedMilliseconds; _ = System.Threading.Tasks.Task.Run(() => { try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "qlhh-nav-trace.txt"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + page?.GetType().Name + " dựng xong sau " + ms + " ms" + Environment.NewLine); } catch { } }); });
         ContentControl target;
         if (page is not null && IsCacheable(page))
         {

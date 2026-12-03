@@ -256,6 +256,23 @@ final class SnapshotStore: ObservableObject {
         onRowsUpdated?()
     }
 
+    /// Số liệu Tổng quan tính sẵn lúc mở app (HomeView dùng cho khung hình đầu tiên).
+    private(set) var launchSummary: DashboardSummary?
+
+    /// Mở app: đưa danh sách lưu sẵn lên NGAY (chỉ mục tra cứu dựng xong ở nền thì nạp sau bằng `setLaunchIndex`).
+    func applyLaunch(rows cached: [OrderRow], summary: DashboardSummary, at: Date) {
+        guard !isDemoMode, rows.isEmpty else { return }
+        launchSummary = summary
+        rows = cached
+        updatedAt = at
+        recount()
+        revision += 1
+    }
+
+    func setLaunchIndex(_ built: SnapshotIndex, revision r: Int) {
+        if revision == r && !isDemoMode { index = built }
+    }
+
     /// Tính lại số quá hạn / sắp đến hạn / thông báo; gọi khi danh sách, danh sách ẩn đổi hoặc theo thời gian (mỗi phút).
     func recount() {
         let now = nowMs()

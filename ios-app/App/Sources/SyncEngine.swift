@@ -40,6 +40,16 @@ private struct PendingCommand: Codable {
     var attempts: Int = 0
 }
 
+/// Hộp chuyển danh sách lưu sẵn từ luồng đọc tệp sang luồng giao diện lúc mở app.
+final class LaunchBox: @unchecked Sendable {
+    let ready = DispatchSemaphore(value: 0)
+    private let lock = NSLock()
+    private var value: ([OrderRow], DashboardSummary)?
+    func put(_ rows: [OrderRow], _ s: DashboardSummary) { lock.lock(); value = (rows, s); lock.unlock() }
+    func take() -> ([OrderRow], DashboardSummary)? { lock.lock(); defer { lock.unlock() }; return value }
+    var hasRows: Bool { take() != nil }
+}
+
 @MainActor
 final class SyncEngine: ObservableObject {
     @Published var items: [ScanItem] = []
@@ -82,6 +92,7 @@ final class SyncEngine: ObservableObject {
     fileprivate var cloudRowsReady = false
     fileprivate var cloudRowsGen = 0
     private let launchedAt = Date()
+    private var launchBox: LaunchBox?
     /// Thời gian đo thật lúc mở app (xem ở Cài đặt > Cloud).
     @Published var launchTiming = ""
     fileprivate func noteLaunch(_ what: String) {
@@ -124,10 +135,30 @@ final class SyncEngine: ObservableObject {
     init() {
         let docsDir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
         let cloudStore = CloudParcelStore(fileURL: docsDir.appendingPathComponent("cloud_parcels.json"), deferLoad: true)
-        // 01/12/2026: đọc dữ liệu cũ ở luồng nền ngay khi mở app (trước đây đọc trên luồng giao diện -> đứng vài giây mới hiện đơn)
-        Task.detached(priority: .userInitiated) { cloudStore.preload() }
+        // 04/12/2026: danh sách lưu sẵn đọc bằng luồng RIÊNG (không xếp hàng sau việc giải mã tệp lớn), chờ tối đa 0,6 giây
+        // để khung hình đầu tiên đã có dữ liệu; quá giờ thì hiện sau, không chặn mở app.
+        let paired = !ScreenshotMode.isOn && KeychainCloudSessionStore().load() != nil
+        let box = LaunchBox()
+        if paired {
+            let th = Thread {
+                let now = Date()
+                if let rows = cloudStore.cachedRows(now: now), !rows.isEmpty {
+                    box.put(rows, DashboardMetrics.compute(rows: rows, stats: [:], now: now, urgentLimit: 3))
+                }
+                box.ready.signal()
+            }
+            th.qualityOfService = .userInteractive
+            th.stackSize = 1 << 20
+            th.start()
+        }
         cloud = CloudSyncClient(store: cloudStore,
                                 sessions: KeychainCloudSessionStore())
+        if paired {
+            if box.ready.wait(timeout: .now() + .milliseconds(600)) == .success { box.ready.signal() }
+            launchBox = box
+        }
+        // 01/12/2026: đọc dữ liệu cũ ở luồng nền ngay khi mở app (trước đây đọc trên luồng giao diện -> đứng vài giây mới hiện đơn)
+        Task.detached(priority: .userInitiated) { cloudStore.preload() }
         room = SyncProtocol.normalizeRoom(UserDefaults.standard.string(forKey: "room") ?? "")   // v2: không có mã phòng mặc định
         try? FileManager.default.createDirectory(at: photosDir, withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: storeURL.path) {
@@ -150,6 +181,7 @@ final class SyncEngine: ObservableObject {
             savePendingCommands()
             UserDefaults.standard.removeObject(forKey: "pendingNotes")
         }
+        if let b = launchBox { showLaunchRows(b); launchBox = nil }
     }
 
     /// Tuỳ chọn bật/tắt trong Cài đặt (mặc định bật).
@@ -1247,21 +1279,27 @@ extension SyncEngine {
         cloud.start()
         cloudState = cloud.state
         if cloudActive {
-            showCachedRows()
             applyCloudRows()
         }
     }
 
-    /// Mở app: hiện ngay danh sách dựng sẵn lần trước trong lúc bản sao cloud còn đang giải mã (quét/sửa vẫn do cloud quyết định).
-    private func showCachedRows() {
-        let store = cloud.store
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let rows = store.cachedRows(now: Date()), !rows.isEmpty else { return }
-            let index = SnapshotIndex(rows: rows)
-            await MainActor.run {
-                guard let self, self.cloudActive, !self.cloudRowsReady else { return }
-                self.snapshot.applyCloud(rows: rows, index: index, at: Date())
-                self.noteLaunch("Hiện danh sách lưu sẵn")
+    /// Đưa danh sách lưu sẵn lên màn hình (quét/sửa vẫn do cloud quyết định). Chưa đọc xong thì chờ ở nền rồi mới hiện.
+    fileprivate func showLaunchRows(_ box: LaunchBox) {
+        if let (rows, summary) = box.take() {
+            guard !cloudRowsReady else { return }
+            snapshot.applyLaunch(rows: rows, summary: summary, at: Date())
+            noteLaunch("Hiện danh sách trong máy (\(rows.count) đơn)")
+            let rev = snapshot.revision
+            Task.detached(priority: .userInitiated) { [weak self] in
+                let index = SnapshotIndex(rows: rows)
+                await MainActor.run { [weak self] in self?.snapshot.setLaunchIndex(index, revision: rev) }
+            }
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            box.ready.wait()
+            Task { @MainActor [weak self] in
+                if box.hasRows { self?.showLaunchRows(box) } else { self?.noteLaunch("Chưa có danh sách trong máy") }
             }
         }
     }

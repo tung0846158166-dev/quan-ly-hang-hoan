@@ -48,6 +48,7 @@ struct OrdersView: View {
     @State private var platforms: [String] = []
     @State private var returnWatchActive = 0
     @State private var cancelledPending = 0
+    @State private var firstListReady = false
     @State private var afterPrepPending = 0
     @State private var offPlatformPending = 0
     @State private var productCount = 0
@@ -253,6 +254,8 @@ struct OrdersView: View {
                 .overlay {
                     if !store.hasData {
                         emptyOrdersView
+                    } else if !firstListReady {
+                        ProgressView()
                     } else if shown.isEmpty {
                         VStack(spacing: 6) {
                             Image(systemName: "magnifyingglass")
@@ -286,6 +289,13 @@ struct OrdersView: View {
                 offPlatformPending = summary.offPlatformPending
                 productCount = summary.productCount
             }
+            // Cảnh báo "có thể sàn đã đổi mã": tính riêng, không bắt danh sách phải chờ.
+            .task(id: dataToken) {
+                let rowsSnapshot = store.rows
+                let rep = await Task.detached(priority: .utility) { ReplacedTrack.find(rowsSnapshot) }.value
+                guard !Task.isCancelled else { return }
+                replaced = rep
+            }
             // Lọc 5.000 đơn trên luồng nền + debounce nhẹ khi gõ tìm kiếm để cuộn/gõ mượt 60fps.
             .task(id: filterToken) {
                 let q = query
@@ -299,15 +309,15 @@ struct OrdersView: View {
                 let field = dateField
                 let rng = Self.bounds(dateRange, from: customFrom, to: customTo)
                 let scannedNow = engine.scannedReturnCodes
-                let (result, rep) = await Task.detached(priority: .userInitiated) {
-                    (Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng), ReplacedTrack.find(rowsSnapshot))
+                let result = await Task.detached(priority: .userInitiated) {
+                    Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng)
                 }.value
                 guard !Task.isCancelled else { return }
                 shown = result.shown
-                replaced = rep
                 counts = result.counts
                 listNowMs = result.nowMs
                 scanned = scannedNow
+                firstListReady = firstListReady || !rowsSnapshot.isEmpty
             }
             .toolbar {
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
@@ -716,7 +726,7 @@ struct OrdersView: View {
             IconTile(systemName: "shippingbox.fill", color: Theme.accent, size: 46, cornerRadius: 13)
             Text("Chưa có dữ liệu đơn")
                 .font(Theme.Typography.navTitle)
-            Text("Đang tải dữ liệu từ cloud. Chưa ghép thì vào Cài đặt → Cloud.")
+            Text("Đang mở dữ liệu. Chưa ghép thì vào Cài đặt → Cloud.")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

@@ -40,8 +40,13 @@ struct HomeView: View {
         let statsSnapshot = store.stats
         let selectedRange = productDateRange
         let now = Date()
+        // số liệu chính hiện trước, bảng sản phẩm (nặng hơn) tính sau
+        let next = await Task.detached(priority: .userInitiated) {
+            DashboardMetrics.compute(rows: rowsSnapshot, stats: statsSnapshot, now: now, urgentLimit: 3)
+        }.value
+        guard !Task.isCancelled else { return }
+        summary = next
         let result = await Task.detached(priority: .userInitiated) { () -> (DashboardSummary, ProductStatsSummary, [OrderRow], Bool) in
-            let next = DashboardMetrics.compute(rows: rowsSnapshot, stats: statsSnapshot, now: now, urgentLimit: 3)
             let datesAvailable = ProductMetrics.hasAnyDate(rows: rowsSnapshot)
             let activeRange: ProductDateRange = datesAvailable ? selectedRange : .all
             let filteredProducts = ProductMetrics.filter(
@@ -247,6 +252,7 @@ struct HomeView: View {
                 }
             }
             .sheet(item: $selectedRow) { DetailView(row: $0) }
+            .onAppear { if summary == DashboardSummary(), let s = store.launchSummary { summary = s } }
             .task(id: recomputeToken) { await runRecompute() }
         }
         .sheet(item: $router.openRow) { DetailView(row: $0) }
@@ -911,7 +917,7 @@ struct HomeView: View {
             HStack(spacing: 12) {
                 IconTile(systemName: "shippingbox.fill", color: Theme.accent, size: 40, cornerRadius: 11)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(engine.cloudActive ? "Đang tải dữ liệu từ cloud" : "Chưa ghép cloud")
+                    Text(engine.cloudActive ? "Đang mở dữ liệu" : "Chưa ghép cloud")
                         .font(Theme.Typography.navTitle)
                     Text(engine.cloudActive ? "Danh sách đơn sẽ hiện sau vài giây." : "Ghép cloud bằng mật khẩu cửa hàng (Cài đặt → Cloud).")
                         .font(Theme.Typography.caption)

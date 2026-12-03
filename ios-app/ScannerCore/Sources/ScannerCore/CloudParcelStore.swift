@@ -77,6 +77,25 @@ public final class CloudParcelStore {
         lock.lock(); defer { lock.unlock() }
         map = [:]; order = []; revValue = 0; watchMap = [:]
         if let u = fileURL { try? FileManager.default.removeItem(at: u) }
+        if let u = rowsURL { try? FileManager.default.removeItem(at: u) }
+    }
+
+    // ---- danh sách dựng sẵn (mở app hiện ngay, không chờ giải mã toàn bộ kiện)
+    private var rowsURL: URL? { fileURL?.appendingPathExtension("rows") }
+
+    /// KHÔNG gọi `ensureLoaded`: đọc được ngay trong lúc tệp kiện còn đang giải mã ở luồng khác.
+    public func cachedRows(now: Date) -> [OrderRow]? {
+        guard let u = rowsURL, let d = try? Data(contentsOf: u) else { return nil }
+        return RowsCache.decode(d, now: now)
+    }
+
+    /// Ghi danh sách vừa dựng. Đã bỏ ghép (kho trống) thì không ghi, tránh để lại dữ liệu cửa hàng cũ.
+    public func saveRows(_ rows: [OrderRow]) {
+        guard let u = rowsURL else { return }
+        let d = RowsCache.encode(rows)
+        lock.lock(); defer { lock.unlock() }
+        guard !map.isEmpty else { return }
+        try? d.write(to: u, options: .atomic)
     }
 
     /// Dòng cho giao diện (bỏ kiện đã xóa), đã sắp: đang chờ lên trước, hạn gần trước.

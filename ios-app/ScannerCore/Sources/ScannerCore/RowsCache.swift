@@ -1,0 +1,72 @@
+import Foundation
+
+/// Danh sách dòng ĐÃ DỰNG SẴN để mở app là hiện ngay (chỉ để xem tới khi dựng lại xong từ bản sao cloud).
+/// Văn bản phân cách bằng ký tự điều khiển: đọc nhanh hơn nhiều so với giải mã JSON từng trường.
+public enum RowsCache {
+    private static let header = "QLHH-ROWS-1"
+    private static let strings: [WritableKeyPath<OrderRow, String>] = [
+        \.k, \.c, \.o, \.p, \.n, \.co, \.sz, \.rd, \.st, \.ty, \.wr, \.nt, \.rcd, \.ci, \.ps, \.x, \.rn, \.cr, \.kn, \.kna, \.knn, \.knd]
+    private static let ints: [WritableKeyPath<OrderRow, Int>] = [\.q, \.due, \.lv, \.rw, \.rws, \.ar, \.pr]
+    private static let bools: [WritableKeyPath<OrderRow, Bool>] = [\.pre, \.pd, \.rv, \.wl]
+    private static var fieldCount: Int { strings.count + ints.count + bools.count + 1 }
+
+    private static func clean(_ s: String) -> String {
+        guard s.utf8.contains(where: { $0 == 0x1E || $0 == 0x1F }) else { return s }
+        return String(s.map { $0 == "\u{1E}" || $0 == "\u{1F}" ? " " : $0 })
+    }
+
+    public static func encode(_ rows: [OrderRow]) -> Data {
+        var out = header
+        for r in rows {
+            var f: [String] = []
+            f.reserveCapacity(fieldCount)
+            for k in strings { f.append(clean(r[keyPath: k])) }
+            for k in ints { f.append(String(r[keyPath: k])) }
+            for k in bools { f.append(r[keyPath: k] ? "1" : "0") }
+            f.append(clean(r.pid ?? ""))
+            out += "\u{1E}"
+            out += f.joined(separator: "\u{1F}")
+        }
+        return Data(out.utf8)
+    }
+
+    /// nil nếu tệp khác phiên bản hoặc hỏng BẤT KỲ dòng nào (không đoán, chờ dựng lại từ đầu).
+    /// Mức cảnh báo tính lại theo `now` vì bản lưu có thể đã cũ nhiều giờ.
+    public static func decode(_ data: Data, now: Date) -> [OrderRow]? {
+        let nowMs = Int(now.timeIntervalSince1970 * 1000)
+        let lines = [UInt8](data).split(separator: 0x1E, omittingEmptySubsequences: false)
+        guard let h = lines.first, String(decoding: h, as: UTF8.self) == header else { return nil }
+        var rows: [OrderRow] = []
+        rows.reserveCapacity(lines.count)
+        let blank = OrderRow(k: "", c: "", o: "", p: "", n: "", co: "", sz: "", q: 1, rd: "", due: 0, st: "")
+        for line in lines.dropFirst() {
+            let f = line.split(separator: 0x1F, omittingEmptySubsequences: false)
+            guard f.count == fieldCount else { return nil }
+            var r = blank
+            var i = 0
+            for k in strings { r[keyPath: k] = String(decoding: f[i], as: UTF8.self); i += 1 }
+            for k in ints {
+                guard let v = Int(String(decoding: f[i], as: UTF8.self)) else { return nil }
+                r[keyPath: k] = v; i += 1
+            }
+            for k in bools { r[keyPath: k] = f[i].first == 0x31; i += 1 }
+            let pid = String(decoding: f[i], as: UTF8.self)
+            r.pid = pid.isEmpty ? nil : pid
+            if r.pd && r.due > 0 { r.lv = nowMs >= r.due ? 2 : (nowMs >= r.due - 12 * 3_600_000 ? 1 : 0) }
+            rows.append(r)
+        }
+        return rows
+    }
+}
+
+/// Khoảng thời gian quét (ngày + giờ, tính cả hai đầu; đầu cuối tính hết phút đã chọn).
+public struct ScanTimeRange: Equatable, Sendable {
+    public let fromMs: Int
+    public let toMs: Int
+    public init(from: Date, to: Date) {
+        let a = min(from, to), b = max(from, to)
+        fromMs = Int(a.timeIntervalSince1970 / 60) * 60_000
+        toMs = Int(b.timeIntervalSince1970 / 60) * 60_000 + 59_999
+    }
+    public func contains(_ ms: Int) -> Bool { ms >= fromMs && ms <= toMs }
+}

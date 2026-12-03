@@ -82,6 +82,9 @@ struct CloudDetailView: View {
                 if let t = engine.cloud.lastSyncAt {
                     LabeledContent("Đồng bộ lần cuối") { Text(t, style: .relative) + Text(" trước") }
                 }
+                if !engine.launchTiming.isEmpty {
+                    LabeledContent("Lúc mở app") { Text(engine.launchTiming).font(.footnote) }
+                }
                 if let e = engine.cloud.lastError, !e.isEmpty {
                     LabeledContent("Lỗi gần nhất") { Text(e).font(.footnote).foregroundColor(Theme.danger) }
                 }

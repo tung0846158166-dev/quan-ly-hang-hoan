@@ -21,6 +21,14 @@ private enum HistoryFilter: String, CaseIterable {
     }
 }
 
+private enum ScanTimeFilter: String, CaseIterable {
+    case all = "Mọi lúc"
+    case today = "Hôm nay"
+    case yesterday = "Hôm qua"
+    case week = "7 ngày"
+    case custom = "Chọn ngày giờ"
+}
+
 private struct DayGroup: Identifiable {
     let title: String
     let items: [ScanItem]
@@ -61,6 +69,12 @@ struct HistoryView: View {
     @EnvironmentObject var photoManager: OrderPhotoManager
     @State private var kind: ScanKind = .returnScan
     @State private var filter: HistoryFilter = .all
+    @State private var timeFilter: ScanTimeFilter = .all
+    @State private var customFrom = Calendar.current.startOfDay(for: Date())
+    @State private var customTo = Date()
+    @State private var draftFrom = Date()
+    @State private var draftTo = Date()
+    @State private var showTimeSheet = false
     @State private var confirmClear = false
     @State private var query = ""
     @State private var detail: ScanItem?
@@ -74,11 +88,100 @@ struct HistoryView: View {
         var grouped: [DayGroup]
     }
 
+    /// Khoảng thời gian đang lọc; nil = không lọc.
+    private var timeRange: ScanTimeRange? {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: Date())
+        func day(_ n: Int) -> Date { cal.date(byAdding: .day, value: n, to: start) ?? start }
+        switch timeFilter {
+        case .all: return nil
+        case .today: return ScanTimeRange(from: start, to: day(1).addingTimeInterval(-1))
+        case .yesterday: return ScanTimeRange(from: day(-1), to: start.addingTimeInterval(-1))
+        case .week: return ScanTimeRange(from: day(-6), to: day(1).addingTimeInterval(-1))
+        case .custom: return ScanTimeRange(from: customFrom, to: customTo)
+        }
+    }
+
+    private var exportItems: [ScanItem] {
+        guard let r = timeRange else { return engine.items }
+        return engine.items.filter { r.contains($0.time) }
+    }
+
+    private static func label(_ d: Date) -> String {
+        OrderRow.formatDisplayDate(d, includeTime: true)
+    }
+
+    private func timeBar(shown: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(ScanTimeFilter.allCases, id: \.self) { f in
+                        Button {
+                            Haptics.tap()
+                            if f == .custom {
+                                draftFrom = min(customFrom, customTo)
+                                draftTo = max(customFrom, customTo)
+                                showTimeSheet = true
+                            } else {
+                                timeFilter = f
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                if f == .custom { Image(systemName: "calendar.badge.clock") }
+                                Text(f.rawValue)
+                            }
+                            .font(Theme.Typography.captionBold)
+                            .padding(.horizontal, 11)
+                            .frame(minHeight: 34)
+                            .background(timeFilter == f ? Theme.accent : Theme.cardBackground)
+                            .foregroundColor(timeFilter == f ? .white : .primary)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Theme.screenPadding)
+            }
+            if timeFilter == .custom {
+                Text("\(Self.label(min(customFrom, customTo))) → \(Self.label(max(customFrom, customTo))) · \(shown) lượt")
+                    .font(Theme.Typography.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, Theme.screenPadding)
+            }
+        }
+    }
+
+    private var timeSheet: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Từ", selection: $draftFrom, displayedComponents: [.date, .hourAndMinute])
+                DatePicker("Đến", selection: $draftTo, displayedComponents: [.date, .hourAndMinute])
+            }
+            .environment(\.locale, Locale(identifier: "vi_VN"))
+            .navigationTitle("Thời gian quét")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lọc") {
+                        customFrom = draftFrom
+                        customTo = draftTo
+                        timeFilter = .custom
+                        showTimeSheet = false
+                    }
+                }
+                ToolbarItem(placement: .cancellationAction) { Button("Đóng") { showTimeSheet = false } }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
     private func computeHistory() -> ComputedHistory {
+        let range = timeRange
         var counts: [HistoryFilter: Int] = [:]
         var filtered: [ScanItem] = []
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         for it in engine.items where it.kind == kind {
+            if let range, !range.contains(it.time) { continue }
             counts[.all, default: 0] += 1
             if it.status == .success { counts[.valid, default: 0] += 1 }
             if it.status == .duplicate { counts[.duplicate, default: 0] += 1 }
@@ -111,7 +214,7 @@ struct HistoryView: View {
 
     var body: some View {
         let state = computeHistory()
-        let waiting = state.counts[.pending] ?? 0
+        let waiting = engine.items.filter { $0.kind == kind && !$0.isSettled }.count   // nút gửi lại gửi TẤT CẢ, không theo khoảng lọc
         let staleItems = engine.stalePendingTempPhotoItems()
         let staleIds = Set(staleItems.map { $0.requestId })
         let staleSummary = engine.stalePendingTempPhotoSummary
@@ -141,6 +244,8 @@ struct HistoryView: View {
                     }
                     .padding(.horizontal, Theme.screenPadding)
                 }
+
+                timeBar(shown: state.shownCount)
 
                 if !engine.isDemoMode && !staleItems.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
@@ -236,7 +341,7 @@ struct HistoryView: View {
                     if state.shownCount == 0 {
                         VStack(spacing: 8) {
                             IconTile(systemName: "clock.arrow.circlepath", color: .secondary, size: 38, cornerRadius: 10)
-                            Text("Chưa có lịch sử quét")
+                            Text(timeFilter == .all ? "Chưa có lịch sử quét" : "Không có lượt quét trong khoảng thời gian này")
                                 .font(Theme.Typography.secondary)
                                 .foregroundStyle(.secondary)
                         }
@@ -250,7 +355,7 @@ struct HistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     ShareLink(
-                        item: HistoryCSVFile(items: engine.items, kind: kind),
+                        item: HistoryCSVFile(items: exportItems, kind: kind),
                         preview: SharePreview("Lịch sử quét.csv")
                     ) {
                         Image(systemName: "square.and.arrow.up")
@@ -259,7 +364,7 @@ struct HistoryView: View {
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Xóa hết") { confirmClear = true }
-                        .disabled(state.shownCount == 0)
+                        .disabled(state.shownCount == 0 || timeFilter != .all)   // "Xóa hết" xóa CẢ mục, không theo khoảng đang lọc
                 }
             }
             .confirmationDialog("Xóa toàn bộ lịch sử mục này?", isPresented: $confirmClear) {
@@ -288,6 +393,7 @@ struct HistoryView: View {
                 Text(discardStaleNotice ?? "")
             }
             .onChange(of: kind) { _ in filter = .all; resentNote = "" }
+            .sheet(isPresented: $showTimeSheet) { timeSheet }
             .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
         }
     }

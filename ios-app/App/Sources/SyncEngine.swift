@@ -78,6 +78,16 @@ final class SyncEngine: ObservableObject {
     let cloud: CloudSyncClient
     @Published private(set) var cloudState: CloudState = .unpaired
     fileprivate var cloudReloadScheduled = false
+    /// Đã đưa danh sách dựng đầy đủ từ bản sao cloud lên màn hình (sau đó không dùng bản dựng sẵn nữa).
+    fileprivate var cloudRowsReady = false
+    fileprivate var cloudRowsGen = 0
+    private let launchedAt = Date()
+    /// Thời gian đo thật lúc mở app (xem ở Cài đặt > Cloud).
+    @Published var launchTiming = ""
+    fileprivate func noteLaunch(_ what: String) {
+        let t = "\(what): \(Int(Date().timeIntervalSince(launchedAt) * 1000)) ms"
+        launchTiming = launchTiming.isEmpty ? t : launchTiming + " · " + t
+    }
     /// true khi máy đã ghép cloud (kể cả đang mất kết nối hoặc bị thu hồi: vẫn khóa theo luồng cloud).
     var cloudActive: Bool { cloudState != .unpaired }
 
@@ -1236,7 +1246,24 @@ extension SyncEngine {
         }
         cloud.start()
         cloudState = cloud.state
-        if cloudActive { applyCloudRows() }
+        if cloudActive {
+            showCachedRows()
+            applyCloudRows()
+        }
+    }
+
+    /// Mở app: hiện ngay danh sách dựng sẵn lần trước trong lúc bản sao cloud còn đang giải mã (quét/sửa vẫn do cloud quyết định).
+    private func showCachedRows() {
+        let store = cloud.store
+        Task.detached(priority: .userInitiated) { [weak self] in
+            guard let rows = store.cachedRows(now: Date()), !rows.isEmpty else { return }
+            let index = SnapshotIndex(rows: rows)
+            await MainActor.run {
+                guard let self, self.cloudActive, !self.cloudRowsReady else { return }
+                self.snapshot.applyCloud(rows: rows, index: index, at: Date())
+                self.noteLaunch("Hiện danh sách lưu sẵn")
+            }
+        }
     }
 
     private func cloudStatusChanged() {
@@ -1254,6 +1281,7 @@ extension SyncEngine {
             applyCloudRows()
         } else if was && !cloudActive {
             // quên ghép: quay lại kiểu cũ nếu đã có mã phòng
+            cloudRowsGen += 1
             snapshot.applyCloud(rows: [], at: Date())
             startSSE()
             startMQTT()
@@ -1309,13 +1337,25 @@ extension SyncEngine {
         let store = cloud.store
         let now = Date()
         let at = cloud.lastSyncAt ?? now
-        let current = snapshot.rows
+        cloudRowsGen += 1
+        let gen = cloudRowsGen
         Task.detached(priority: .userInitiated) { [weak self] in
             // dựng danh sách + chỉ mục tra cứu ở luồng nền; danh sách không đổi thì không làm mọi màn hình vẽ lại
             let rows = store.rows(now: now)
-            if rows == current { return }
-            let index = SnapshotIndex(rows: rows)
-            await MainActor.run { self?.snapshot.applyCloud(rows: rows, index: index, at: at) }
+            let current: [OrderRow] = await MainActor.run { [weak self] in self?.snapshot.rows ?? [] }
+            let same = rows == current
+            let index = same ? nil : SnapshotIndex(rows: rows)
+            // lượt dựng cũ hơn (hoặc đã bỏ ghép) thì bỏ
+            let applied: Bool = await MainActor.run { [weak self] in
+                guard let self, gen == self.cloudRowsGen else { return false }
+                if !same { self.snapshot.applyCloud(rows: rows, index: index, at: at) }
+                if !self.cloudRowsReady {
+                    self.cloudRowsReady = true
+                    self.noteLaunch("Dựng lại xong")
+                }
+                return true
+            }
+            if applied && !same { store.saveRows(rows) }
         }
     }
 

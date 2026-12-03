@@ -44,13 +44,16 @@ public enum CloudRowMapper {
             s = p.returnDate.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         if s.isEmpty { return nil }
-        if let re = try? NSRegularExpression(pattern: #"^(\d{1,2}:\d{1,2}(?::\d{1,2})?)\s+(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})"#),
+        // chỉ chuỗi bắt đầu bằng giờ mới cần đảo (đa số bắt đầu bằng ngày: bỏ qua regex)
+        if s.prefix(3).contains(":"), let re = timeFirst,
            let m = re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)),
            let t = Range(m.range(at: 1), in: s), let d = Range(m.range(at: 2), in: s) {
             s = String(s[d]) + " " + String(s[t])
         }
         return OrderStats.parseDate(s, calendar: calendar)
     }
+
+    private static let timeFirst = try? NSRegularExpression(pattern: #"^(\d{1,2}:\d{1,2}(?::\d{1,2})?)\s+(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})"#)
 
     private static func ms(_ d: Date) -> Int { Int((d.timeIntervalSince1970 * 1000).rounded()) }
 

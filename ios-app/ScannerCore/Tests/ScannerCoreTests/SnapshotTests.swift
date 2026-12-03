@@ -174,6 +174,12 @@ final class OrderRowV2Tests: XCTestCase {
 }
 
 final class WatchlistFieldTests: XCTestCase {
+    func testWatchTableIncludesCancelledButNotArchived() throws {
+        let json = #"{"time":1,"rows":[{"k":"m","c":"W1","wl":1},{"k":"c","c":"W2","wl":1},{"k":"a","c":"W3","wl":1},{"k":"c","c":"W4"}]}"#
+        let p = try JSONDecoder().decode(SnapshotPayload.self, from: Data(json.utf8))
+        XCTAssertEqual(p.rows.filter { $0.isWatchedActive }.map { $0.c }, ["W1", "W2"])
+    }
+
     func testWatchlistFieldsDecode() throws {
         let json = #"{"time":1,"rows":[{"k":"m","c":"W1","wl":1,"wr":"Khiếu nại đã gửi","nt":"Gọi shop"},{"k":"m","c":"W2"}]}"#
         let p = try JSONDecoder().decode(SnapshotPayload.self, from: Data(json.utf8))

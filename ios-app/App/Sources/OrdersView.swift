@@ -124,7 +124,7 @@ struct OrdersView: View {
         case .overdue: return r.pd && r.k == "m" && r.alertLevel(now: now) == .overdue
         case .soon: return r.pd && r.k == "m" && r.alertLevel(now: now) == .soon
         case .partialReturn: return DashboardMetrics.isPartialReturn(r)
-        case .watch: return r.wl && r.k == "m"
+        case .watch: return r.isWatchedActive
         case .complaint: return r.isComplaint
         case .arrived: return r.k == "m" && r.ar > 0
         case .notArrived: return r.k == "m" && r.pd && r.ar == 0
@@ -160,10 +160,10 @@ struct OrdersView: View {
                     if alert == .overdue { counts[.overdue, default: 0] += 1 }
                     else if alert == .soon { counts[.soon, default: 0] += 1 }
                 }
-                if r.wl { counts[.watch, default: 0] += 1 }
                 if r.rv { counts[.received, default: 0] += 1 }
             }
             if DashboardMetrics.isPartialReturn(r) { counts[.partialReturn, default: 0] += 1 }
+            if r.isWatchedActive { counts[.watch, default: 0] += 1 }
             if r.isCancelled { counts[.cancelled, default: 0] += 1 }
             if r.isArchived { counts[.archived, default: 0] += 1 }
             if r.isComplaint { counts[.complaint, default: 0] += 1 }

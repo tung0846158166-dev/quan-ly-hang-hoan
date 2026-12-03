@@ -424,8 +424,14 @@ struct DetailView: View {
     }
 
     // MARK: - 2. Hàng nút hành động nhanh (biểu tượng tròn có nhãn, >= 44pt)
+    /// Theo dõi/ghi chú: bảng chính và đơn hủy (đơn hủy ghi theo mã kiện trên cloud; luồng cũ qua máy tính chỉ nhận bảng chính).
+    private var canEditWatch: Bool {
+        live.k == "m" || (live.k == "c" && (engine.cloudActive || store.isDemoMode))
+    }
+
     private var quickActionsBar: some View {
         let canEditMain = live.k == "m"
+        let canWatch = canEditWatch
         return HStack(spacing: 8) {
             quickActionButton(
                 icon: live.rv ? "checkmark.circle.fill" : "shippingbox.and.arrow.backward.fill",
@@ -445,7 +451,7 @@ struct DetailView: View {
                 icon: "note.text",
                 label: "Ghi chú",
                 color: Theme.info,
-                enabled: canEditMain
+                enabled: canWatch
             ) {
                 Haptics.tap()
                 noteDraft = live.wr
@@ -457,7 +463,7 @@ struct DetailView: View {
                 icon: live.wl ? "star.fill" : "star",
                 label: "Theo dõi",
                 color: live.wl ? Theme.warning : .secondary,
-                enabled: canEditMain
+                enabled: canWatch
             ) {
                 Haptics.medium()
                 engine.sendOrderNote(live, note: live.wr, watch: !live.wl)
@@ -1282,7 +1288,7 @@ struct DetailView: View {
                     icon: "note.text",
                     iconColor: Theme.warning
                 )
-                if live.k == "m" {
+                if canEditWatch {
                     Button {
                         Haptics.tap()
                         noteDraft = live.wr
@@ -1345,8 +1351,8 @@ struct DetailView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            if live.k != "m" {
-                Text("Chỉ đơn ở bảng chính mới sửa được theo dõi/ghi chú.")
+            if !canEditWatch {
+                Text("Chỉ đơn ở bảng chính và đơn hủy mới sửa được theo dõi/ghi chú.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

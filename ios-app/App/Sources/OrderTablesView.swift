@@ -9,6 +9,7 @@ struct CancelledTableView: View {
     @State private var show: Show = .pending
     @State private var picked: Set<String> = []
     @State private var confirmAll = false
+    @State private var detail: OrderRow?
     @State private var all: [OrderRow] = []
 
     private var list: [OrderRow] {
@@ -45,14 +46,7 @@ struct CancelledTableView: View {
                         .listRowSeparator(.hidden)
                 }
                 ForEach(list) { r in
-                    Button {
-                        Haptics.tap()
-                        toggle(r.ci)
-                    } label: {
-                        line(r).card(padding: 12, radius: 16)
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(r.ci.isEmpty)
+                    line(r).card(padding: 12, radius: 16)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
@@ -76,95 +70,118 @@ struct CancelledTableView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 HStack(spacing: 10) {
-                    Button { apply(true) } label: {
-                        Label("Đã nhận (\(picked.count))", systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderedProminent).tint(Theme.success)
-                    .disabled(picked.isEmpty)
+                        Button { apply(true) } label: {
+                            Label("Đã nhận (\(picked.count))", systemImage: "checkmark.circle.fill")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent).tint(Theme.success)
+                        .disabled(picked.isEmpty)
 
-                    Button { apply(false) } label: {
-                        Label("Chưa nhận (\(picked.count))", systemImage: "arrow.uturn.backward")
+                        Button { apply(false) } label: {
+                            Label("Chưa nhận (\(picked.count))", systemImage: "arrow.uturn.backward")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(picked.isEmpty)
+                    }
+                    Button { confirmAll = true } label: {
+                        Text("Nhận hết đơn chưa nhận (\(pendingIds.count))")
                             .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .frame(maxWidth: .infinity, minHeight: 42)
                     }
                     .buttonStyle(.bordered)
-                    .disabled(picked.isEmpty)
+                    .tint(Theme.accent)
+                    .disabled(pendingIds.isEmpty)
                 }
-                Button { confirmAll = true } label: {
-                    Text("Nhận hết đơn chưa nhận (\(pendingIds.count))")
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity, minHeight: 42)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.ultraThinMaterial)
+            }
+            .confirmationDialog("Đánh dấu đã nhận toàn bộ \(pendingIds.count) đơn hủy chưa nhận?", isPresented: $confirmAll, titleVisibility: .visible) {
+                Button("Đã nhận hết") {
+                    Haptics.medium()
+                    engine.setCancelledReceived(ids: pendingIds, received: true)
+                    picked = []
                 }
-                .buttonStyle(.bordered)
-                .tint(Theme.accent)
-                .disabled(pendingIds.isEmpty)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.ultraThinMaterial)
-        }
-        .confirmationDialog("Đánh dấu đã nhận toàn bộ \(pendingIds.count) đơn hủy chưa nhận?", isPresented: $confirmAll, titleVisibility: .visible) {
-            Button("Đã nhận hết") {
-                Haptics.medium()
-                engine.setCancelledReceived(ids: pendingIds, received: true)
-                picked = []
+            .sheet(item: $detail) { DetailView(row: $0) }
+            .onChange(of: show) { _ in picked = [] }
+            .task(id: dataToken) {
+                let rowsSnapshot = store.rows
+                let filtered = await Task.detached(priority: .userInitiated) {
+                    rowsSnapshot.filter { $0.k == "c" }
+                }.value
+                guard !Task.isCancelled else { return }
+                all = filtered
+            }
+            .refreshable {
+                guard !store.isDemoMode else { return }
+                engine.requestSnapshot()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
             }
         }
-        .onChange(of: show) { _ in picked = [] }
-        .task(id: dataToken) {
-            let rowsSnapshot = store.rows
-            let filtered = await Task.detached(priority: .userInitiated) {
-                rowsSnapshot.filter { $0.k == "c" }
-            }.value
-            guard !Task.isCancelled else { return }
-            all = filtered
+
+        private func count(_ s: Show) -> Int {
+            switch s {
+            case .pending: return all.filter { !$0.rv }.count
+            case .received: return all.filter { $0.rv }.count
+            case .all: return all.count
+            }
         }
-        .refreshable {
-            guard !store.isDemoMode else { return }
-            engine.requestSnapshot()
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+
+        private func toggle(_ id: String) {
+            guard !id.isEmpty else { return }
+            if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
         }
-    }
 
-    private func count(_ s: Show) -> Int {
-        switch s {
-        case .pending: return all.filter { !$0.rv }.count
-        case .received: return all.filter { $0.rv }.count
-        case .all: return all.count
+        private func apply(_ received: Bool) {
+            Haptics.medium()
+            let ids = list.map { $0.ci }.filter { picked.contains($0) }
+            engine.setCancelledReceived(ids: ids.isEmpty ? Array(picked) : ids, received: received)
+            picked = []
         }
-    }
 
-    private func toggle(_ id: String) {
-        guard !id.isEmpty else { return }
-        if picked.contains(id) { picked.remove(id) } else { picked.insert(id) }
-    }
-
-    private func apply(_ received: Bool) {
-        Haptics.medium()
-        let ids = list.map { $0.ci }.filter { picked.contains($0) }
-        engine.setCancelledReceived(ids: ids.isEmpty ? Array(picked) : ids, received: received)
-        picked = []
-    }
-
-    private func line(_ r: OrderRow) -> some View {
-        let on = picked.contains(r.ci)
-        return HStack(spacing: 10) {
-            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                .font(.title2)
-                .foregroundColor(r.ci.isEmpty ? Color.secondary.opacity(0.3) : (on ? Theme.accent : Color.secondary))
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(r.c).font(.system(.subheadline, design: .monospaced).bold()).lineLimit(1)
-                    if !r.p.isEmpty { PlatformBadge(platform: r.p) }
+        private func line(_ r: OrderRow) -> some View {
+            let on = picked.contains(r.ci)
+            return HStack(spacing: 4) {
+                // Ô tròn = tích chọn; chạm phần còn lại = mở chi tiết đơn.
+                Button {
+                    Haptics.tap()
+                    toggle(r.ci)
+                } label: {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundColor(r.ci.isEmpty ? Color.secondary.opacity(0.3) : (on ? Theme.accent : Color.secondary))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                let sub = [r.rd, r.n].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                .buttonStyle(.plain)
+                .disabled(r.ci.isEmpty)
+                .accessibilityLabel(on ? "Bỏ chọn đơn" : "Chọn đơn")
+
+                Button {
+                    Haptics.tap()
+                    detail = r
+                } label: {
+                    HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Text(r.c).font(.system(.subheadline, design: .monospaced).bold()).lineLimit(1)
+                            if !r.p.isEmpty { PlatformBadge(platform: r.p) }
+                        }
+                        let sub = [r.rd, r.n].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                    }
+                    Spacer(minLength: 0)
+                    StatusPill(text: r.rv ? "Đã nhận" : "Chưa nhận", color: r.rv ? Theme.success : Theme.warning)
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                }
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
-            StatusPill(text: r.rv ? "Đã nhận" : "Chưa nhận", color: r.rv ? Theme.success : Theme.warning)
+            .buttonStyle(.plain)
+            .accessibilityHint("Xem chi tiết đơn")
         }
-        .contentShape(Rectangle())
     }
 }
 
@@ -207,14 +224,7 @@ struct CancelAfterPrepView: View {
                         .listRowSeparator(.hidden)
                 }
                 ForEach(list) { r in
-                    Button {
-                        Haptics.tap()
-                        toggle(r.id)
-                    } label: {
-                        line(r).card(padding: 12, radius: 16)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu { Button("Xem chi tiết") { detail = r } }
+                    line(r).card(padding: 12, radius: 16)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
@@ -296,30 +306,51 @@ struct CancelAfterPrepView: View {
         let on = picked.contains(r.id)
         let now = Int(Date().timeIntervalSince1970 * 1000)
         let level = r.pd ? r.alertLevel(now: now) : .unknown
-        return HStack(spacing: 10) {
-            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                .font(.title2)
-                .foregroundColor(on ? Theme.accent : Color.secondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(r.o.isEmpty ? r.c : r.o).font(.system(.subheadline, design: .monospaced).bold())
-                if !r.o.isEmpty && r.c.uppercased() != r.o.uppercased() {
-                    Text("Vận đơn: \(r.c)").font(.caption.monospaced()).foregroundStyle(.secondary)
+        return HStack(spacing: 4) {
+            // Ô tròn = tích chọn; chạm phần còn lại = mở chi tiết đơn.
+            Button {
+                Haptics.tap()
+                toggle(r.id)
+            } label: {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundColor(on ? Theme.accent : Color.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(on ? "Bỏ chọn đơn" : "Chọn đơn")
+
+            Button {
+                Haptics.tap()
+                detail = r
+            } label: {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(r.o.isEmpty ? r.c : r.o).font(.system(.subheadline, design: .monospaced).bold())
+                        if !r.o.isEmpty && r.c.uppercased() != r.o.uppercased() {
+                            Text("Vận đơn: \(r.c)").font(.caption.monospaced()).foregroundStyle(.secondary)
+                        }
+                        Text(r.ps).font(.caption.bold()).foregroundColor(.purple)
+                        let sub = [r.rd, r.n].filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                    }
+                    Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        StatusPill(
+                            text: r.rv ? "Đã nhận" : (r.pd ? "Chưa nhận" : (r.st.isEmpty ? "Chưa nhận" : r.st)),
+                            color: r.rv ? Theme.success : (r.pd ? Theme.warning : .secondary)
+                        )
+                        if level == .overdue { Text("Quá hạn").font(.caption2.bold()).foregroundColor(Theme.danger) }
+                        else if level == .soon { Text("Sắp hạn").font(.caption2.bold()).foregroundColor(Theme.warning) }
+                    }
+                    Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
-                Text(r.ps).font(.caption.bold()).foregroundColor(.purple)
-                let sub = [r.rd, r.n].filter { !$0.isEmpty }.joined(separator: " · ")
-                if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 4) {
-                StatusPill(
-                    text: r.rv ? "Đã nhận" : (r.pd ? "Chưa nhận" : (r.st.isEmpty ? "Chưa nhận" : r.st)),
-                    color: r.rv ? Theme.success : (r.pd ? Theme.warning : .secondary)
-                )
-                if level == .overdue { Text("Quá hạn").font(.caption2.bold()).foregroundColor(Theme.danger) }
-                else if level == .soon { Text("Sắp hạn").font(.caption2.bold()).foregroundColor(Theme.warning) }
-            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Xem chi tiết đơn")
         }
-        .contentShape(Rectangle())
     }
 }
 

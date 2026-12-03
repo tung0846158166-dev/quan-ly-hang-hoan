@@ -68,6 +68,8 @@ public struct OrderRow: Codable, Identifiable, Equatable, Hashable {
     /// Thuộc nhóm đơn hủy: nằm trong bảng đơn hủy, hoặc ở bảng chính nhưng loại đơn là "Đơn hủy".
     public var isCancelled: Bool { k == "c" || ty == "Đơn hủy" }
     public var isArchived: Bool { k == "a" }
+    /// Bảng Theo dõi: mọi đơn gắn sao chưa vào kho lưu trữ, gồm cả đơn hủy (giống máy tính).
+    public var isWatchedActive: Bool { wl && !isArchived }
     /// Mức cảnh báo giống cột Hạn Cần Xử Lý trên PC (quá hạn = Báo Đỏ, sắp đến hạn = Báo Vàng); PC cũ thì tính theo `due`.
     public func alertLevel(now: Int) -> DeadlineLevel {
         if lv >= 0 { return lv >= 2 ? .overdue : (lv == 1 ? .soon : .normal) }

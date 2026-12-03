@@ -238,7 +238,8 @@ describe("quét nhận kiện", () => {
     expect((await scan(phoneA, "NOPE")).res.result).toMatchObject({ outcome: "notFound", ack: false });
     expect((await scan(phoneA, "TRK-n")).res.result).toMatchObject({ outcome: "needsManualCheck", ack: false });
     await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "archive", id: "z" }] }, owner);
-    expect((await scan(phoneA, "TRK-z")).res.result.outcome).toBe("notFound");
+    // 03/12/2026: kiện lưu trữ chưa nhận -> báo cần kiểm tra (trước: notFound), vẫn KHÔNG nhận
+    expect((await scan(phoneA, "TRK-z")).res.result).toMatchObject({ outcome: "needsManualCheck", ack: false });
   });
 
   it("gửi lặp cùng opId trả đúng kết quả cũ, không làm hai lần", async () => {

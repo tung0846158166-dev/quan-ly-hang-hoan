@@ -647,6 +647,12 @@ export class ShopDO extends DurableObject<Env> {
     return p;
   }
 
+  /** Kiện trong Kho lưu trữ: chỉ BÁO, không bao giờ nhận (chưa nhận -> yêu cầu kiểm tra). */
+  private archivedDecision(archived: Parcel[], code: string): ReturnType<typeof decide<Parcel>> {
+    const d = decide(archived, code);
+    return d.kind === "receive" ? { kind: "needsManualCheck", order: d.order, candidates: 1 } : d;
+  }
+
   private opScan(op: Record<string, unknown>, dev: Device): Record<string, unknown> {
     const code = typeof op.code === "string" ? op.code : "";
     const key = normalizeForLookup(code);   // ứng viên lấy theo mã đã chuẩn hóa; quyết định cuối do decide() (cùng bộ ca thử với C#)
@@ -660,11 +666,18 @@ export class ShopDO extends DurableObject<Env> {
         .map((r) => JSON.parse(r.data as string) as Parcel);
       const all = resolve(withArchived, code);
       if (all.kind === "ambiguous") d = { kind: "ambiguous", order: null, candidates: all.candidates.length };
+      // mã là mã RIÊNG của một kiện lưu trữ: không nhận nhầm kiện khác chỉ vì cùng mã giao đi / mã đơn (quy tắc 2)
+      else if (all.kind === "match" && all.candidates[0]!.id !== d.order?.id) d = this.archivedDecision(withArchived.filter((p) => p.isArchived), code);
+    } else if (d.kind === "notFound" && key.length > 0) {
+      // ảnh 44-45 (03/12/2026): kiện đã nhận rồi vào Kho lưu trữ, quét lại phải báo TRÙNG chứ không phải "Không có"
+      d = this.archivedDecision(this.db.all<Row>(
+        `SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id
+         WHERE c.code = ? AND p.is_archived = 1 AND p.is_deleted = 0`, key).map((r) => JSON.parse(r.data as string) as Parcel), code);
     }
     switch (d.kind) {
       case "notFound": return { outcome: "notFound", ack: false, message: "Không tìm thấy kiện." };
       case "ambiguous": return { outcome: "ambiguous", ack: false, message: `${d.candidates} kiện cùng khớp mã này, cần kiểm tra thủ công.` };
-      case "needsManualCheck": return { outcome: "needsManualCheck", ack: false, message: `Trạng thái "${d.order?.status}": cần kiểm tra thủ công.`, parcel: d.order };
+      case "needsManualCheck": return { outcome: "needsManualCheck", ack: false, message: `${d.order?.isArchived ? "Kiện đang ở Kho lưu trữ, trạng thái" : "Trạng thái"} "${d.order?.status}": cần kiểm tra thủ công.`, parcel: d.order };
       case "alreadyReceived": {
         const o = d.order as Parcel;
         this.db.run("INSERT INTO scans(parcel_id, device_id, at, outcome) VALUES (?,?,?,?)", o.id, dev.deviceId, Date.now(), "alreadyReceived");

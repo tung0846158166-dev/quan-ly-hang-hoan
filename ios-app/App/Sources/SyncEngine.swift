@@ -93,7 +93,7 @@ final class SyncEngine: ObservableObject {
     fileprivate var cloudRowsGen = 0
     private let launchedAt = Date()
     private var launchBox: LaunchBox?
-    /// Thời gian đo thật lúc mở app (xem ở Cài đặt > Cloud).
+    /// Thời gian đo thật lúc mở app, tính từ lúc tạo SyncEngine (xem ở Cài đặt > Cloud).
     @Published var launchTiming = ""
     fileprivate func noteLaunch(_ what: String) {
         let t = "\(what): \(Int(Date().timeIntervalSince(launchedAt) * 1000)) ms"

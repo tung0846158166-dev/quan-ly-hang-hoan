@@ -67,6 +67,7 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     // trang ẩn: giữ danh sách mới nhất, mở ra mới đưa lên bảng (27/11/2026: hết lag khi cập nhật)
     private bool _pageVisible = true;
     private List<ComplaintRowViewModel>? _pendingRows;
+    public bool HasPendingRows => _pendingRows is not null;
     public void SetPageVisible(bool visible)
     {
         _pageVisible = visible;

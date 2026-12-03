@@ -38,7 +38,7 @@ public sealed class PageHost : Grid
     }
 
     public static bool IsCacheable(object? page) => TestFilter is { } tf ? tf(page) : page is ReturnOrdersViewModel or ArchivedOrdersViewModel or DeletedOrdersViewModel
-        or WatchlistViewModel or ComplaintsViewModel or ReturnWatchViewModel or StatisticsViewModel or HomeViewModel;
+        or WatchlistViewModel or ComplaintsViewModel or ReturnWatchViewModel or StatisticsViewModel or HomeViewModel or ReceivedStockViewModel;
 
     /// <summary>Giao diện đang hiện.</summary>
     public FrameworkElement? ActiveView => _active;
@@ -58,7 +58,7 @@ public sealed class PageHost : Grid
         _attachedAt = DateTime.UtcNow;
         if (PrewarmEnabled)
         {
-            _prewarmTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(1.5) };
+            _prewarmTimer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMilliseconds(400) };
             _prewarmTimer.Tick += (_, _) => PrewarmNext();
             _prewarmTimer.Start();
         }
@@ -89,7 +89,7 @@ public sealed class PageHost : Grid
     private void Show(object? page)
     {
         var swTrace = System.Diagnostics.Stopwatch.StartNew();
-        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "qlhh-nav-trace.txt"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + page?.GetType().Name + " hiện sau " + swTrace.ElapsedMilliseconds + " ms" + Environment.NewLine); } catch { } });
+        Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () => { var ms = swTrace.ElapsedMilliseconds; _ = System.Threading.Tasks.Task.Run(() => { try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "qlhh-nav-trace.txt"), DateTime.Now.ToString("HH:mm:ss.fff") + " " + page?.GetType().Name + " hiện sau " + ms + " ms" + Environment.NewLine); } catch { } }); });
         ContentControl target;
         if (page is not null && IsCacheable(page))
         {
@@ -113,7 +113,8 @@ public sealed class PageHost : Grid
         foreach (var (pg, host) in _cached)
             if (pg is IPageVisibilityAware aware) aware.SetPageVisible(ReferenceEquals(host, target));
         foreach (UIElement c in Children) c.Visibility = ReferenceEquals(c, target) ? Visibility.Visible : Visibility.Collapsed;
-        PlayEnter(target);
+        // đợi bố cục trang mới xong mới chạy chuyển động (trước đây chuyển động bắt đầu rồi đứng hình trong lúc dựng trang)
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { if (ReferenceEquals(_active, target)) PlayEnter(target); });
     }
 
     /// <summary>01/12/2026 giao diện kính mờ: đổi trang thì nội dung trượt lên + hiện dần (0,24 s, chỉ dùng độ mờ/dịch chuyển nên không tốn CPU).</summary>
@@ -128,29 +129,49 @@ public sealed class PageHost : Grid
         tt.BeginAnimation(System.Windows.Media.TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(6, 0, dur) { EasingFunction = ease });
     }
 
-    /// <summary>Dựng sẵn MỘT bảng chính chưa từng mở, chỉ khi cửa sổ đang hiện, đã có dữ liệu và người dùng rảnh tay ≥ 2 giây.</summary>
+    /// <summary>
+    /// Một nhịp việc ngầm lúc rảnh tay (03/12/2026: mở bảng khựng 0,4–0,8 s vì chưa kịp dựng sẵn, hoặc có dữ liệu mới lúc bảng đang ẩn):
+    /// dựng MỘT bảng chưa từng mở, hoặc đưa dữ liệu mới lên MỘT bảng đang ẩn. Mỗi nhịp một việc nên không chặn lâu.
+    /// </summary>
     private void PrewarmNext()
     {
-        if (_vm is not { } vm || !IsVisible) return;
-        if (UserActivity.SinceLast < TimeSpan.FromSeconds(2)) return;
+        if (_vm is not { } vm || !IsVisible || _warming) return;
+        if (UserActivity.SinceLast < TimeSpan.FromMilliseconds(700)) return;
         var hasData = vm.ShopeeReturnVm.TotalCount + vm.TikTokReturnVm.TotalCount + vm.ArchivedOrdersVm.TotalCount > 0;
         if (!hasData && DateTime.UtcNow - _attachedAt < TimeSpan.FromSeconds(30)) return;
-        object? next = new object[] { vm.ShopeeReturnVm, vm.TikTokReturnVm, vm.ShopeeCancelledVm, vm.ArchivedOrdersVm, vm.StatisticsVm, vm.OffPlatformVm, vm.WatchlistVm, vm.ComplaintsVm }
+        object? next = new object[] { vm.ShopeeReturnVm, vm.TikTokReturnVm, vm.ShopeeCancelledVm, vm.OffPlatformVm, vm.ReceivedStockVm, vm.ReturnWatchVm,
+                vm.WatchlistVm, vm.ComplaintsVm, vm.ArchivedOrdersVm, vm.NewCreatedVm, vm.HomeVm, vm.StatisticsVm, vm.DeletedOrdersVm }
             .FirstOrDefault(p => IsCacheable(p) && !_cached.ContainsKey(p));
-        if (next is null) { vm.PrepareStatistics(); return; }   // đã dựng hết: lúc rảnh tay tính sẵn Thống kê sau mỗi lần dữ liệu đổi
-        if (ReferenceEquals(next, vm.StatisticsVm)) vm.PrepareStatistics();   // tính số liệu trước, rồi mới dựng giao diện
-        var host = NewHost(next);
-        host.Visibility = Visibility.Hidden;        // Hidden: được đo và dựng dòng nhưng không vẽ, không nhận chuột
+        if (next is not null)
+        {
+            if (ReferenceEquals(next, vm.StatisticsVm)) vm.PrepareStatistics();   // tính số liệu trước, rồi mới dựng giao diện
+            var host = NewHost(next);
+            _cached[next] = host;
+            Children.Insert(0, host);
+            WarmHidden(next, host);
+            return;
+        }
+        foreach (var (page, cached) in _cached)
+            if (!ReferenceEquals(cached, _active) && page is IPageVisibilityAware { HasPendingRows: true }) { WarmHidden(page, cached); return; }
+        vm.PrepareStatistics();   // đã dựng hết: lúc rảnh tay tính sẵn Thống kê sau mỗi lần dữ liệu đổi
+    }
+
+    private bool _warming;
+
+    /// <summary>Hidden: được đo và dựng dòng nhưng không vẽ, không nhận chuột; xong thì Collapsed lại.</summary>
+    private void WarmHidden(object page, ContentControl host)
+    {
+        _warming = true;
+        host.Visibility = Visibility.Hidden;
         host.IsHitTestVisible = false;
-        _cached[next] = host;
-        Children.Insert(0, host);
-        if (next is IPageVisibilityAware aware) aware.SetPageVisible(true);
+        if (page is IPageVisibilityAware aware) aware.SetPageVisible(true);
         Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, () =>
         {
+            _warming = false;
             host.IsHitTestVisible = true;
             if (ReferenceEquals(host, _active)) return;            // người dùng vừa mở đúng trang này
             host.Visibility = Visibility.Collapsed;
-            if (next is IPageVisibilityAware a) a.SetPageVisible(false);
+            if (page is IPageVisibilityAware a) a.SetPageVisible(false);
         });
     }
 

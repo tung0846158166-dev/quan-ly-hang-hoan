@@ -54,6 +54,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     // trang ẩn: giữ trang đơn mới nhất, mở ra mới đưa lên bảng (27/11/2026: hết lag khi cập nhật)
     private bool _pageVisible = true;
     private IReadOnlyList<ReturnOrderRowViewModel>? _pendingVisible;
+    public bool HasPendingRows => _pendingVisible is not null;
     public void SetPageVisible(bool visible)
     {
         _pageVisible = visible;

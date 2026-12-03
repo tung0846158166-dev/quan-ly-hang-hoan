@@ -71,6 +71,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
 {
     private readonly PageGate<ArchivedOrderRowViewModel> _pageGate;
     public void SetPageVisible(bool visible) => _pageGate.SetVisible(visible);
+    public bool HasPendingRows => _pageGate.HasPending;
 
     private static readonly CultureInfo ViCulture = CultureInfo.GetCultureInfo("vi-VN");
     private readonly IArchivedOrderProvider _provider;

@@ -8,6 +8,9 @@ namespace QuanLyHangHoan.App.ViewModels;
 public interface IPageVisibilityAware
 {
     void SetPageVisible(bool visible);
+
+    /// <summary>Đang ẩn mà có danh sách mới chờ đưa lên bảng (khung đưa lên ngầm lúc rảnh tay, để mở ra không khựng — 03/12/2026).</summary>
+    bool HasPendingRows { get; }
 }
 
 /// <summary>Cửa chặn danh sách hiển thị: hiện thì đưa ngay, ẩn thì giữ bản mới nhất tới lúc hiện. Mặc định là hiện (test, không có khung).</summary>
@@ -19,6 +22,7 @@ public sealed class PageGate<T>
     public PageGate(Action<IReadOnlyList<T>> apply) => _apply = apply;
 
     public bool IsVisible { get; private set; } = true;
+    public bool HasPending => _pending is not null;
 
     public void Push(IReadOnlyList<T> rows)
     {

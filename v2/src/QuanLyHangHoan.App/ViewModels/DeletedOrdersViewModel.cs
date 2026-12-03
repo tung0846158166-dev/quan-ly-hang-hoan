@@ -48,6 +48,7 @@ public sealed partial class DeletedOrdersViewModel : ObservableObject, IPageVisi
 {
     private readonly PageGate<DeletedOrderRowViewModel> _pageGate;
     public void SetPageVisible(bool visible) => _pageGate.SetVisible(visible);
+    public bool HasPendingRows => _pageGate.HasPending;
 
     private readonly IDeletedOrderProvider _provider;
     private readonly IOrderEditService? _editService;

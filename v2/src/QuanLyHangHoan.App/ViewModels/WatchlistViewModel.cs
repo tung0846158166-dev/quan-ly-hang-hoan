@@ -135,6 +135,7 @@ public sealed partial class WatchlistViewModel : ObservableObject, IPageVisibili
 {
     private readonly PageGate<WatchlistRowViewModel> _pageGate;
     public void SetPageVisible(bool visible) => _pageGate.SetVisible(visible);
+    public bool HasPendingRows => _pageGate.HasPending;
 
     private readonly IOrderEditService? _editService;
     private readonly IOrderActionDialogService? _dialogService;

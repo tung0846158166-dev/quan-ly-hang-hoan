@@ -9,7 +9,8 @@ public partial class ReceivedStockView : UserControl
     public ReceivedStockView()
     {
         InitializeComponent();
-        Loaded += (_, _) => SearchBox.Focus();
+        // trang được dựng sẵn ngầm: chỉ lấy tiêu điểm khi THẬT SỰ hiện ra, không cướp ô đang gõ ở trang khác
+        IsVisibleChanged += (_, e) => { if (e.NewValue is true) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => { if (IsVisible) SearchBox.Focus(); }); };
     }
 
     private void Grid_MouseDoubleClick(object sender, MouseButtonEventArgs e)

@@ -157,6 +157,7 @@ public sealed partial class ReturnWatchViewModel : ObservableObject, IPageVisibi
 {
     private readonly PageGate<ReturnWatchRowViewModel> _pageGate;
     public void SetPageVisible(bool visible) => _pageGate.SetVisible(visible);
+    public bool HasPendingRows => _pageGate.HasPending;
 
     public const int MaxDisplayRows = 1500;
 

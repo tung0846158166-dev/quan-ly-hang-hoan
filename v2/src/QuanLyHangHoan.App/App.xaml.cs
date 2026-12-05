@@ -424,11 +424,12 @@ public partial class App : Application
         {
             // chế độ cloud: không chạy MQTT/ntfy (điện thoại đồng bộ qua cloud)
             if (_cloud is null) realSyncController?.Start();
-            if (realFolderWatchController?.Enabled == true)
+            // máy phụ không nạp đơn (thư mục / Google Sheet): chỉ máy chính nạp, tránh hai máy cùng nạp
+            if (realFolderWatchController?.Enabled == true && !AppEdition.IsSecondary)
             {
                 realFolderWatchController.Start();
             }
-            if (realSheetSyncController?.Enabled == true && realSheetSyncController.HasUrl)
+            if (realSheetSyncController?.Enabled == true && realSheetSyncController.HasUrl && !AppEdition.IsSecondary)
             {
                 realSheetSyncController.Start();
             }

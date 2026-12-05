@@ -55,22 +55,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _openPhoneSync = openPhoneSync;
         Cloud = cloud;
 
-        var tabs = new List<SettingsTabItem>
-        {
-            new(GeneralTabKey, "⚙️", "Chung") { IsSelected = true },
-            new("file_import", "📄", "Nạp file Excel (TikTok)"),
-            new("folder_watch", "📁", "Theo dõi thư mục"),
-            new("google_sheet", "📊", "Google Sheet"),
-            new("salework", "🛒", "Salework"),
-            // 02/12/2026 (chủ dự án): Đơn đã xóa + Nhật ký hoạt động đưa vào Cài đặt
-            new("deleted", "🗑️", "Đơn đã xóa"),
-            new("activity", "🧾", "Nhật ký hoạt động"),
-        };
-        if (cloud is { IsEnabled: true })
-        {
-            tabs.Add(new SettingsTabItem(CloudTabKey, "☁️", "Cloud"));
-        }
-        Tabs = tabs;
+        Tabs = BuildTabs(AppEdition.IsSecondary, cloud is { IsEnabled: true });
 
         _backup.Changed += OnBackupChanged;
         RefreshBackups();
@@ -88,6 +73,26 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool ShowPhoneSyncSettings => Cloud?.IsEnabled != true;
 
     // ---------------- các thẻ (tab): Chung + 4 đường nạp đơn + Cloud (khi bật cloud) ----------------
+    /// <summary>Các đường nạp đơn: chỉ máy CHÍNH (chủ dự án 05/12/2026: máy phụ ẩn chỗ lấy file / nạp file).</summary>
+    public static readonly string[] FeedTabKeys = { "file_import", "folder_watch", "google_sheet", "salework" };
+
+    public static List<SettingsTabItem> BuildTabs(bool secondary, bool cloud)
+    {
+        var tabs = new List<SettingsTabItem> { new(GeneralTabKey, "⚙️", "Chung") { IsSelected = true } };
+        if (!secondary)
+        {
+            tabs.Add(new("file_import", "📄", "Nạp file Excel (TikTok)"));
+            tabs.Add(new("folder_watch", "📁", "Theo dõi thư mục"));
+            tabs.Add(new("google_sheet", "📊", "Google Sheet"));
+            tabs.Add(new("salework", "🛒", "Salework"));
+        }
+        // 02/12/2026 (chủ dự án): Đơn đã xóa + Nhật ký hoạt động đưa vào Cài đặt
+        tabs.Add(new("deleted", "🗑️", "Đơn đã xóa"));
+        tabs.Add(new("activity", "🧾", "Nhật ký hoạt động"));
+        if (cloud) tabs.Add(new SettingsTabItem(CloudTabKey, "☁️", "Cloud"));
+        return tabs;
+    }
+
     public const string GeneralTabKey = "general";
     public const string CloudTabKey = "cloud";
     public static readonly string[] ImportTabKeys = { "file_import", "folder_watch", "google_sheet", "salework", "deleted", "activity" };

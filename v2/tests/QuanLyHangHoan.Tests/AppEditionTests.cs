@@ -44,6 +44,16 @@ public sealed class AppEditionTests
     }
 
     [Fact]
+    public void Secondary_edition_hides_order_feed_tabs()
+    {
+        var sec = SettingsViewModel.BuildTabs(secondary: true, cloud: true).Select(t => t.Key).ToList();
+        Assert.Empty(sec.Intersect(SettingsViewModel.FeedTabKeys));
+        Assert.Contains("deleted", sec); Assert.Contains("activity", sec); Assert.Contains(SettingsViewModel.CloudTabKey, sec);
+        var main = SettingsViewModel.BuildTabs(secondary: false, cloud: true).Select(t => t.Key).ToList();
+        Assert.Equal(SettingsViewModel.FeedTabKeys, main.Intersect(SettingsViewModel.FeedTabKeys));
+    }
+
+    [Fact]
     public void Staff_never_sees_owner_tools()
     {
         var link = new FakeCloudLink();

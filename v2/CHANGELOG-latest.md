@@ -1,2 +1,2 @@
-Bản 2.5.5:
-- Cột Sản phẩm của bảng đơn dựng một lượt (trước dựng lại nhiều lần mỗi dòng), bảng đỡ khựng khi có dữ liệu mới
+Bản 2.5.6:
+- Máy phụ: ẩn Nạp file Excel, Theo dõi thư mục, Google Sheet, Salework trong Cài đặt và không tự nạp đơn (chỉ máy chính nạp)

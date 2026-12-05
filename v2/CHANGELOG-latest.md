@@ -1,3 +1,3 @@
-Bản 2.5.11:
-- Trợ lý AI: dùng được nhà cung cấp mới cloud bật (xKiro); sau này cloud thêm nhà cung cấp khác cũng không cần cập nhật app
-- Tìm kiếm: kết quả và cửa sổ chi tiết luôn hiện trạng thái mới nhất; bấm chuột phải thao tác không đóng danh sách
+Bản 2.5.12:
+- Tự cập nhật: cài xong tự mở lại phần mềm (trước đây cài xong phần mềm tắt luôn, phải tự mở)
+- Trợ lý AI dùng xKiro trước tiên (cloud quản lý)

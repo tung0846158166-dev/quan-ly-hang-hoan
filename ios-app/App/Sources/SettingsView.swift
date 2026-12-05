@@ -253,7 +253,7 @@ struct SettingsView: View {
                 // MARK: - Giới thiệu
                 Section("Giới thiệu") {
                     settingsRow(icon: "info.circle.fill", color: .secondary, title: "Phiên bản") {
-                        Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0") + " (SwiftUI v2)")
+                        Text((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0") + " · bản dựng " + (Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))
                             .font(Theme.Typography.secondary)
                             .foregroundStyle(.secondary)
                     }

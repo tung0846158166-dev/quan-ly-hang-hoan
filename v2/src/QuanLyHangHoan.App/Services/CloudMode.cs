@@ -18,8 +18,12 @@ public sealed class CloudMode : IDisposable
 
     public static string SessionPath => Path.Combine(AppPaths.BaseFolder, "cloud_session.json");
 
-    public static bool IsEnabled(IEnumerable<string> args) =>
-        args.Any(a => a.Equals(Flag, StringComparison.OrdinalIgnoreCase)) || File.Exists(SessionPath);
+    /// <summary>Máy PHỤ luôn chạy cloud (05/12/2026): chưa ghép thì vẫn có thẻ Cloud để ghép, và không hiện các màn của
+    /// kiểu cũ (Đồng bộ điện thoại MQTT, Nhập dữ liệu cũ, nạp Google Sheet vào máy) giống bản chính đang dùng.</summary>
+    public static bool IsEnabled(IEnumerable<string> args) => IsEnabled(args, File.Exists(SessionPath), AppEdition.IsSecondary);
+
+    public static bool IsEnabled(IEnumerable<string> args, bool hasSession, bool secondary) =>
+        secondary || hasSession || args.Any(a => a.Equals(Flag, StringComparison.OrdinalIgnoreCase));
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
     private readonly string _dbPath;

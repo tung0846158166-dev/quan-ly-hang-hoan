@@ -1,2 +1,2 @@
-Bản 2.5.6:
-- Máy phụ: ẩn Nạp file Excel, Theo dõi thư mục, Google Sheet, Salework trong Cài đặt và không tự nạp đơn (chỉ máy chính nạp)
+Bản 2.5.7:
+- Máy phụ luôn chạy cloud như máy chính: bỏ Đồng bộ điện thoại (mã phòng), Nhập dữ liệu cũ và các màn kiểu cũ; chưa ghép thì vào Cài đặt > Cloud để ghép

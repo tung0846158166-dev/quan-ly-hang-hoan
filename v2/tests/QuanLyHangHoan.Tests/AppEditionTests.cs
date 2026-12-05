@@ -54,6 +54,15 @@ public sealed class AppEditionTests
     }
 
     [Fact]
+    public void Secondary_edition_always_runs_cloud_mode_even_before_pairing()
+    {
+        Assert.True(CloudMode.IsEnabled(Array.Empty<string>(), hasSession: false, secondary: true));
+        Assert.False(CloudMode.IsEnabled(Array.Empty<string>(), hasSession: false, secondary: false));
+        Assert.True(CloudMode.IsEnabled(Array.Empty<string>(), hasSession: true, secondary: false));
+        Assert.True(CloudMode.IsEnabled(new[] { "--cloud" }, hasSession: false, secondary: false));
+    }
+
+    [Fact]
     public void Staff_never_sees_owner_tools()
     {
         var link = new FakeCloudLink();

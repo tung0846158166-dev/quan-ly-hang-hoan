@@ -65,4 +65,4 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{app}\QuanLyHangHoan.App.exe"; Description: "Mở Quản Lý Hàng Hoàn ngay"; Flags: nowait postinstall skipifsilent
 ; cập nhật tự động (cài lặng lẽ từ trong app): cài xong tự mở lại app
-Filename: "{app}QuanLyHangHoan.App.exe"; Flags: nowait skipifnotsilent
+Filename: "{app}\QuanLyHangHoan.App.exe"; Flags: nowait skipifnotsilent

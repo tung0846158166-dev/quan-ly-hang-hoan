@@ -1495,6 +1495,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (ReferenceEquals(CurrentPage, StatisticsVm)) FlushPendingStats();
         StatisticsVm.MissingPhotoCount = missingCount;
         SyncSidebarKpis();
+        // 06/12/2026 (ảnh 48/49): danh sách tìm kiếm đang mở phải theo dữ liệu mới (trạng thái vừa đổi), không giữ bản chụp cũ
+        if (IsGlobalSearchOpen) RefreshGlobalSearchSoon(0);
     }
 
     public void Dispose()
@@ -1892,7 +1894,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var target = item ?? SelectedGlobalSearchResult ?? GlobalSearchResults.FirstOrDefault();
         if (target is null) return;
-        OpenOrderDetail(target.Source);
+        OpenOrderDetail(FreshOrder(target.Source));
     }
 
     [RelayCommand]

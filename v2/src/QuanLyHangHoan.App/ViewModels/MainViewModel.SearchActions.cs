@@ -56,7 +56,7 @@ public sealed partial class MainViewModel
         if (t is null || string.IsNullOrWhiteSpace(action)) return;
         switch (action)
         {
-            case "detail": OpenOrderDetail(t.Source); return;
+            case "detail": OpenOrderDetail(FreshOrder(t.Source)); return;
             case "table": GoToGlobalSearchTable(t); return;
             case "copy_order": CopyText(t.OrderId, "mã đơn"); return;
             case "copy_track": CopyText(t.DisplayTracking, "mã vận đơn"); return;
@@ -94,20 +94,26 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>Tìm lại để danh sách hiện trạng thái mới sau thao tác (giữ nguyên ô tìm kiếm + dòng đang chọn).</summary>
-    private async void RefreshGlobalSearchSoon()
+    private async void RefreshGlobalSearchSoon(int delayMs = 400)
     {
         var q = GlobalSearchText;
         var keep = SelectedGlobalSearchResult?.Source.Id;
         if (string.IsNullOrWhiteSpace(q)) return;
         try
         {
-            await Task.Delay(400);
+            if (delayMs > 0) await Task.Delay(delayMs);
             await ExecuteGlobalSearchAsync(q);
             if (keep is not null)
                 _dispatchToUi(() => { var again = GlobalSearchResults.FirstOrDefault(r => r.Source.Id == keep); if (again is not null) SelectedGlobalSearchResult = again; });
         }
         catch { /* tìm lại thất bại: giữ danh sách cũ */ }
     }
+
+    /// <summary>Bản MỚI NHẤT của đơn (theo id) trong dữ liệu đã nạp lại; kết quả tìm kiếm có thể là bản chụp cũ.</summary>
+    private Core.Models.Order FreshOrder(Core.Models.Order o) =>
+        _searchActiveOrders.FirstOrDefault(x => x.Id == o.Id)
+        ?? _searchArchivedOrders.FirstOrDefault(x => x.Id == o.Id)
+        ?? o;
 
     private void CopyText(string? text, string what)
     {

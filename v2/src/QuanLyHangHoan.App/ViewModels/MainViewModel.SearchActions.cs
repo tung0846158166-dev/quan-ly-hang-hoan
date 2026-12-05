@@ -67,11 +67,11 @@ public sealed partial class MainViewModel
         if (table is null || row is null)
         {
             // đơn ở Kho lưu trữ / Đã xóa: các thao tác này làm trong bảng riêng của nó
-            ShowToast($"Đơn này đang ở {t.LocationLabel}: mở bảng đó để thao tác.", false);
-            GoToGlobalSearchTable(t);
+            // 06/12/2026: KHÔNG tự nhảy bảng / đóng danh sách tìm kiếm; muốn sang bảng thì dùng "Mở trong bảng đơn"
+            ShowToast($"Đơn này đang ở {t.LocationLabel}: chọn «Mở trong bảng đơn» để thao tác ở bảng đó.", false);
             return;
         }
-        CloseGlobalSearchDropdown();
+        // 06/12/2026 (chủ dự án): thao tác xong vẫn ở lại danh sách tìm kiếm (không đóng, không ra bảng đơn)
         System.Windows.Input.ICommand? cmd = action switch
         {
             "status" => table.ChangeStatusCommand,
@@ -84,8 +84,29 @@ public sealed partial class MainViewModel
             "delete" => table.DeleteRowCommand,
             _ => null,
         };
-        if (cmd?.CanExecute(row) == true) cmd.Execute(row);
+        if (cmd?.CanExecute(row) == true)
+        {
+            cmd.Execute(row);
+            IsGlobalSearchOpen = true;
+            RefreshGlobalSearchSoon();
+        }
         else if (cmd is not null) ShowToast(table.WriteDisabledTooltip ?? "Chưa thao tác được lúc này.", false);
+    }
+
+    /// <summary>Tìm lại để danh sách hiện trạng thái mới sau thao tác (giữ nguyên ô tìm kiếm + dòng đang chọn).</summary>
+    private async void RefreshGlobalSearchSoon()
+    {
+        var q = GlobalSearchText;
+        var keep = SelectedGlobalSearchResult?.Source.Id;
+        if (string.IsNullOrWhiteSpace(q)) return;
+        try
+        {
+            await Task.Delay(400);
+            await ExecuteGlobalSearchAsync(q);
+            if (keep is not null)
+                _dispatchToUi(() => { var again = GlobalSearchResults.FirstOrDefault(r => r.Source.Id == keep); if (again is not null) SelectedGlobalSearchResult = again; });
+        }
+        catch { /* tìm lại thất bại: giữ danh sách cũ */ }
     }
 
     private void CopyText(string? text, string what)

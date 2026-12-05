@@ -5,7 +5,7 @@
  * không đụng trường kho nhập tay (trạng thái nhận, ngày nhận, giờ về do quét, ảnh, ghi chú của tôi, theo dõi).
  * Kiểm chứng: cloud/golden/merge-vectors.json do CHÍNH bản C# sinh ra.
  */
-import { cleanTrackingCode, findAllMatchIndexes, findShopeeTracklessSameOrderIndexes, findTracklessSameOrderIndex, isCodelessShopeeOfKnownOrder, isSameReturnParcel, findForwardOnlyWithRequestIndexes, findReplacedTrackIndexes } from "./matching";
+import { cleanTrackingCode, findAllMatchIndexes, findShopeeTracklessSameOrderIndexes, findTracklessSameOrderIndex, isCodelessShopeeOfKnownOrder, isSameReturnParcel, findForwardOnlyWithRequestIndexes} from "./matching";
 
 export interface MItem {
   product: string; color: string; size: string; qty: number; returnedQty: number;
@@ -394,6 +394,33 @@ export function applyMatch(order: MOrder, match: Incoming, force: boolean, mode:
 // ------------------------------------------------------------------ TikTokMerger
 const up = (s: string | null | undefined) => (s ?? "").trim().toUpperCase();
 
+const CANCEL = new Set(["Đơn hủy", "Đơn huỷ"]);
+/** Dòng hoàn Shopee (không phải đơn hủy) có mã đơn. */
+export function isShopeeReturnRow(o: { platform: string; orderType: string; orderId: string }): boolean {
+  return o.platform === "Shopee" && !!up(o.orderId) && !CANCEL.has((o.orderType ?? "").trim());
+}
+/** Cùng một kiện hoàn Shopee: cùng mã đơn + cùng loại đơn (06/12/2026). */
+export function sameShopeeReturn(o: MOrder, incoming: MOrder): boolean {
+  return isShopeeReturnRow(o) && isShopeeReturnRow(incoming) && up(o.orderId) === up(incoming.orderId)
+    && (o.orderType || "Trả hàng/Hoàn tiền").trim() === (incoming.orderType || "Trả hàng/Hoàn tiền").trim();
+}
+/** Dòng Shopee mang mã CŨ (đã bị mã mới thay): không lấy dữ liệu của nó. */
+function isStaleShopeeCode(o: MOrder, incoming: MOrder): boolean {
+  if (!sameShopeeReturn(o, incoming)) return false;
+  const cur = cleanTrackingCode(o.returnTrack || o.track), code = cleanTrackingCode(incoming.returnTrack || incoming.track);
+  return !!cur && !!code && cur !== code && o.trackingCodes.some((c) => cleanTrackingCode(c) === code);
+}
+/** Mã mới của sàn thành mã chính (dữ liệu mới nhất); mọi mã cũ giữ lại để quét. Trạng thái kho / ảnh không đổi. */
+function adoptNewCode(o: MOrder, incoming: MOrder): void {
+  const fresh = [incoming.track, incoming.returnTrack, ...incoming.trackingCodes].map((x) => (x ?? "").trim()).filter((x) => !!x);
+  const newMain = (incoming.returnTrack || incoming.track || "").trim();
+  o.trackingCodes = uniq([...o.trackingCodes, o.track, o.returnTrack, ...fresh].map((x) => (x ?? "").trim()).filter((x) => !!x));
+  if (newMain) {
+    o.track = newMain;
+    if (o.returnTrack) o.returnTrack = newMain;
+  }
+}
+
 function realOrderId(o: MOrder): string {
   const id = up(o.orderId);
   if (!id) return "";
@@ -474,26 +501,40 @@ function enrichArchived(others: readonly OtherEntry[], incoming: MOrder): { entr
  * `today` dạng "dd/MM/yyyy", `year` = năm hiện tại.
  */
 export function applyImport(main: MOrder[], others: readonly OtherEntry[], parcels: readonly Incoming[], mode: ProductMode,
-  today: string, year: number, newId: () => string, kind: NewRowKind = "shopee"): MergeOutcome {
+  today: string, year: number, newId: () => string, kind: NewRowKind = "shopee", shopeeOneParcelPerOrder = false): MergeOutcome {
   const out: MergeOutcome = { added: [], updated: [], enrichedArchived: [], ambiguous: [], skippedArchivedUnchanged: 0, skippedDeleted: 0, enriched: 0, skippedCodeless: 0 };
   const index = buildIndex(others);
-  const addedNow = new Set<string>();
-  const batchCodes = new Set<string>();
-  for (const r of parcels) for (const v of [r.track, r.returnTrack, r.altTrack, ...(r.trackingCodes ?? [])]) { const k = cleanTrackingCode(v); if (k) batchCodes.add(k); }
   for (const raw of parcels) {
     const incoming = toOrder(raw, "");
+    let adopted = false;
     let all = findAllMatchIndexes(main, incoming);
     if (all.length === 0) { const fw = findForwardOnlyWithRequestIndexes(main, incoming); if (fw.length === 1) all = fw; }
-    if (all.length === 0) {
-      // Shopee đổi mã vận đơn hoàn (30/11/2026): ghi mã mới vào kiện cũ, mã cũ giữ trong trackingCodes (quét mã cũ vẫn ra)
-      // chỉ so với kiện đã có TRƯỚC lượt này, và mã cũ KHÔNG còn trong lượt này (cùng lượt có cả hai mã = hai kiện A/B thật)
-      const rp = findReplacedTrackIndexes(main, incoming).filter((i) => !addedNow.has(main[i]!.id)
-        && !batchCodes.has(cleanTrackingCode(main[i]!.returnTrack || main[i]!.track)));
-      if (rp.length === 1) {
-        const o = main[rp[0]!]!;
-        o.trackingCodes = uniq([...o.trackingCodes, o.track, o.returnTrack].filter((x) => !!x));
-        o.track = incoming.track || incoming.returnTrack; if (o.returnTrack) o.returnTrack = incoming.returnTrack || incoming.track;
-        all = [rp[0]!];
+    if (all.length === 0 && shopeeOneParcelPerOrder && isShopeeReturnRow(incoming) && findInOther(index, incoming) === null) {
+      // 06/12/2026 (chủ dự án): Shopee KHÔNG tách một đơn thành nhiều kiện hoàn. Cùng mã đơn + cùng loại (Trả hàng / Giao không thành công)
+      // = CÙNG một kiện: mã vận đơn mới là mã sàn đổi -> ghi vào kiện đã có (mã cũ giữ trong trackingCodes, quét mã cũ vẫn ra),
+      // kể cả khi kiện đó đã nhận / đã vào lưu trữ. Không so tên sản phẩm / ngày yêu cầu (Sheet ghi tên lúc dài lúc ngắn, ngày lệch).
+      const sameMain = main.map((o, i) => (sameShopeeReturn(o, incoming) ? i : -1)).filter((i) => i >= 0);
+      const sameArch = others.filter((e) => e.where === "archive" && sameShopeeReturn(e.order, incoming)).map((e) => e.order);
+      const sameDel = others.some((e) => e.where === "deleted" && sameShopeeReturn(e.order, incoming));
+      if (sameMain.length + sameArch.length > 1) {
+        out.ambiguous.push({ platform: incoming.platform, orderId: incoming.orderId, track: incoming.track, returnOrderId: incoming.returnOrderId, candidates: sameMain.length + sameArch.length, orderConflict: false });
+        continue;
+      }
+      if (sameMain.length === 1) {
+        adoptNewCode(main[sameMain[0]!]!, incoming);
+        all = [sameMain[0]!];
+        adopted = true;
+      } else if (sameArch.length === 1) {
+        const e = sameArch[0]!;
+        adoptNewCode(e, incoming);
+        applyMatch(e, raw, true, "replace", year);
+        if (raw.platformStatus) e.platformStatus = raw.platformStatus;
+        if (raw.returnedAt) e.returnedAt = raw.returnedAt;
+        out.enrichedArchived.push(e);
+        continue;
+      } else if (sameDel) {
+        out.skippedDeleted++;   // kiện của đơn này đã bị xóa: không tạo lại
+        continue;
       }
     }
     if (all.length > 1) {
@@ -533,8 +574,9 @@ export function applyImport(main: MOrder[], others: readonly OtherEntry[], parce
     }
     if (existingIdx !== -1) {
       const order = main[existingIdx]!;
+      if (shopeeOneParcelPerOrder && !adopted && isStaleShopeeCode(order, incoming)) continue;   // dòng mã cũ sàn đã thay: dữ liệu cũ, bỏ qua
       const oldStatus = order.platformStatus;
-      const changed = applyMatch(order, raw, true, mode, year);
+      const changed = applyMatch(order, raw, true, adopted ? "replace" : mode, year);
       if (raw.platformStatus && raw.platformStatus !== oldStatus) order.platformStatus = raw.platformStatus;
       if (raw.returnedAt) order.returnedAt = raw.returnedAt;
       if (raw.buyerNote) order.buyerNote = raw.buyerNote;
@@ -544,6 +586,7 @@ export function applyImport(main: MOrder[], others: readonly OtherEntry[], parce
     const where = findInOther(index, incoming);
     if (where === "deleted") { out.skippedDeleted++; continue; }
     if (where === "archive") {
+      if (shopeeOneParcelPerOrder && others.some((e) => e.where === "archive" && isStaleShopeeCode(e.order, incoming))) { out.skippedArchivedUnchanged++; continue; }
       const r = enrichArchived(others, incoming);
       if (r.changed && r.entry) out.enrichedArchived.push(r.entry); else out.skippedArchivedUnchanged++;
       continue;
@@ -552,7 +595,6 @@ export function applyImport(main: MOrder[], others: readonly OtherEntry[], parce
     const row = newRow(raw, today, newId(), kind);
     main.push(row);
     out.added.push(row);
-    addedNow.add(row.id);
   }
   return out;
 }

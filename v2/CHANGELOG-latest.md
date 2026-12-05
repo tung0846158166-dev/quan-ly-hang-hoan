@@ -1,2 +1,2 @@
-Bản 2.5.8:
-- Bảng hàng hoàn: đơn Shopee có giờ hàng về shop trong dữ liệu gốc (nạp từ app cũ) nay tính Báo Vàng/Báo Đỏ; trước đây bỏ qua
+Bản 2.5.9:
+- Tìm kiếm: bấm chuột phải thao tác đơn (đổi trạng thái, ghi chú, theo dõi...) thì danh sách tìm kiếm vẫn mở và tự cập nhật, không còn nhảy về bảng đơn

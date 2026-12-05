@@ -10,7 +10,7 @@ import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, parseParcel, sha25
 import { returnWatchEligible } from "./returnwatch";
 import { applyImport, type MOrder, type OtherEntry } from "../../core/src/merge";
 import { lookupKeys, orderToParcel, parcelToOrder, parseIncoming, vnToday } from "./sheetimport";
-import { applySupersede } from "./supersede";
+import { applySupersede, mergeWarehouse } from "./supersede";
 import type { NewRowKind } from "../../core/src/merge";
 import type { Env } from "./index";
 
@@ -589,15 +589,20 @@ export class ShopDO extends DurableObject<Env> {
         const keeper = this.need(op.id);
         const keepCodes = own(keeper), staleCodes = own(stale);
         if (stale.isDeleted) fail(409, "conflict", "Bản thừa đã ở mục Đã xóa.");
-        if (stale.status === ReceiveStatus.received) fail(409, "conflict", "Bản thừa đã nhận kho: không gộp.");
+        // (3) 06/12/2026 (chủ dự án): Shopee KHÔNG tách một đơn thành nhiều kiện -> cùng mã đơn + cùng loại đơn (không phải đơn hủy) là cùng kiện
+        const sameOrder = keeper.platform === "Shopee" && stale.platform === "Shopee" && !!stale.orderId.trim()
+          && stale.orderId.trim().toUpperCase() === keeper.orderId.trim().toUpperCase()
+          && !/h[ủu]y/i.test(keeper.orderType) && !/h[ủu]y/i.test(stale.orderType)
+          && (keeper.orderType || "Trả hàng/Hoàn tiền").trim() === (stale.orderType || "Trả hàng/Hoàn tiền").trim();
+        if (stale.status === ReceiveStatus.received && !sameOrder) fail(409, "conflict", "Bản thừa đã nhận kho: không gộp.");
         // hai kiểu: (1) chung mã vận đơn, bản giữ ĐÃ nhận; (2) Shopee ĐỔI MÃ: cùng mã đơn + lúc yêu cầu + sản phẩm/màu/size/số lượng (bản giữ = mã mới)
         const sig = (x: Parcel) => x.items.map((i) => [i.product, i.color, i.size].map((v) => v.normalize("NFC").trim().toLowerCase().replace(/s+/g, " ")).join("|") + "|" + i.qty).sort().join("#");
         const replaced = keeper.platform === "Shopee" && stale.platform === "Shopee" && !!stale.orderId && stale.orderId.trim().toUpperCase() === keeper.orderId.trim().toUpperCase()
           && !!stale.returnDate && stale.returnDate.trim() === keeper.returnDate.trim() && !!sig(stale) && sig(stale) === sig(keeper);
         const shared = [...staleCodes].some((c) => keepCodes.has(c));
-        if (!replaced && !shared) fail(409, "conflict", "Hai bản không chung mã vận đơn và không phải đổi mã: không gộp.");
+        if (!replaced && !shared && !sameOrder) fail(409, "conflict", "Hai bản không chung mã vận đơn và không phải đổi mã: không gộp.");
         const res = this.opMutate(op, dev, "absorb", (p) => {
-          if (p.isDeleted || (!replaced && p.status !== ReceiveStatus.received)) fail(409, "conflict", "Bản giữ lại phải là bản đã nhận, chưa xóa.");
+          if (p.isDeleted || (!replaced && !sameOrder && p.status !== ReceiveStatus.received)) fail(409, "conflict", "Bản giữ lại phải là bản đã nhận, chưa xóa.");
           const up = (s: string) => s.trim().toUpperCase();
           const placeholderId = !p.orderId || [p.track, p.returnTrack, p.forwardTrack, p.altTrack].some((t) => t && up(t) === up(p.orderId));
           if (!placeholderId && stale.orderId && up(stale.orderId) !== up(p.orderId)) fail(409, "conflict", "Khác mã đơn: không gộp.");
@@ -609,10 +614,11 @@ export class ShopDO extends DurableObject<Env> {
           const ph = /Sản phẩm mới|Chưa rõ sản phẩm/;
           if (!p.items.some((i) => i.product && !ph.test(i.product)) && stale.items.some((i) => i.product)) p.items = stale.items.map((i) => ({ ...i }));
           p.trackingCodes = [...new Set([...p.trackingCodes, ...stale.trackingCodes, stale.track, stale.returnTrack].filter((x) => !!x))];   // mã cũ quét vẫn ra
+          if (sameOrder) mergeWarehouse(stale, p);   // đã nhận + ngày nhận, ảnh, ghi chú, theo dõi chuyển sang bản giữ (không ghi đè cái đã có)
         });
         const before = JSON.parse(JSON.stringify(stale)) as Parcel;
         stale.isDeleted = true; stale.deletedAt = vnTime(Date.now()); stale.deletedFrom = stale.isArchived ? "Kho lưu trữ" : "Bảng chính";
-        stale.note = (stale.note ? stale.note + " · " : "") + "Gộp trùng vào kiện đã nhận";
+        stale.note = (stale.note ? stale.note + " · " : "") + (sameOrder ? "Gộp vào kiện cùng mã đơn (Shopee đổi mã vận đơn)" : "Gộp trùng vào kiện đã nhận");
         this.writeParcel(stale);
         this.audit(dev.deviceId, "absorbed", stale.id, diffOf(before, stale, "before"), { ...diffOf(before, stale, "after"), into: String(op.id) });
         return res;
@@ -1010,7 +1016,7 @@ export class ShopDO extends DurableObject<Env> {
       .map((p) => ({ order: parcelToOrder(p), where: p.isDeleted ? "deleted" as const : "archive" as const }));
 
     const { today, year } = vnToday(Date.now());
-    const res = applyImport(main, others, parcels, mode, today, year, () => (source === "sheet" ? "s_" : "w_") + crypto.randomUUID().replace(/-/g, ""), kind);
+    const res = applyImport(main, others, parcels, mode, today, year, () => (source === "sheet" ? "s_" : "w_") + crypto.randomUUID().replace(/-/g, ""), kind, true);   // Shopee: một mã đơn = một kiện hoàn, lấy dữ liệu mới nhất (06/12/2026)
 
     const now = Date.now();
     let written = 0, superseded = 0;

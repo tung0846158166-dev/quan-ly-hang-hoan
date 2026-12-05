@@ -417,8 +417,22 @@ describe("nhập từ Google Sheet (cloud tự đối chiếu, cùng bộ gộp 
     expect(ps[0].items[0].qty).toBe(1);
   });
 
-  it("kiện A/B cùng mã đơn khác mã vận đơn là hai dòng; mã chung khớp nhiều kiện -> KHÔNG đổi, ghi vào danh sách cần kiểm tra", async () => {
-    await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000201" }), sheetParcel({ returnOrderId: "", track: "SPXVN000000202" })]);
+  it("Shopee: cùng mã đơn khác mã vận đơn là MỘT kiện (sàn đổi mã, lấy dữ liệu mới nhất, mã cũ vẫn quét ra) (06/12/2026)", async () => {
+    await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000211", platformStatus: "Đang xử lý" })]);
+    await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000212", platformStatus: "Đã về shop" })]);
+    let ps = await all();
+    expect(ps).toHaveLength(1);
+    expect(ps[0]).toMatchObject({ track: "SPXVN000000212", platformStatus: "Đã về shop" });
+    expect(ps[0].trackingCodes).toContain("SPXVN000000211");
+    // Sheet gửi lại dòng mã cũ: dữ liệu cũ, không ghi đè
+    await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000211", platformStatus: "Đang xử lý" })]);
+    ps = await all();
+    expect(ps).toHaveLength(1);
+    expect(ps[0]).toMatchObject({ track: "SPXVN000000212", platformStatus: "Đã về shop" });
+  });
+
+  it("mã chung khớp nhiều kiện -> KHÔNG đổi, ghi vào danh sách cần kiểm tra", async () => {
+    await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000201" }), sheetParcel({ orderId: "261121OTHER", returnOrderId: "", track: "SPXVN000000202" })]);
     expect(await all()).toHaveLength(2);
     // hai kiện cùng liên kết tường minh tới một mã -> mã đó khớp cả hai
     const ps = await all();
@@ -433,7 +447,7 @@ describe("nhập từ Google Sheet (cloud tự đối chiếu, cùng bộ gộp 
 
   it("lịch sử đồng bộ: các lô gửi liền nhau gộp thành MỘT lượt, có số thêm/cập nhật; máy nào cũng xem được (token thiết bị)", async () => {
     await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000401" })]);
-    await sendSheet([sheetParcel({ returnOrderId: "", track: "SPXVN000000402" }), sheetParcel({ returnOrderId: "", track: "SPXVN000000401", platformStatus: "Đã về shop" })]);
+    await sendSheet([sheetParcel({ orderId: "261121LOG2", returnOrderId: "", track: "SPXVN000000402" }), sheetParcel({ returnOrderId: "", track: "SPXVN000000401", platformStatus: "Đã về shop" })]);
     await call("POST", "/import", { source: "file", parcels: [] }, owner);
     expect((await call("GET", "/import/log", undefined, undefined)).status).toBe(401);
     const log = await call("GET", "/import/log", undefined, phoneA);
@@ -1362,18 +1376,38 @@ describe("Shopee đổi mã vận đơn hoàn khi nạp (30/11/2026)", () => {
 });
 
 describe("gộp cặp Shopee đổi mã đang có (30/11/2026)", () => {
-  it("cùng mã đơn + lúc yêu cầu + sản phẩm: giữ bản mã mới, mã cũ vào trackingCodes, bản cũ xóa mềm; khác lúc yêu cầu thì từ chối", async () => {
+  it("cùng mã đơn + lúc yêu cầu + sản phẩm: giữ bản mã mới, mã cũ vào trackingCodes, bản cũ xóa mềm", async () => {
     await importParcels([
       parcel("o1", { orderId: "2611000TEST010", track: "SPXVN000000921", returnDate: "25/11/2026 14:59" }),
       parcel("n1", { orderId: "2611000TEST010", track: "SPXVN000000922", returnDate: "25/11/2026 14:59" }),
       parcel("x9", { orderId: "2611000TEST010", track: "SPXVN000000923", returnDate: "28/11/2026 10:00" }),
     ]);
     const op = (id: string, from: string) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "absorb", id, from }] }, owner);
-    expect((await op("n1", "x9")).data.results[0].ok).toBe(false);
     expect((await op("n1", "o1")).data.results[0].ok).toBe(true);
+    // 06/12/2026: Shopee cùng mã đơn + cùng loại = cùng kiện, kể cả khác lúc yêu cầu; dữ liệu kho của bản thừa chuyển sang bản giữ
+    expect((await op("n1", "x9")).data.results[0].ok).toBe(true);
     const ch = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel");
     expect(ch.find((c) => c.parcel.id === "n1").parcel.trackingCodes).toContain("SPXVN000000921");
     expect(ch.find((c) => c.parcel.id === "o1").parcel.isDeleted).toBe(true);
+  }, 60000);
+
+  it("Shopee cùng mã đơn (06/12/2026): gộp cả khi bản thừa đã nhận -> bản giữ nhận trạng thái + ngày nhận; khác mã đơn / đơn hủy thì từ chối", async () => {
+    await importParcels([
+      parcel("k1", { orderId: "2612000TEST020", track: "SPXVN000000931", returnDate: "01/12/2026 10:00" }),
+      parcel("s1", { orderId: "2612000TEST020", track: "SPXVN000000932", returnDate: "02/12/2026 10:00", items: [{ product: "Khác tên", color: "", size: "", qty: 1, returnedQty: 0 }] }),
+      parcel("z1", { orderId: "2612000TEST021", track: "SPXVN000000933" }),
+    ]);
+    await scan(phoneA, "SPXVN000000932");
+    const op = (id: string, from: string, token = owner) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "absorb", id, from }] }, token);
+    expect((await op("k1", "z1")).data.results[0].ok).toBe(false);
+    expect((await op("k1", "s1", phoneA)).data.results[0].ok).toBe(false);
+    expect((await op("k1", "s1")).data.results[0].ok).toBe(true);
+    const ch = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel");
+    const k = ch.find((c) => c.parcel.id === "k1").parcel;
+    expect(k.status).toBe("Hàng đã trả");
+    expect(k.recvDate).not.toBe("");
+    expect(k.trackingCodes).toContain("SPXVN000000932");
+    expect(ch.find((c) => c.parcel.id === "s1").parcel.isDeleted).toBe(true);
   }, 60000);
 });
 

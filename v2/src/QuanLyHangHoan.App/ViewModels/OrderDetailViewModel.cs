@@ -83,7 +83,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         PreOrder = Dash(order.PreOrder);
         PriceFormatted = order.Price > 0 ? string.Format(ViCulture, "{0:N0} đ", order.Price) : "—";
 
-        var arrivedAt = AlertThresholds.TryParseVietnamDateTime(order.ReturnedAt);
+        var arrivedAt = AlertThresholds.AlertAnchor(order);
         AlertLevel = AlertThresholds.EvaluateOrder(order, now, AlertThresholds.MainPolicy);
         var elapsedText = arrivedAt is not null ? FormatElapsed(now - arrivedAt.Value) : string.Empty;
         AlertText = AlertLevel switch

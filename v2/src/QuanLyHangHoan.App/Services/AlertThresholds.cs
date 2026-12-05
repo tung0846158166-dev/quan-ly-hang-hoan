@@ -98,6 +98,10 @@ public static class AlertThresholds
     {
         var arrived = TryParseVietnamDateTime(order.ReturnedAt);
         if (arrived is not null) return arrived;
+        // 06/12/2026: đơn Shopee nạp từ app cũ để giờ về shop trong dữ liệu gốc (rawDetails.returnSuccessTime), cột returnedAt trống
+        // -> trước đây không tính Vàng/Đỏ. Đọc như điện thoại (PhoneSnapshot.ArrivedAt), gồm cả kiểu "giờ trước ngày" của Salework.
+        var raw = QuanLyHangHoan.Data.Sync.PhoneSnapshot.ArrivedAt(order);
+        if (raw is not null) return raw;
         return IsCancelledOrder(order) ? TryParseVietnamDateTime(order.ReturnDate) : null;
     }
 

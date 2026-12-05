@@ -193,6 +193,16 @@ final class CloudActionsTests: XCTestCase {
         XCTAssertEqual(api.aiEndpoints(old, groqModels: "g1", geminiModels: "m1").map { $0.provider }, ["groq", "gemini"])
     }
 
+    /// 06/12/2026: cloud thêm nhà cung cấp mới (xkiro) -> iPhone dùng luôn theo thứ tự cloud, không cần cập nhật app.
+    func testNewCloudProviderIsUsedWithoutAppUpdate() async throws {
+        let t = Transport { _ in (200, #"{"xkiro":true,"groq":true,"gemini":false,"nvidia":false,"cloudflare":false,"order":["xkiro","groq","newx"],"models":{"xkiro":"qwen/a:free, qwen/b:free","groq":"gq/b"},"timeoutSec":25}"#) }
+        let api = try CloudAPI(baseURL: "https://a.workers.dev", token: "tok", transport: t)
+        let st = try await api.aiStatus()
+        XCTAssertTrue(st.any)
+        let eps = api.aiEndpoints(st, groqModels: "g", geminiModels: "m")
+        XCTAssertEqual(eps.map { $0.label }, ["xkiro/qwen/a:free", "xkiro/qwen/b:free", "groq/gq/b"])
+    }
+
     func testRetiredNvidiaAndCloudflareModelsAreDropped() {
         XCTAssertEqual(AIEndpoint.cleanModels(provider: "nvidia", "meta/llama-3.3-70b-instruct"), AIEndpoint.defaultNvidiaModels)
         XCTAssertEqual(AIEndpoint.cleanModels(provider: "cloudflare", "@cf/meta/llama-3.3-70b-instruct-fp8-fast, @cf/openai/gpt-oss-120b"), "@cf/openai/gpt-oss-120b")

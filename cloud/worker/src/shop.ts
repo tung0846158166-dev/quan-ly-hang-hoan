@@ -169,7 +169,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/ai/status") return this.aiStatus();
     if (m === "PUT" && path === "/admin/ai-config") { this.requireOwner(dev); return this.putAiConfig(await this.body(req)); }
     if (path.startsWith("/admin/transfer/")) { this.requireOwner(dev); return this.transfer(req, url, path.slice("/admin/transfer/".length)); }
-    const ai = /^\/ai\/(groq|gemini|nvidia|cloudflare)\/chat\/completions$/.exec(path);
+    const ai = /^\/ai\/(xkiro|groq|gemini|nvidia|cloudflare)\/chat\/completions$/.exec(path);
     if (m === "POST" && ai) return this.aiProxy(req, ai[1] as AiProvider);
     if (m === "PUT" && path.startsWith("/photos/")) return this.putPhoto(req, url, decodeURIComponent(path.slice("/photos/".length)), dev);
     if (m === "GET" && path.startsWith("/photos/")) return this.getPhoto(url, decodeURIComponent(path.slice("/photos/".length)));
@@ -1198,7 +1198,7 @@ export class ShopDO extends DurableObject<Env> {
   private aiStatus(): Response {
     const cfg = this.aiConfig();
     return json({
-      groq: !!this.env.GROQ_API_KEY, gemini: !!this.env.GEMINI_API_KEY, nvidia: !!this.env.NVIDIA_API_KEY, cloudflare: !!this.workersAiBinding(),
+      xkiro: !!this.env.XKIRO_API_KEY, groq: !!this.env.GROQ_API_KEY, gemini: !!this.env.GEMINI_API_KEY, nvidia: !!this.env.NVIDIA_API_KEY, cloudflare: !!this.workersAiBinding(),
       usedToday: this.aiUsedToday(), dailyLimit: this.aiLimit(),
       // cấu hình chung: app mới làm theo (thứ tự dự phòng, mô hình, thời gian chờ); app cũ bỏ qua các trường này
       order: cfg.order, models: cfg.models, timeoutSec: cfg.timeoutSec,
@@ -1224,7 +1224,7 @@ export class ShopDO extends DurableObject<Env> {
    * sang `/v1/ai/<nhà-cung-cấp>` và dùng token thiết bị thay cho khóa API. Không ghi lại nội dung hỏi/đáp (chỉ đếm số lần gọi trong ngày).
    */
   private async aiProxy(req: Request, provider: AiProvider): Promise<Response> {
-    const key = provider === "groq" ? this.env.GROQ_API_KEY : provider === "gemini" ? this.env.GEMINI_API_KEY
+    const key = provider === "xkiro" ? this.env.XKIRO_API_KEY : provider === "groq" ? this.env.GROQ_API_KEY : provider === "gemini" ? this.env.GEMINI_API_KEY
       : provider === "nvidia" ? this.env.NVIDIA_API_KEY : (this.workersAiBinding() ? "binding" : undefined);
     if (!key) return fail(503, "ai_not_configured", "Chưa cấu hình khóa AI trên cloud (chủ cửa hàng đặt khóa bằng wrangler secret put).");
     if (this.aiUsedToday() >= this.aiLimit())
@@ -1457,8 +1457,9 @@ function mergeImport(existing: Parcel, incoming: Parcel, edited: ReadonlySet<str
 }
 
 /** Nhà cung cấp AI của cổng AI (đều theo chuẩn OpenAI). Dự phòng: Groq -> Google -> NVIDIA NIM -> Cloudflare Workers AI (chủ dự án 26/11/2026). */
-type AiProvider = "groq" | "gemini" | "nvidia" | "cloudflare";
+type AiProvider = "xkiro" | "groq" | "gemini" | "nvidia" | "cloudflare";
 const AI_BASE: Record<Exclude<AiProvider, "cloudflare">, string> = {
+  xkiro: "https://api.xkiro.com/v1",
   groq: "https://api.groq.com/openai/v1",
   gemini: "https://generativelanguage.googleapis.com/v1beta/openai",
   nvidia: "https://integrate.api.nvidia.com/v1",

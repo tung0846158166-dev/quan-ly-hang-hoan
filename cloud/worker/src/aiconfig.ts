@@ -1,13 +1,15 @@
 // Cấu hình AI CHUNG cho mọi máy, lưu trên cloud (chủ dự án 26/11/2026): thứ tự dự phòng, danh sách mô hình, thời gian chờ.
 // Đổi ở đây (PUT /admin/ai-config) là mọi máy theo, không cần cài lại app. Gemini chậm (~50 giây) nên để cuối.
-export type AiProviderName = "groq" | "gemini" | "nvidia" | "cloudflare";
-export const AI_PROVIDERS: AiProviderName[] = ["groq", "gemini", "nvidia", "cloudflare"];
+export type AiProviderName = "xkiro" | "groq" | "gemini" | "nvidia" | "cloudflare";
+export const AI_PROVIDERS: AiProviderName[] = ["xkiro", "groq", "gemini", "nvidia", "cloudflare"];
 
 export interface AiConfig { order: AiProviderName[]; models: Record<AiProviderName, string>; timeoutSec: number }
 
 export const DEFAULT_AI_CONFIG: AiConfig = {
-  order: ["groq", "nvidia", "cloudflare", "gemini"],
+  // xKiro (06/12/2026, chủ dự án thêm): mô hình miễn phí gọi công cụ được (thử thật 4-6 giây), dùng trước
+  order: ["xkiro", "groq", "nvidia", "cloudflare", "gemini"],
   models: {
+    xkiro: "qwen/qwen3.8-max:free, qwen/qwen3.7-flash:free",
     groq: "openai/gpt-oss-120b, qwen/qwen3.8-27b, openai/gpt-oss-20b",
     nvidia: "nvidia/nemotron-3-ultra-550b-a55b, nvidia/nemotron-3.5-lightning-30b-a3b",
     cloudflare: "@cf/openai/gpt-oss-120b, @cf/meta/llama-4-scout-17b-16e-instruct",

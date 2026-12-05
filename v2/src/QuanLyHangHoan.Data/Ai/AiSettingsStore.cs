@@ -5,7 +5,8 @@ namespace QuanLyHangHoan.Data.Ai;
 
 /// <summary>Cổng AI của cloud: địa chỉ API (".../v1"), token thiết bị, nhà cung cấp nào đã có khóa trên cloud.</summary>
 public sealed record CloudAiAccess(string ApiBase, string Token, bool Groq, bool Gemini, bool Nvidia = false, bool Cloudflare = false,
-    IReadOnlyList<string>? Order = null, IReadOnlyDictionary<string, string>? Models = null, int TimeoutSec = 0);
+    IReadOnlyList<string>? Order = null, IReadOnlyDictionary<string, string>? Models = null, int TimeoutSec = 0,
+    IReadOnlyDictionary<string, bool>? Enabled = null);
 
 /// <summary>
 /// Lưu khóa API và danh sách mô hình trên máy, cho từng nhà cung cấp (groq, gemini). Khóa được mã hóa bằng DPAPI
@@ -53,7 +54,7 @@ public sealed class AiSettingsStore
     }
 
     public bool HasKey => CloudMode
-        ? Cloud is { } c && (c.Groq || c.Gemini || c.Nvidia || c.Cloudflare)
+        ? Cloud is { } c && (c.Groq || c.Gemini || c.Nvidia || c.Cloudflare || (c.Enabled?.Values.Any(v => v) ?? false))
         : LoadKey(Groq) is not null || LoadKey(Gemini) is not null || LoadKey(Nvidia) is not null;
     public bool HasKeyFor(string provider) => LoadKey(provider) is not null;
 
@@ -128,10 +129,12 @@ public sealed class AiSettingsStore
             var order = c.Order is { Count: > 0 } o ? o : new[] { Groq, Gemini, Nvidia, Cloudflare };
             foreach (var p in order)
             {
-                var on = p switch { Groq => c.Groq, Gemini => c.Gemini, Nvidia => c.Nvidia, Cloudflare => c.Cloudflare, _ => false };
+                var on = c.Enabled is not null && c.Enabled.TryGetValue(p, out var e) ? e
+                    : p switch { Groq => c.Groq, Gemini => c.Gemini, Nvidia => c.Nvidia, Cloudflare => c.Cloudflare, _ => false };
                 if (!on) continue;
                 var models = c.Models is not null && c.Models.TryGetValue(p, out var m) && !string.IsNullOrWhiteSpace(m) ? m : LoadModel(p);
-                var fallback = p switch { Groq => AiChatService.DefaultModel, Gemini => AiChatService.FallbackGeminiModel, Nvidia => AiChatService.DefaultNvidiaModels, _ => AiChatService.DefaultCloudflareModels };
+                var fallback = p switch { Groq => AiChatService.DefaultModel, Gemini => AiChatService.FallbackGeminiModel, Nvidia => AiChatService.DefaultNvidiaModels, Cloudflare => AiChatService.DefaultCloudflareModels, _ => "" };
+                if (fallback.Length == 0 && (c.Models is null || !c.Models.ContainsKey(p))) continue;   // nhà cung cấp mới mà cloud không gửi mô hình: bỏ qua
                 list.AddRange(AiChatService.BuildEndpoints(p, b + "/ai/" + p, c.Token, models, fallback));
             }
             return list;

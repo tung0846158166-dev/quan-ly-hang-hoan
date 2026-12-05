@@ -1,3 +1,3 @@
-Bản 2.5.10:
-- Tìm kiếm: danh sách kết quả và cửa sổ chi tiết mở từ đó luôn hiện trạng thái mới nhất (trước đây đổi trạng thái xong vẫn hiện "Chưa trả")
-- Tìm kiếm: bấm chuột phải thao tác đơn thì danh sách vẫn mở, không nhảy về bảng đơn
+Bản 2.5.11:
+- Trợ lý AI: dùng được nhà cung cấp mới cloud bật (xKiro); sau này cloud thêm nhà cung cấp khác cũng không cần cập nhật app
+- Tìm kiếm: kết quả và cửa sổ chi tiết luôn hiện trạng thái mới nhất; bấm chuột phải thao tác không đóng danh sách

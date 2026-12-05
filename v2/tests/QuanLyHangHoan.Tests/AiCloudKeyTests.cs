@@ -27,6 +27,20 @@ public sealed class AiCloudKeyTests : IDisposable
     }
 
     [Fact]
+    public void New_provider_from_cloud_status_is_used_without_app_update()
+    {
+        // 06/12/2026: cloud thêm xkiro -> app dùng theo thứ tự cloud, không cần sửa app
+        var st = QuanLyHangHoan.Data.Cloud.CloudApi.ParseAiStatus(System.Text.Json.Nodes.JsonNode.Parse(
+            """{"xkiro":true,"groq":true,"gemini":false,"nvidia":false,"cloudflare":false,"order":["xkiro","groq","newx"],"models":{"xkiro":"qwen/a:free, qwen/b:free","groq":"g1"}}""")!);
+        var s = new AiSettingsStore(_dir);
+        s.UseCloud(() => new CloudAiAccess("https://x.workers.dev/v1", "tok", st.Groq, st.Gemini, st.Nvidia, st.Cloudflare, st.Order, st.Models, st.TimeoutSec, st.Enabled));
+        var eps = s.BuildEndpoints();
+        Assert.Equal(new[] { "xkiro", "xkiro", "groq" }, eps.Select(e => e.Provider).ToArray());
+        Assert.Equal("https://x.workers.dev/v1/ai/xkiro", eps[0].BaseUrl);
+        Assert.Equal("qwen/a:free", eps[0].Model);
+    }
+
+    [Fact]
     public void Only_providers_configured_on_the_cloud_are_used()
     {
         var s = new AiSettingsStore(_dir);

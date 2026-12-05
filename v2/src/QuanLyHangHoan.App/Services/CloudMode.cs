@@ -118,7 +118,7 @@ public sealed class CloudMode : IDisposable
         try
         {
             var st = await api.AiStatusAsync().ConfigureAwait(false);
-            AiAccess = new QuanLyHangHoan.Data.Ai.CloudAiAccess(api.BaseUrl, token, st.Groq, st.Gemini, st.Nvidia, st.Cloudflare, st.Order, st.Models, st.TimeoutSec);
+            AiAccess = new QuanLyHangHoan.Data.Ai.CloudAiAccess(api.BaseUrl, token, st.Groq, st.Gemini, st.Nvidia, st.Cloudflare, st.Order, st.Models, st.TimeoutSec, st.Enabled);
             AiAccessChanged?.Invoke();
         }
         catch (CloudApiException) { }

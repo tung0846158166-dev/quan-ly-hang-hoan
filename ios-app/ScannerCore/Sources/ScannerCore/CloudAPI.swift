@@ -280,7 +280,8 @@ public final class CloudAPI {
         return CloudAIStatus(groq: o["groq"] as? Bool ?? false, gemini: o["gemini"] as? Bool ?? false,
                              nvidia: o["nvidia"] as? Bool ?? false, cloudflare: o["cloudflare"] as? Bool ?? false,
                              order: (o["order"] as? [String]) ?? [], models: (o["models"] as? [String: String]) ?? [:],
-                             timeoutSec: (o["timeoutSec"] as? NSNumber)?.intValue ?? 0)
+                             timeoutSec: (o["timeoutSec"] as? NSNumber)?.intValue ?? 0,
+                             extra: Dictionary(uniqueKeysWithValues: ((o["order"] as? [String]) ?? []).map { ($0, o[$0] as? Bool ?? false) }))
     }
 
     /// Chuỗi mô hình AI đi qua cổng AI của cloud: dùng NGUYÊN logic gọi AI, chỉ đổi địa chỉ gốc và dùng token thiết bị thay khóa API.
@@ -294,10 +295,12 @@ public final class CloudAPI {
         let local = ["groq": groqModels, "gemini": geminiModels, "nvidia": nvidiaModels, "cloudflare": cloudflareModels]
         let fallback = ["groq": "openai/gpt-oss-120b", "gemini": AIEndpoint.fallbackGeminiModel,
                         "nvidia": AIEndpoint.defaultNvidiaModels, "cloudflare": AIEndpoint.defaultCloudflareModels]
-        let enabled = ["groq": st.groq, "gemini": st.gemini, "nvidia": st.nvidia, "cloudflare": st.cloudflare]
+        // nhà cung cấp mới cloud thêm (vd xkiro, 06/12/2026) dùng luôn, không cần cập nhật app
+        let enabled = st.extra.merging(["groq": st.groq, "gemini": st.gemini, "nvidia": st.nvidia, "cloudflare": st.cloudflare]) { _, known in known }
         var out: [AIEndpoint] = []
         for p in order where enabled[p] == true {
             let models = (st.models[p]?.isEmpty == false ? st.models[p] : nil) ?? local[p] ?? ""
+            if models.isEmpty && fallback[p] == nil { continue }
             out += AIEndpoint.build(provider: p, baseURL: baseURL + "/ai/" + p, apiKey: t, models: models, fallbackModel: fallback[p] ?? "")
         }
         return out
@@ -339,12 +342,14 @@ public struct CloudAIStatus: Equatable {
     public let order: [String]
     public let models: [String: String]
     public let timeoutSec: Int
+    /// Mọi nhà cung cấp cloud báo có khóa, theo tên (kể cả tên mới).
+    public let extra: [String: Bool]
     public init(groq: Bool, gemini: Bool, nvidia: Bool = false, cloudflare: Bool = false,
-                order: [String] = [], models: [String: String] = [:], timeoutSec: Int = 0) {
+                order: [String] = [], models: [String: String] = [:], timeoutSec: Int = 0, extra: [String: Bool] = [:]) {
         self.groq = groq; self.gemini = gemini; self.nvidia = nvidia; self.cloudflare = cloudflare
-        self.order = order; self.models = models; self.timeoutSec = timeoutSec
+        self.order = order; self.models = models; self.timeoutSec = timeoutSec; self.extra = extra
     }
-    public var any: Bool { groq || gemini || nvidia || cloudflare }
+    public var any: Bool { groq || gemini || nvidia || cloudflare || extra.values.contains(true) }
 }
 
 /// Một bản gợi ý AI theo khung giờ. `at`: mili giây Unix; byAi=false: bản viết theo quy tắc (AI lỗi/hết lượt).

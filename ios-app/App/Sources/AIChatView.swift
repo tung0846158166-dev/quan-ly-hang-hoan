@@ -169,7 +169,7 @@ final class AIChatViewModel: ObservableObject {
     /// Chế độ cloud: tóm tắt thứ tự dự phòng do cloud quản lý.
     var cloudOrderSummary: String {
         guard usesCloud, let c = cloudAI, !c.order.isEmpty else { return "" }
-        let names = ["groq": "Groq", "gemini": "Google", "nvidia": "NVIDIA", "cloudflare": "Cloudflare"]
+        let names = ["xkiro": "xKiro", "groq": "Groq", "gemini": "Google", "nvidia": "NVIDIA", "cloudflare": "Cloudflare"]
         return "Thứ tự dự phòng: " + c.order.map { names[$0] ?? $0 }.joined(separator: " → ")
             + (c.timeoutSec > 0 ? ". Mỗi mô hình chờ tối đa \(c.timeoutSec) giây." : ".")
     }

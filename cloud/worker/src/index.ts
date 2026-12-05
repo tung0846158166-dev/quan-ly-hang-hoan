@@ -17,6 +17,8 @@ export interface Env {
   GEMINI_API_KEY?: string;
   /** Khóa NVIDIA NIM (build.nvidia.com), tuyến AI dự phòng cuối: `wrangler secret put NVIDIA_API_KEY`. */
   NVIDIA_API_KEY?: string;
+  /** Khóa xKiro (api.xkiro.com, chuẩn OpenAI): `wrangler secret put XKIRO_API_KEY`. */
+  XKIRO_API_KEY?: string;
   /** Cloudflare Workers AI gắn thẳng vào Worker (wrangler.jsonc "ai": { "binding": "AI" }), không cần token. */
   AI?: Ai;
   /** "1" = tắt Workers AI (chỉ dùng khi chạy thử cục bộ). */

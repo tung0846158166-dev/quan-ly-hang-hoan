@@ -156,7 +156,10 @@ public sealed class CloudApi
         if (r["models"] is JsonObject m)
             foreach (var kv in m) if (kv.Value is JsonValue v && v.TryGetValue<string>(out var str)) models[kv.Key] = str;
         var t = r["timeoutSec"] is JsonValue tv && tv.TryGetValue<double>(out var d) ? (int)d : 0;
-        return new CloudAiStatus(B(r["groq"]), B(r["gemini"]), B(r["nvidia"]), B(r["cloudflare"]), order, models, t);
+        // mọi nhà cung cấp cloud báo có khóa (kể cả tên mới như xkiro): app không cần cập nhật khi cloud thêm nhà cung cấp (06/12/2026)
+        var enabled = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var p in order.Concat(new[] { "groq", "gemini", "nvidia", "cloudflare" })) enabled[p] = B(r[p]);
+        return new CloudAiStatus(B(r["groq"]), B(r["gemini"]), B(r["nvidia"]), B(r["cloudflare"]), order, models, t, enabled);
     }
 
     // ---- đồng bộ
@@ -345,4 +348,4 @@ public sealed record CloudAiDigest(long Id, long At, string Slot, string Text, b
 
 /// <summary>Trạng thái + cấu hình AI chung trên cloud (thứ tự dự phòng, mô hình, thời gian chờ; cloud cũ không có thì rỗng/0).</summary>
 public sealed record CloudAiStatus(bool Groq, bool Gemini, bool Nvidia, bool Cloudflare,
-    IReadOnlyList<string> Order, IReadOnlyDictionary<string, string> Models, int TimeoutSec);
+    IReadOnlyList<string> Order, IReadOnlyDictionary<string, string> Models, int TimeoutSec, IReadOnlyDictionary<string, bool>? Enabled = null);

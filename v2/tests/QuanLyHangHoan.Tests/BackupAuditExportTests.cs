@@ -71,7 +71,7 @@ public sealed class BackupAuditExportTests : IDisposable
     }
 
     [Fact]
-    public void Run_if_due_skips_a_fresh_backup_and_prunes_only_old_files_keeping_the_newest_three()
+    public void Run_if_due_skips_a_fresh_backup_and_prunes_only_old_files_keeping_the_newest_two()
     {
         Assert.NotNull(BackupService.RunIfDue(Db, Bk, 2, 7, Now));
         Assert.Null(BackupService.RunIfDue(Db, Bk, 2, 7, Now.AddHours(1)));        // chưa đến hạn
@@ -83,27 +83,27 @@ public sealed class BackupAuditExportTests : IDisposable
         File.WriteAllText(Path.Combine(Bk, "data-khong-hop-le.db"), "x");
 
         var removed = BackupService.Prune(Bk, 7, Now.AddHours(3));
-        Assert.Equal(3, removed);                                                    // 6 bản - giữ 3 mới nhất = chỉ xóa bản quá hạn nằm ngoài 3 mới nhất
+        Assert.Equal(4, removed);                                                    // 6 bản, giữ tối đa 2 mới nhất
         Assert.True(File.Exists(Path.Combine(Bk, "ghi-chu-cua-toi.txt")));           // không đụng tệp lạ
         Assert.True(File.Exists(Path.Combine(Bk, "data-khong-hop-le.db")));
-        Assert.Equal(3, BackupService.List(Bk).Count);
+        Assert.Equal(2, BackupService.List(Bk).Count);
     }
 
     [Fact]
-    public void Prune_never_goes_below_three_even_if_all_are_old()
+    public void Prune_never_goes_below_two_even_if_all_are_old()
     {
         foreach (var d in new[] { 40, 50, 60, 70 }) BackupService.Backup(Db, Bk, Now.AddDays(-d));
         BackupService.Prune(Bk, 1, Now);
-        Assert.Equal(3, BackupService.List(Bk).Count);
+        Assert.Equal(2, BackupService.List(Bk).Count);
     }
 
     [Fact]
-    public void Prune_caps_automatic_backups_at_five_even_when_all_are_fresh()
+    public void Prune_caps_automatic_backups_at_two_even_when_all_are_fresh()
     {
         // chủ dự án 26/11/2026: 1 ngày đã 6 GB vì mỗi lần nhập tệp + mỗi 2 giờ đều tạo bản mới, không giới hạn số bản
         for (var h = 0; h < 8; h++) BackupService.Backup(Db, Bk, Now.AddHours(-h));
         File.WriteAllText(Path.Combine(Bk, "truoc-chuyen-cloud-20261126.db"), "bản thủ công");
-        Assert.Equal(3, BackupService.Prune(Bk, 7, Now));
+        Assert.Equal(6, BackupService.Prune(Bk, 7, Now));
         var left = BackupService.List(Bk);
         Assert.Equal(BackupService.MaxKeep, left.Count);
         Assert.Equal(Now, left[0].Time);                                              // giữ bản MỚI nhất

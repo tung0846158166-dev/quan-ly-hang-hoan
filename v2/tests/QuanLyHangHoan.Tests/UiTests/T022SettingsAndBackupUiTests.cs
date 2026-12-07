@@ -168,9 +168,11 @@ public sealed class T022SettingsAndBackupUiTests : IDisposable
         var one = Assert.Single(real.List());
         Assert.True(one.Bytes > 0);
 
-        real.ApplySchedule(true, everyHours: 2, keepDays: 7);
+        real.ApplySchedule(true, everyHours: 2, keepDays: 7);        // dưới 6 giờ được nâng lên 6 (mỗi bản ~200 MB)
         Assert.Null(real.Tick());                                    // bản mới nhất còn mới (< 2 giờ)
         now = Now.AddHours(3);
+        Assert.Null(real.Tick());                                    // 3 giờ: chưa đủ 6 giờ
+        now = Now.AddHours(7);
         var due = real.Tick();
         Assert.True(due?.Ok);
         Assert.Equal(2, real.List().Count);

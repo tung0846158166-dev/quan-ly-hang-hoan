@@ -72,7 +72,7 @@ public sealed class SqliteBackupController : IBackupController
         lock (_gate)
         {
             _enabled = enabled;
-            _every = Math.Clamp(everyHours, 1, 24);
+            _every = Math.Clamp(everyHours, 6, 24);
             _keep = Math.Clamp(keepDays, 1, 90);
             _timer?.Dispose();
             _timer = null;

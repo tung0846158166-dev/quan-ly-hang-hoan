@@ -13,7 +13,7 @@ public sealed record BackupEntry(string Path, string Name, DateTime Time, long B
 /// </summary>
 public static class BackupService
 {
-    public const int MinKeep = 3;
+    public const int MinKeep = 2;
     private const string Prefix = "data-";
 
     public static string DefaultDir(string dbPath) =>
@@ -66,7 +66,7 @@ public static class BackupService
     }
 
     /// <summary>Số bản sao lưu tự động tối đa được giữ (chủ dự án 26/11/2026: mỗi bản ~175 MB, không giới hạn thì 1 ngày đã 6 GB).</summary>
-    public const int MaxKeep = 5;
+    public const int MaxKeep = 2;   // 07/12/2026: cloud là nguồn gốc + sao lưu cloud hằng ngày => 2 bản là đủ (trước 5)
 
     /// <summary>
     /// Giữ tối đa <see cref="MaxKeep"/> bản mới nhất; trong số đó bản quá `keepDays` ngày cũng bị xóa, nhưng luôn còn ít nhất

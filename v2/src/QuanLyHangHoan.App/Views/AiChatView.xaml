@@ -295,44 +295,66 @@
                     <Border Grid.Column="1" HorizontalAlignment="Left" CornerRadius="6,18,18,18" Padding="16,12"
                             Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1">
                         <StackPanel Orientation="Horizontal">
+                            <!-- chấm nhảy CHỈ chạy khi đang hiện (trước: chạy mãi từ lúc mở app dù ẩn => vẽ lại 60 lần/giây, ăn CPU, gây lag) -->
                             <Ellipse Width="7" Height="7" Fill="#8B5CF6" Margin="2,0">
                                 <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
-                                <Ellipse.Triggers>
-                                    <EventTrigger RoutedEvent="Loaded">
-                                        <BeginStoryboard>
-                                            <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0">
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
-                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                </Ellipse.Triggers>
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Style.Triggers>
+                                            <Trigger Property="IsVisible" Value="True">
+                                                <Trigger.EnterActions>
+                                                    <BeginStoryboard x:Name="Dot1">
+                                                        <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0">
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.EnterActions>
+                                                <Trigger.ExitActions><StopStoryboard BeginStoryboardName="Dot1" /></Trigger.ExitActions>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
                             </Ellipse>
                             <Ellipse Width="7" Height="7" Fill="#8B5CF6" Margin="2,0">
                                 <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
-                                <Ellipse.Triggers>
-                                    <EventTrigger RoutedEvent="Loaded">
-                                        <BeginStoryboard>
-                                            <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0.15">
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
-                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                </Ellipse.Triggers>
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Style.Triggers>
+                                            <Trigger Property="IsVisible" Value="True">
+                                                <Trigger.EnterActions>
+                                                    <BeginStoryboard x:Name="Dot2">
+                                                        <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0.15">
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.EnterActions>
+                                                <Trigger.ExitActions><StopStoryboard BeginStoryboardName="Dot2" /></Trigger.ExitActions>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
                             </Ellipse>
                             <Ellipse Width="7" Height="7" Fill="#8B5CF6" Margin="2,0">
                                 <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
-                                <Ellipse.Triggers>
-                                    <EventTrigger RoutedEvent="Loaded">
-                                        <BeginStoryboard>
-                                            <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0.3">
-                                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
-                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                </Ellipse.Triggers>
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Style.Triggers>
+                                            <Trigger Property="IsVisible" Value="True">
+                                                <Trigger.EnterActions>
+                                                    <BeginStoryboard x:Name="Dot3">
+                                                        <Storyboard RepeatBehavior="Forever" Duration="0:0:1.1" BeginTime="0:0:0.3">
+                                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)" From="0" To="-5" Duration="0:0:0.3" AutoReverse="True" />
+                                                            <DoubleAnimation Storyboard.TargetProperty="Opacity" From="1" To="0.45" Duration="0:0:0.3" AutoReverse="True" />
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </Trigger.EnterActions>
+                                                <Trigger.ExitActions><StopStoryboard BeginStoryboardName="Dot3" /></Trigger.ExitActions>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
                             </Ellipse>
                             <TextBlock Text="Đang tìm trong dữ liệu…" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
                         </StackPanel>

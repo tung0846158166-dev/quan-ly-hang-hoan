@@ -572,7 +572,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ScanReceiveVm.IsSoundEnabled = _sounds;
         _trayService.SetNotifyAlertsEnabled(_notifyAlerts);
         SettingsVm.SyncBackgroundSettings(_autoStart, _minimizeToTray, _notifyAlerts, _sounds);
-        SettingsVm.SyncBackupSettings(uiSettings.BackupEnabled, uiSettings.BackupEveryHours, uiSettings.BackupKeepDays);
+        SettingsVm.SyncBackupSettings(uiSettings.BackupEnabled, Math.Max(6, uiSettings.BackupEveryHours), uiSettings.BackupKeepDays);
         _backupController.ApplySchedule(uiSettings.BackupEnabled && !isDemoMode, uiSettings.BackupEveryHours, uiSettings.BackupKeepDays);
 
         // Khởi động vào màn hình lần trước (nếu hợp lệ), không thì về Trang chủ

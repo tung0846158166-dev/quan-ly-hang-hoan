@@ -24,7 +24,7 @@ public sealed partial class SettingsTabItem : ObservableObject
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private static readonly CultureInfo Vi = CultureInfo.GetCultureInfo("vi-VN");
-    public static readonly int[] EveryHoursOptions = { 1, 2, 4, 6, 12, 24 };
+    public static readonly int[] EveryHoursOptions = { 6, 12, 24 };   // mỗi bản ~200 MB: tối thiểu 6 giờ (07/12/2026)
     public static readonly int[] KeepDaysOptions = { 3, 7, 14, 30, 60, 90 };
 
     private readonly IBackupController _backup;

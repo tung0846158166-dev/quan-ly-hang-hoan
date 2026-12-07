@@ -52,6 +52,8 @@ export interface DigestStats {
   yellow: number; red: number; redOldestDays: number; redByCarrier: [string, number][];
   receivedToday: number; newOrdersPending: number; watchlist: number;
   ambiguous24h: number; topProducts7d: [string, number][];
+  /** khiếu nại "Đang xử lý" (kể cả đơn đã lưu trữ) + 5 đơn lâu nhất [mã đơn, số ngày]; mã đơn đang theo dõi (tối đa 8). Chỉ mã đơn, không dữ liệu khách. */
+  complaintsOpen: number; complaintsOldest: [string, number][]; watchlistCodes: string[];
 }
 
 const top = (m: Map<string, number>, n: number): [string, number][] => [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, n);
@@ -62,8 +64,18 @@ export function buildStats(parcels: Parcel[], nowMs: number, ambiguous24h: numbe
   const todayKey = new Date(nowMs + VN).toISOString().slice(0, 10);
   const byPlatform = new Map<string, number>(), redCarrier = new Map<string, number>(), products = new Map<string, number>();
   let pending = 0, yellow = 0, red = 0, redOldest = 0, receivedToday = 0, newPending = 0, watch = 0;
+  const complaints: [string, number][] = [], watchCodes: string[] = [];
+  for (const p of parcels) {
+    if (p.isDeleted) continue;
+    const code = p.orderId || p.track || p.id;
+    if (p.isWatchlist) { watch++; if (watchCodes.length < 8) watchCodes.push(code); }
+    if (p.complaintStatus === "Đang xử lý") {
+      const at = parseVnDate(p.complaintAt ?? "");
+      complaints.push([code, at === null ? 0 : Math.max(0, Math.floor((nowMs - at) / 86_400_000))]);
+    }
+  }
+  complaints.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   for (const p of live) {
-    if (p.isWatchlist) watch++;
     const r = parseVnDate(p.recvDate);
     if (r !== null && new Date(r + VN).toISOString().slice(0, 10) === todayKey) receivedToday++;
     const rd = parseVnDate(p.returnDate);
@@ -86,6 +98,7 @@ export function buildStats(parcels: Parcel[], nowMs: number, ambiguous24h: numbe
   return {
     slot: vnClock(nowMs), pending, pendingByPlatform: Object.fromEntries(byPlatform), yellow, red, redOldestDays: redOldest,
     redByCarrier: top(redCarrier, 3), receivedToday, newOrdersPending: newPending, watchlist: watch, ambiguous24h, topProducts7d: top(products, 5),
+    complaintsOpen: complaints.length, complaintsOldest: complaints.slice(0, 5), watchlistCodes: watchCodes,
   };
 }
 
@@ -96,6 +109,8 @@ export function ruleText(s: DigestStats): string {
   if (s.yellow > 0) lines.push(`• ${s.yellow} đơn VÀNG (12–24 giờ): nên nhận trong hôm nay.`);
   lines.push(`• Đang chờ nhận ${s.pending} đơn` + (Object.keys(s.pendingByPlatform).length ? ` (${Object.entries(s.pendingByPlatform).map(([k, v]) => `${k} ${v}`).join(", ")})` : "") + `; hôm nay đã nhận ${s.receivedToday}.`);
   if (s.newOrdersPending > 0) lines.push(`• ${s.newOrdersPending} đơn mới tạo tay/quét chưa nhận.`);
+  if (s.complaintsOpen > 0) lines.push(`• ${s.complaintsOpen} đơn khiếu nại đang xử lý, cần theo sát kết quả: ${s.complaintsOldest.map(([c, d]) => `${c} (${d} ngày)`).join(", ")}${s.complaintsOpen > s.complaintsOldest.length ? "…" : ""}.`);
+  if (s.watchlist > 0) lines.push(`• ${s.watchlist} đơn đang theo dõi: ${s.watchlistCodes.join(", ")}${s.watchlist > s.watchlistCodes.length ? "…" : ""}.`);
   if (s.ambiguous24h > 0) lines.push(`• ${s.ambiguous24h} trường hợp nhập nhằng trong 24 giờ qua cần kiểm tra tay.`);
   if (s.topProducts7d.length) lines.push(`• Hoàn nhiều 7 ngày qua: ${s.topProducts7d.slice(0, 3).map(([p, n]) => `${p} (${n})`).join("; ")}.`);
   return lines.join("\n");
@@ -112,8 +127,10 @@ export function digestMessages(s: DigestStats): { role: string; content: string 
       "yellow = đã về 12–24 giờ chưa nhận; pending = tổng kiện chưa nhận (gồm cả kiện còn đang trên đường hoàn về, chưa tới shop — không phải lỗi);",
       "redByCarrier = hãng vận chuyển của các kiện đỏ; receivedToday = kiện đã quét nhận hôm nay; newOrdersPending = đơn tạo tay/quét chưa nhận;",
       "ambiguous24h = mã khớp nhiều kiện cần người kiểm tra tay; topProducts7d = sản phẩm bị hoàn nhiều 7 ngày qua (gợi ý xem lại chất lượng/mô tả);",
-      "watchlist = đơn đang theo dõi.",
-      "Viết TIẾNG VIỆT, tối đa 5 dòng bắt đầu bằng \"• \", mỗi dòng một việc cụ thể kho nên làm ngay, ưu tiên đỏ rồi vàng.",
+      "watchlist/watchlistCodes = đơn chủ shop đánh dấu theo dõi; complaintsOpen/complaintsOldest = đơn đang khiếu nại sàn chưa có kết quả ([mã đơn, số ngày từ lúc khiếu nại]).",
+      "BẮT BUỘC có 1 dòng nhắc khiếu nại (nêu mã đơn + số ngày, nhắc kiểm tra kết quả/bổ sung bằng chứng trên sàn) nếu complaintsOpen > 0,",
+      "và 1 dòng nhắc đơn theo dõi (nêu mã đơn) nếu watchlist > 0.",
+      "Viết TIẾNG VIỆT, tối đa 6 dòng bắt đầu bằng \"• \", mỗi dòng một việc cụ thể kho nên làm ngay, ưu tiên đỏ rồi vàng.",
       "Chỉ dùng số liệu được đưa, không bịa. Không chào hỏi, không kết luận.",
     ].join(" ") },
     { role: "user", content: `Số liệu lúc ${s.slot}:\n${JSON.stringify(s)}` },

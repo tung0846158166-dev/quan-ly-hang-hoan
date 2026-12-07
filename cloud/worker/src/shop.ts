@@ -1346,7 +1346,9 @@ export class ShopDO extends DurableObject<Env> {
    */
   async runDigest(): Promise<{ id: number; at: number; slot: string; text: string; byAi: boolean }> {
     const now = Date.now();
-    const parcels = this.db.all<Row>("SELECT data FROM parcels WHERE is_archived = 0 AND is_deleted = 0").map((r) => JSON.parse(r.data as string) as Parcel);
+    // đơn đang dùng + đơn ĐÃ LƯU TRỮ còn khiếu nại đang xử lý / đang theo dõi (để nhắc)
+    const parcels = this.db.all<Row>(`SELECT data FROM parcels WHERE is_deleted = 0 AND (is_archived = 0
+      OR data LIKE '%"complaintStatus":"Đang xử lý"%' OR data LIKE '%"isWatchlist":true%')`).map((r) => JSON.parse(r.data as string) as Parcel);
     const amb = Number(this.db.first<Row>("SELECT COUNT(*) AS n FROM import_issues WHERE at > ?", now - DAY_MS)?.n ?? 0);
     const stats = buildStats(parcels, now, amb);
     let text = "", byAi = false;

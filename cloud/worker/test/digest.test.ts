@@ -44,6 +44,25 @@ describe("gợi ý AI theo khung giờ", () => {
     expect(t).toContain("2 trường hợp nhập nhằng");
   });
 
+  it("nhắc đơn khiếu nại đang xử lý (kể cả đã lưu trữ) và đơn đang theo dõi, kèm mã đơn + số ngày", () => {
+    const s = buildStats([
+      P({ orderId: "KN1", complaintStatus: "Đang xử lý", complaintAt: "20/11/2026 09:00" }),
+      P({ orderId: "KN2", complaintStatus: "Đang xử lý", complaintAt: "25/11/2026", isArchived: true }),
+      P({ orderId: "KN3", complaintStatus: "Thành công", complaintAt: "20/11/2026" }),
+      P({ orderId: "KN4", complaintStatus: "Đang xử lý", isDeleted: true }),
+      P({ orderId: "TD1", isWatchlist: true }),
+      P({ orderId: "TD2", isWatchlist: true, isArchived: true }),
+    ], NOW, 0);
+    expect(s.complaintsOpen).toBe(2);
+    expect(s.complaintsOldest).toEqual([["KN1", 6], ["KN2", 1]]);
+    expect(s.watchlist).toBe(2);
+    expect(s.watchlistCodes).toEqual(["TD1", "TD2"]);
+    const t = ruleText(s);
+    expect(t).toContain("2 đơn khiếu nại đang xử lý");
+    expect(t).toContain("KN1 (6 ngày)");
+    expect(t).toContain("2 đơn đang theo dõi: TD1, TD2");
+  });
+
   it("lấy chữ trả lời của AI, bỏ phần suy nghĩ", () => {
     expect(answerText({ choices: [{ message: { content: "<think>abc</think>\n• Nhận 3 đơn đỏ" } }] })).toBe("• Nhận 3 đơn đỏ");
     expect(answerText({ response: "• ok" })).toBe("• ok");

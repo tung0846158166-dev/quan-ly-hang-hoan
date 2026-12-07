@@ -171,7 +171,7 @@ public sealed class CloudReturnWatchService : IReturnWatchService
     public Task<IReadOnlyList<ReturnWatchEntry>> LoadAsync(DateTime now, CancellationToken cancellationToken = default) =>
         Task.Run<IReadOnlyList<ReturnWatchEntry>>(() =>
         {
-            var all = OrderRepository.Load(_dbPath);
+            var all = OrderRepository.LoadShared(_dbPath);   // cùng bản đọc với bảng đơn (07/12/2026)
             var marks = ReturnWatchService.ActiveMarks(_dbPath, all);
             return all.Where(s => marks.ContainsKey(s.Order.Id))
                 .Select(s => new ReturnWatchEntry(s, marks[s.Order.Id].Since, marks[s.Order.Id].Stage))

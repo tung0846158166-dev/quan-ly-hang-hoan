@@ -82,6 +82,37 @@ public static class OrderRepository
         return result;
     }
 
+    // 07/12/2026 (máy lag): mỗi lần dữ liệu đổi, bảng đơn + Hàng Hoàn Về + trợ lý AI + quét đều tự đọc LẠI cả CSDL (2-3 lần ~100+ MB).
+    // Dùng chung MỘT bản đọc cho tới khi tệp CSDL (hoặc -wal) đổi: không bao giờ trả dữ liệu cũ sau khi có ghi.
+    private static readonly object SharedLock = new();
+    private static string? _sharedKey;
+    private static IReadOnlyList<StoredOrder>? _shared;
+
+    /// <summary>Như <see cref="Load"/> nhưng dùng chung kết quả khi CSDL chưa đổi. Kết quả dùng chung: chỉ đọc, đừng sửa đối tượng trong đó.</summary>
+    public static IReadOnlyList<StoredOrder> LoadShared(string dbPath)
+    {
+        lock (SharedLock)
+        {
+            var key = Path.GetFullPath(dbPath) + "|" + FileSignature(dbPath);   // lấy chữ ký TRƯỚC khi đọc: có ghi trong lúc đọc thì lần sau đọc lại
+            if (_shared is not null && _sharedKey == key) return _shared;
+            var data = Load(dbPath);
+            _shared = data;
+            _sharedKey = key;
+            return data;
+        }
+    }
+
+    private static string FileSignature(string dbPath)
+    {
+        static string F(string p)
+        {
+            try { var i = new FileInfo(p); return i.Exists ? i.LastWriteTimeUtc.Ticks + ":" + i.Length : "-"; }
+            catch (IOException) { return "?" + Guid.NewGuid(); }
+            catch (UnauthorizedAccessException) { return "?" + Guid.NewGuid(); }
+        }
+        return F(dbPath) + "|" + F(dbPath + "-wal");
+    }
+
     /// <summary>Đơn đang ở bảng chính: không lưu trữ, không đã xóa.</summary>
     public static IReadOnlyList<Order> LoadActive(string dbPath) =>
         Load(dbPath).Where(s => !s.IsArchived && !s.IsDeleted).Select(s => s.Order).ToList();

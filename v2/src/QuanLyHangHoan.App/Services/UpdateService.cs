@@ -78,6 +78,9 @@ public static class UpdateService
         var dir = Path.Combine(Path.GetTempPath(), "QuanLyHangHoan-update");
         Directory.CreateDirectory(dir);
         var file = Path.Combine(dir, $"QuanLyHangHoan-{u.Version}-{EditionTag}-setup.exe");
+        // 07/12/2026: bộ cài các bản cũ để lại trong thư mục tạm (~50 MB mỗi bản): xóa, chỉ giữ bản đang tải
+        foreach (var old in Directory.EnumerateFiles(dir, "QuanLyHangHoan-*-setup.exe*"))
+            if (!string.Equals(old, file, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(old); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         using (var http = NewClient())
         {
             var bytes = await http.GetByteArrayAsync(u.DownloadUrl, ct);

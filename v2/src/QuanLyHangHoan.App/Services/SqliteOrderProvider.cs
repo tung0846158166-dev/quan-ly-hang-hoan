@@ -45,33 +45,13 @@ public sealed class SqliteOrderProvider :
     // Nạp lại dữ liệu gọi Kho lưu trữ và Đã xóa gần như cùng lúc: dùng chung MỘT lần đọc cả CSDL (thay vì hai lần, mỗi lần hàng chục MB).
     // Bộ nhớ đệm chỉ sống vài giây và chỉ dùng khi tệp CSDL (và -wal) chưa đổi, nên không bao giờ trả dữ liệu cũ sau khi có ghi.
     private readonly object _cacheLock = new();
-    private string? _cacheSignature;
-    private IReadOnlyList<StoredOrder>? _cacheData;
-    private System.Threading.Timer? _cacheExpiry;
 
     private IReadOnlyList<StoredOrder> LoadAllShortLived()
     {
         lock (_cacheLock)
         {
-            var sig = FileSignature();
-            if (_cacheData is not null && _cacheSignature == sig) return _cacheData;
-            var data = OrderRepository.Load(_dbPath);
-            _cacheData = data;
-            _cacheSignature = sig;
-            _cacheExpiry?.Dispose();
-            _cacheExpiry = new System.Threading.Timer(_ => { lock (_cacheLock) { _cacheData = null; _cacheSignature = null; } }, null, 4000, System.Threading.Timeout.Infinite);
-            return data;
+            return OrderRepository.LoadShared(_dbPath);   // dùng chung với Hàng Hoàn Về / AI (07/12/2026)
         }
-    }
-
-    private string FileSignature()
-    {
-        string F(string path)
-        {
-            try { var i = new System.IO.FileInfo(path); return i.Exists ? $"{i.LastWriteTimeUtc.Ticks}:{i.Length}" : "-"; }
-            catch { return "?"; }
-        }
-        return F(_dbPath) + "|" + F(_dbPath + "-wal");
     }
 
     public static bool IsPurged(Order o) => (o.ExtraJson ?? "").Contains("\"purged\"", StringComparison.Ordinal);

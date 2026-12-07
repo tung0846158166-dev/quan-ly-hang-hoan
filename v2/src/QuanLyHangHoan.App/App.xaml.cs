@@ -291,7 +291,7 @@ public partial class App : Application
                 alertNotifyStateStore: alertStateStore,
                 backupController: new SqliteBackupController(AppPaths.DatabasePath),
                 aiSettingsStore: aiStore,
-                aiOrderLoader: () => QuanLyHangHoan.Data.OrderRepository.Load(AppPaths.DatabasePath),
+                aiOrderLoader: () => QuanLyHangHoan.Data.OrderRepository.LoadShared(AppPaths.DatabasePath),
                 aiActivityLoader: (limit, type, text) => QuanLyHangHoan.Data.AuditLogReader.Read(AppPaths.DatabasePath, limit, 0, type, text),
                 aiReturnWatch: all => QuanLyHangHoan.Data.ReturnWatchService.ActiveMarks(AppPaths.DatabasePath, all),
                 activityLogProvider: new SqliteActivityLogProvider(AppPaths.DatabasePath),

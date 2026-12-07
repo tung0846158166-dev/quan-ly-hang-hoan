@@ -41,6 +41,26 @@ public sealed class OrderRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void Shared_load_reads_once_until_the_database_changes()
+    {
+        // 07/12/2026 (máy lag): bảng đơn / Hàng Hoàn Về / AI dùng chung một lần đọc; có ghi thì đọc lại, không trả dữ liệu cũ
+        Seed();
+        var first = OrderRepository.LoadShared(_db);
+        Assert.Same(first, OrderRepository.LoadShared(_db));
+        using (var c = new SqliteConnection($"Data Source={_db};Pooling=False"))
+        {
+            c.Open();
+            using var cmd = c.CreateCommand();
+            cmd.CommandText = "UPDATE orders SET status='Hàng đã trả' WHERE track='A'";
+            cmd.ExecuteNonQuery();
+        }
+        File.SetLastWriteTimeUtc(_db, DateTime.UtcNow.AddSeconds(5));   // đảm bảo khác dấu thời gian kể cả máy có độ phân giải thô
+        var after = OrderRepository.LoadShared(_db);
+        Assert.NotSame(first, after);
+        Assert.Equal("Hàng đã trả", after.Single(x => x.Order.Track == "A").Order.Status);
+    }
+
+    [Fact]
     public void Loads_all_with_items_codes_and_flags()
     {
         Seed();

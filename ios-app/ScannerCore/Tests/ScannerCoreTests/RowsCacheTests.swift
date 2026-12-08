@@ -8,11 +8,11 @@ final class RowsCacheTests: XCTestCase {
         var r = OrderRow(k: "c", c: "TEST1", o: "O1", p: "Shopee", n: "Áo | Quần\ndòng 2", co: "Đen", sz: "M", q: 3, rd: "01/02/2026", due: 0, st: "Đơn hủy")
         r.ty = "Đơn hủy"; r.pre = true; r.pd = false; r.rv = true; r.wl = true; r.wr = "lý do"; r.nt = "ghi chú"; r.rcd = "02/02/2026"; r.lv = 0
         r.ci = "id1"; r.pid = "id1"; r.ps = "Đã hủy"; r.x = "A B"; r.rw = 5; r.rws = 2; r.ar = 7; r.rn = "Áo"; r.pr = 9; r.cr = "SPX"
-        r.kn = "Đang xử lý"; r.kna = "a"; r.knn = "b"; r.knd = "d"
+        r.kn = "Đang xử lý"; r.kna = "a"; r.knn = "b"; r.knd = "d"; r.df = "Rách"; r.dfa = "e"
         let plain = OrderRow(k: "m", c: "TEST2", o: "", p: "", n: "", co: "", sz: "", q: 1, rd: "", due: 0, st: "")
         XCTAssertEqual(RowsCache.decode(RowsCache.encode([r, plain]), now: now), [r, plain])
         // thêm trường vào OrderRow thì phải thêm vào RowsCache (và tăng phiên bản)
-        XCTAssertEqual(Mirror(reflecting: r).children.count, 34)
+        XCTAssertEqual(Mirror(reflecting: r).children.count, 36)
     }
 
     func testAlertRecomputedAndCorruptRejected() throws {

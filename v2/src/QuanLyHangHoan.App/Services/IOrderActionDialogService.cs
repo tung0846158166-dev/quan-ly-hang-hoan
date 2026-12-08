@@ -12,6 +12,9 @@ public interface IOrderActionDialogService
     (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel)
         => PromptMultilineText(title, subtitle, fieldLabel, "") is { } t ? (t, Array.Empty<byte[]>()) : null;
 
+    /// <summary>Thêm ảnh khiếu nại cho đơn đã khiếu nại (08/12/2026): chỉ ô dán ảnh. null = Hủy. Mặc định: không hỗ trợ.</summary>
+    IReadOnlyList<byte[]>? PromptComplaintPhotos(string title, string subtitle) => null;
+
     (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool currentWatchlist, string currentReason);
 
     bool ConfirmDeleteSingle(string tracking, string orderId, string fromTable);

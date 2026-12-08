@@ -1,2 +1,3 @@
-Bản 2.5.17:
-- Khiếu nại: khi chuyển sang "Thành công", ngoài lý do còn có ô dán ảnh chụp màn hình (Win + Shift + S rồi Ctrl + V, hoặc kéo thả tệp ảnh; tối đa 6 ảnh). Ảnh lưu trên cloud kèm đơn, giữ vĩnh viễn, xem trong chi tiết đơn
+Bản 2.5.18:
+- Khiếu nại: bấm chuột phải một đơn ở bảng Khiếu nại > "Thêm ảnh khiếu nại..." để dán ảnh chụp màn hình cho đơn đã khiếu nại từ trước (mọi trạng thái), không đổi trạng thái
+- Khi chuyển sang "Thành công" vẫn có ô dán ảnh ngay trong hộp lý do (từ bản 2.5.17)

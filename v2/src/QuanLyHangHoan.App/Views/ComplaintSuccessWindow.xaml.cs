@@ -16,14 +16,15 @@ public partial class ComplaintSuccessWindow : Window
     public const int MaxShots = 6;
     private readonly List<byte[]> _images = new();
 
-    public ComplaintSuccessWindow(string title, string subtitle, string fieldLabel)
+    /// <param name="fieldLabel">null = chỉ thêm ảnh (không có ô lý do).</param>
+    public ComplaintSuccessWindow(string title, string subtitle, string? fieldLabel)
     {
         InitializeComponent();
         Title = title;
         TitleText.Text = title;
         SubtitleText.Text = subtitle;
-        FieldLabelText.Text = fieldLabel;
-        Loaded += (_, _) => NoteInput.Focus();
+        if (fieldLabel is null) { FieldLabelText.Visibility = NoteInput.Visibility = Visibility.Collapsed; Loaded += (_, _) => PasteZone.Focus(); }
+        else { FieldLabelText.Text = fieldLabel; Loaded += (_, _) => NoteInput.Focus(); }
     }
 
     public string EditedText => NoteInput.Text ?? string.Empty;

@@ -31,6 +31,7 @@ public sealed class ComplaintsViewModelTests
         public string? PromptMultilineText(string title, string subtitle, string label, string initialValue) => Text;
         public List<byte[]> Shots = new();
         public int SuccessPrompts;
+        public IReadOnlyList<byte[]>? PromptComplaintPhotos(string title, string subtitle) => Shots;
         public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string label)
         { SuccessPrompts++; return Text is null ? null : (Text, Shots); }
         public (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool isWatchlist, string currentReason) => null;
@@ -96,6 +97,21 @@ public sealed class ComplaintsViewModelTests
         Assert.True(await vm.SetStatusAsync(vm.VisibleRows.Single(r => r.Source.Id == "b"), "Thất bại"));
         Assert.Equal(1, dialogs.SuccessPrompts);
         Assert.Equal(new[] { "b:ComplaintStatus:Thất bại|Shopee đền 120k" }, edit.Calls);
+    }
+
+    [Fact]
+    public async Task Photos_can_be_added_later_to_any_complaint_without_changing_status()
+    {
+        var edit = new RecordingEdit();
+        var dialogs = new Dialogs { Shots = { new byte[] { 9, 9 } } };
+        var vm = new ComplaintsViewModel(edit, dialogs, () => Task.CompletedTask);
+        vm.LoadOrders(new[] { O("b", "Thành công") }, Array.Empty<Order>(), Now);
+        vm.StatusFilter = "success";
+        await vm.AddPhotosAsync(vm.VisibleRows[0]);
+        Assert.Equal(new[] { "b:Photo:2" }, edit.Calls);
+        dialogs.Shots.Clear();
+        await vm.AddPhotosAsync(vm.VisibleRows[0]);                     // không dán ảnh nào: không gửi
+        Assert.Single(edit.Calls);
     }
 
     /// <summary>Chủ dự án 27/11/2026: đổi trạng thái khiếu nại phải ghi lý do; bỏ trống / bấm Hủy thì KHÔNG đổi.</summary>

@@ -205,16 +205,7 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         else reason = AskReason(_dialogService, title, subtitle, label, _onNotify);
         if (reason is null) return false;
         var r = await _editService.SetComplaintAsync(row.Source.Id, status, reason, expectedOld: row.ComplaintStatus);
-        if (r.Kind == EditKind.Saved && shots.Count > 0)
-        {
-            var ok = 0; string? err = null;
-            foreach (var img in shots)
-            {
-                var p = await _editService.AddComplaintPhotoAsync(row.Source.Id, img);
-                if (p.Kind == EditKind.Saved) ok++; else err ??= p.Message;
-            }
-            _onNotify?.Invoke(err is null ? $"Đã lưu {ok} ảnh khiếu nại." : $"Lưu được {ok}/{shots.Count} ảnh khiếu nại: {err}", err is not null);
-        }
+        if (r.Kind == EditKind.Saved && shots.Count > 0) await UploadShotsAsync(row.Source.Id, shots);
         await OrderEditHelper.HandleResultAsync(r, _onDataChangedAsync, _onNotify);
         return true;
     }
@@ -243,6 +234,29 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         if (text is null) return;
         var r = await _editService.SetFieldAsync(target.Source.Id, EditField.ComplaintNote, text, expectedOld: target.ComplaintNote);
         await OrderEditHelper.HandleResultAsync(r, _onDataChangedAsync, _onNotify);
+    }
+
+    private async Task UploadShotsAsync(string parcelId, IReadOnlyList<byte[]> shots)
+    {
+        var ok = 0; string? err = null;
+        foreach (var img in shots)
+        {
+            var p = await _editService!.AddComplaintPhotoAsync(parcelId, img);
+            if (p.Kind == EditKind.Saved) ok++; else err ??= p.Message;
+        }
+        _onNotify?.Invoke(err is null ? $"Đã lưu {ok} ảnh khiếu nại." : $"Lưu được {ok}/{shots.Count} ảnh khiếu nại: {err}", err is not null);
+    }
+
+    /// <summary>Thêm ảnh chụp màn hình cho đơn ĐÃ khiếu nại (mọi trạng thái), không đổi trạng thái (chủ dự án 08/12/2026).</summary>
+    [RelayCommand]
+    public async Task AddPhotosAsync(ComplaintRowViewModel? row = null)
+    {
+        var target = row ?? SelectedRow;
+        if (!CanWrite || target is null || _editService is null || _dialogService is null) return;
+        var shots = _dialogService.PromptComplaintPhotos($"Thêm ảnh khiếu nại ({target.ComplaintStatus})", $"Mã đơn: {target.OrderId}  •  MVĐ: {target.DisplayTracking}");
+        if (shots is null) return;
+        if (shots.Count == 0) { _onNotify?.Invoke("Chưa dán ảnh nào.", true); return; }
+        await UploadShotsAsync(target.Source.Id, shots);
     }
 
     [RelayCommand]

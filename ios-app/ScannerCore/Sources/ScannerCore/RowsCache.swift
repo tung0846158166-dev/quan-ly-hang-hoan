@@ -3,7 +3,7 @@ import Foundation
 /// Danh sách dòng ĐÃ DỰNG SẴN để mở app là hiện ngay (chỉ để xem tới khi dựng lại xong từ bản sao cloud).
 /// Văn bản phân cách bằng ký tự điều khiển: đọc nhanh hơn nhiều so với giải mã JSON từng trường.
 public enum RowsCache {
-    private static let header = "QLHH-ROWS-1"
+    private static let header = "QLHH-ROWS-2"
     private static let strings: [WritableKeyPath<OrderRow, String>] = [
         \.k, \.c, \.o, \.p, \.n, \.co, \.sz, \.rd, \.st, \.ty, \.wr, \.nt, \.rcd, \.ci, \.ps, \.x, \.rn, \.cr, \.kn, \.kna, \.knn, \.knd]
     private static let ints: [WritableKeyPath<OrderRow, Int>] = [\.q, \.due, \.lv, \.rw, \.rws, \.ar, \.pr]

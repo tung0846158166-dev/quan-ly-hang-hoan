@@ -5,7 +5,7 @@ import Foundation
 public enum RowsCache {
     private static let header = "QLHH-ROWS-2"
     private static let strings: [WritableKeyPath<OrderRow, String>] = [
-        \.k, \.c, \.o, \.p, \.n, \.co, \.sz, \.rd, \.st, \.ty, \.wr, \.nt, \.rcd, \.ci, \.ps, \.x, \.rn, \.cr, \.kn, \.kna, .knn, .knd, .df, .dfa]
+        \.k, \.c, \.o, \.p, \.n, \.co, \.sz, \.rd, \.st, \.ty, \.wr, \.nt, \.rcd, \.ci, \.ps, \.x, \.rn, \.cr, \.kn, \.kna, \.knn, \.knd, \.df, \.dfa]
     private static let ints: [WritableKeyPath<OrderRow, Int>] = [\.q, \.due, \.lv, \.rw, \.rws, \.ar, \.pr]
     private static let bools: [WritableKeyPath<OrderRow, Bool>] = [\.pre, \.pd, \.rv, \.wl]
     private static var fieldCount: Int { strings.count + ints.count + bools.count + 1 }

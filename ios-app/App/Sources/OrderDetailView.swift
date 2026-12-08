@@ -22,6 +22,9 @@ struct DetailView: View {
     @State private var complaintTarget = ""          // trạng thái đang chờ nhập lý do
     @State private var complaintReason = ""
     @State private var showComplaintReason = false
+    @State private var complaintPickerItems: [PhotosPickerItem] = []   // ảnh chụp màn hình khiếu nại (08/12/2026)
+    @State private var isUploadingComplaintPhotos = false
+    @State private var cloudPhotosReload = 0
     @State private var showStatusSheet = false
     @State private var noteDraft = ""
     @State private var watchDraft = false
@@ -114,12 +117,14 @@ struct DetailView: View {
                     photosCard
                     if engine.cloudActive {
                         CloudPhotosCard(parcelId: live.cloudId)   // T042: ảnh trên cloud (cả ảnh máy khác chụp)
+                            .id("(live.cloudId)-(cloudPhotosReload)")   // vừa thêm ảnh khiếu nại: tải lại
                     }
 
                     relatedCodesCard
                     timelineCard
                     notesCard
                     complaintCard
+                    if engine.cloudActive || !live.df.isEmpty { defectCard }
                 }
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.top, 8)
@@ -156,6 +161,15 @@ struct DetailView: View {
                     initialIndex: session.initialIndex
                 ) { deletedId in
                     _ = photoManager.deletePhoto(id: deletedId)
+                }
+            }
+            .onChange(of: complaintPickerItems) { items in
+                guard !items.isEmpty else { return }
+                complaintPickerItems = []
+                Task {
+                    var imgs: [UIImage] = []
+                    for it in items { if let d = try? await it.loadTransferable(type: Data.self), let im = UIImage(data: d) { imgs.append(im) } }
+                    await uploadComplaint(imgs)
                 }
             }
             .onChange(of: selectedPickerItem) { newItem in
@@ -1203,6 +1217,50 @@ struct DetailView: View {
         }
     }
 
+    private func uploadComplaint(_ imgs: [UIImage]) async {
+        guard !imgs.isEmpty else { engine.banner = Banner(code: live.c, text: "Không đọc được ảnh", color: Theme.warning); return }
+        isUploadingComplaintPhotos = true
+        let ok = await engine.uploadComplaintPhotos(live, images: Array(imgs.prefix(6)))
+        isUploadingComplaintPhotos = false
+        if ok > 0 { cloudPhotosReload += 1 }
+    }
+
+    // MARK: - Thẻ "Hàng bẩn / rách" (chủ dự án 08/12/2026): đánh dấu cả đơn, máy tính xuất cho kế toán trừ kho
+    private var defectCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                SectionTitleRow(title: "Hàng bẩn / rách", icon: "exclamationmark.triangle.fill", iconColor: Theme.warning)
+                Spacer()
+                if engine.cloudActive {
+                    Menu {
+                        ForEach(CloudOps.defects, id: .self) { v in
+                            Button(v) { Haptics.tap(); engine.sendDefect(live, value: v) }.disabled(v == live.df)
+                        }
+                        if !live.df.isEmpty {
+                            Divider()
+                            Button("Bỏ đánh dấu", role: .destructive) { engine.sendDefect(live, value: "") }
+                        }
+                    } label: {
+                        Text(live.df.isEmpty ? "Đánh dấu" : "Đổi")
+                            .font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(Theme.warning.opacity(0.15)).foregroundColor(Theme.warning).clipShape(Capsule())
+                    }
+                }
+            }
+            if live.df.isEmpty {
+                Text("Hàng hoàn về bị bẩn hoặc rách thì đánh dấu ở đây; máy tính xuất danh sách cho kế toán trừ kho.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 6) {
+                    StatusPill(text: live.df, color: live.df == "Rách" ? Theme.danger : Theme.warning)
+                    if !live.dfa.isEmpty { Text("từ (live.dfa)").font(.caption2).foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
+    }
+
     // MARK: - Thẻ "Khiếu nại" (chủ dự án 26/11/2026)
     private var complaintCard: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -1243,6 +1301,26 @@ struct DetailView: View {
                     }
                     if !live.knn.isEmpty {
                         Text(live.knn).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if engine.cloudActive {
+                        // ảnh chụp màn hình khiếu nại (08/12/2026): chọn từ Ảnh (ảnh chụp màn hình nằm ở đó) hoặc dán ảnh vừa sao chép
+                        HStack(spacing: 8) {
+                            PhotosPicker(selection: $complaintPickerItems, maxSelectionCount: 6, matching: .images) {
+                                Label(isUploadingComplaintPhotos ? "Đang tải ảnh…" : "Thêm ảnh khiếu nại", systemImage: "photo.badge.plus")
+                                    .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.bordered).tint(Theme.purple)
+                            Button {
+                                let imgs = UIPasteboard.general.images ?? []
+                                Task { await uploadComplaint(imgs) }
+                            } label: {
+                                Label("Dán ảnh", systemImage: "doc.on.clipboard").font(.caption.bold()).frame(minHeight: 34)
+                            }
+                            .buttonStyle(.bordered).tint(Theme.purple)
+                        }
+                        .disabled(isUploadingComplaintPhotos)
+                        .padding(.top, 4)
+                        Text("Ảnh khiếu nại lưu vĩnh viễn, xem ở mục ảnh cloud phía trên.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 .padding(12)

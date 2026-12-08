@@ -262,9 +262,10 @@ public final class CloudAPI {
     }
 
     // ---- ảnh (chỉ điện thoại chụp; ảnh mới chỉ nhận sau khi vừa quét xác nhận đúng một kiện)
-    public func putPhoto(photoId: String, parcelId: String, mime: String = "image/jpeg", thumb: Bool = false, data: Data) async throws {
+    /// complaint: ảnh chụp màn hình khiếu nại (mã "kn-", không cần vừa quét, giữ vĩnh viễn; 08/12/2026).
+    public func putPhoto(photoId: String, parcelId: String, mime: String = "image/jpeg", thumb: Bool = false, data: Data, complaint: Bool = false) async throws {
         let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
-        let path = "/photos/\(enc(photoId))?parcelId=\(enc(parcelId))&mime=\(enc(mime))" + (thumb ? "&kind=thumb" : "")
+        let path = "/photos/\(enc(photoId))?parcelId=\(enc(parcelId))&mime=\(enc(mime))" + (thumb ? "&kind=thumb" : "") + (complaint ? "&purpose=complaint" : "")
         _ = try await perform("PUT", path, body: data, contentType: mime)
     }
 

@@ -901,6 +901,30 @@ final class SyncEngine: ObservableObject {
         cloudWrite(rows: [row], ops: [CloudOps.complaint(id: row.cloudId, status: status, reason: reason)], done: done)
     }
 
+    /// Hàng bẩn / rách (08/12/2026): đánh dấu cả đơn ("" = bỏ).
+    func sendDefect(_ row: OrderRow, value: String) {
+        guard cloudActive else { banner = Banner(code: row.c, text: "Đánh dấu bẩn / rách cần kết nối cloud", color: Theme.warning); return }
+        cloudWrite(rows: [row], ops: [CloudOps.setDefect(id: row.cloudId, value: value)], done: value.isEmpty ? "Đã bỏ đánh dấu bẩn / rách" : "Đã đánh dấu hàng (value)")
+    }
+
+    /// Ảnh chụp màn hình khiếu nại (08/12/2026): nén JPEG đọc rõ chữ (dưới 1 MB) rồi tải lên cloud, giữ vĩnh viễn. Trả số ảnh lưu được.
+    func uploadComplaintPhotos(_ row: OrderRow, images: [UIImage]) async -> Int {
+        guard cloudActive, cloud.canWrite, let api = cloud.currentAPI else {
+            banner = Banner(code: row.c, text: "MẤT KẾT NỐI CLOUD: chưa lưu được ảnh", color: Theme.danger); return 0
+        }
+        let cfg = PhotoCompressionConfig(maxDimension: 2000, minDimension: 1200, initialQuality: 0.8, minQuality: 0.5, qualityStep: 0.1, targetMaxBytes: 900 * 1024)
+        var ok = 0; var err: String?
+        for img in images {
+            let data = await Task.detached(priority: .userInitiated) { PhotoCompressor.compressForStorage(img, config: cfg) }.value
+            guard let data, data.count <= 1_000_000 else { err = "Ảnh quá lớn"; continue }
+            do { try await api.putPhoto(photoId: CloudOps.complaintPhotoId(), parcelId: row.cloudId, data: data, complaint: true); ok += 1 }
+            catch { err = (error as? CloudAPIError)?.message ?? error.localizedDescription }
+        }
+        banner = Banner(code: row.c, text: err == nil ? "Đã lưu (ok) ảnh khiếu nại" : "Lưu được (ok)/(images.count) ảnh khiếu nại",
+                        color: err == nil ? Theme.success : Theme.danger, sub: err ?? "")
+        return ok
+    }
+
     func sendComplaintNote(_ row: OrderRow, note: String) {
         guard cloudActive else { return }
         cloudWrite(rows: [row], ops: [CloudOps.complaintNote(id: row.cloudId, note: note.trimmingCharacters(in: .whitespacesAndNewlines))], done: "Đã lưu ghi chú khiếu nại")

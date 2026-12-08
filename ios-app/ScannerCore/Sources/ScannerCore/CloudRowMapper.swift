@@ -122,6 +122,7 @@ public enum CloudRowMapper {
         if !nt.isEmpty { row.nt = nt }
         // ghi chú khiếu nại là nhật ký lý do (27/11/2026): quá dài thì giữ phần MỚI nhất
         if !p.complaintStatus.isEmpty { row.kn = p.complaintStatus; row.kna = p.complaintAt; row.knn = p.complaintNote.count <= 600 ? p.complaintNote : String(p.complaintNote.suffix(600)); row.knd = p.complaintDoneAt }
+        row.df = p.extra["defect"] ?? ""; row.dfa = p.extra["defectAt"] ?? ""   // hàng bẩn / rách (08/12/2026)
         if k == "c" { row.ci = p.id }
         row.pid = p.id
         return row

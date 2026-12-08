@@ -38,6 +38,11 @@ public enum CloudOps {
         note.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
     }
     public static func complaintNote(id: String, note: String) -> [String: Any] { ["type": "editCell", "id": id, "field": "complaintNote", "value": note] }
+    /// Hàng BẨN / RÁCH (08/12/2026): đánh dấu cả đơn ("" = bỏ) để máy tính xuất cho kế toán trừ kho.
+    public static let defects = ["Bẩn", "Rách"]
+    public static func setDefect(id: String, value: String) -> [String: Any] { ["type": "setDefect", "id": id, "value": value] }
+    /// Mã ảnh chụp màn hình khiếu nại (cloud chỉ nhận mã bắt đầu "kn-").
+    public static func complaintPhotoId() -> String { "kn-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     /// Tạo đơn mới (quét chế độ "Đơn mới"): cloud tự nhận sàn/hãng; mã đã có ở bất kỳ đâu thì KHÔNG tạo lại.
     public static func newOrder(code: String) -> [String: Any] { ["type": "newOrder", "code": code, "origin": "phone"] }
     /// Đơn hủy: đánh dấu đã nhận / chưa nhận.

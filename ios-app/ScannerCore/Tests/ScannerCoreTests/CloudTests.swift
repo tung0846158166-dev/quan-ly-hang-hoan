@@ -411,6 +411,25 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(CloudOps.complaintStatuses, ["Đang xử lý", "Thành công", "Thất bại"])
     }
 
+    // Chủ dự án 08/12/2026: hàng bẩn / rách (cả đơn) từ cloud -> dòng; lệnh đánh dấu; mã ảnh khiếu nại "kn-"
+    func testDefectFieldsAndComplaintPhotoId() throws {
+        let now = Date()
+        let r = CloudRowMapper.row(parcel(#"{"id":"a","track":"T","extra":{"defect":"Rách","defectAt":"08/12/2026 10:00:00"}}"#), now: now)!
+        XCTAssertEqual(r.df, "Rách")
+        XCTAssertEqual(r.dfa, "08/12/2026 10:00:00")
+        XCTAssertEqual(CloudRowMapper.row(parcel(#"{"id":"b","track":"T2"}"#), now: now)!.df, "")
+        let back = try JSONDecoder().decode(OrderRow.self, from: JSONEncoder().encode(r))   // lưu / đọc lại ảnh chụp dữ liệu
+        XCTAssertEqual(back.df, "Rách")
+        let op = CloudOps.setDefect(id: "a", value: "Bẩn")
+        XCTAssertEqual(op["type"] as? String, "setDefect")
+        XCTAssertEqual(op["value"] as? String, "Bẩn")
+        XCTAssertEqual(CloudOps.defects, ["Bẩn", "Rách"])
+        let pid = CloudOps.complaintPhotoId()
+        XCTAssertTrue(pid.hasPrefix("kn-"))
+        XCTAssertTrue(pid.count >= 6 && pid.count <= 80)
+        XCTAssertNotNil(pid.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression))
+    }
+
     // Chủ dự án 27/11/2026: khiếu nại / đổi trạng thái kèm lý do; trang chủ có 3 khiếu nại gần nhất
     func testComplaintReasonOpAndRecentComplaints() {
         let op = CloudOps.complaint(id: "a", status: "Thất bại", reason: "  sàn từ chối ")

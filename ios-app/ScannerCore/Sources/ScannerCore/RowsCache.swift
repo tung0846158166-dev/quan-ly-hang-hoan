@@ -1,4 +1,5 @@
 import Foundation
+// Bộ nhớ đệm dòng phiên bản 2 (09/12/2026): thêm dấu bẩn / rách.
 
 /// Danh sách dòng ĐÃ DỰNG SẴN để mở app là hiện ngay (chỉ để xem tới khi dựng lại xong từ bản sao cloud).
 /// Văn bản phân cách bằng ký tự điều khiển: đọc nhanh hơn nhiều so với giải mã JSON từng trường.

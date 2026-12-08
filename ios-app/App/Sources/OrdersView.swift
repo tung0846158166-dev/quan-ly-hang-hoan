@@ -10,6 +10,9 @@ enum OrderFilter: String, CaseIterable {
     case partialReturn = "Hoàn 1 phần"
     case watch = "Theo dõi"
     case complaint = "Khiếu nại"
+    case complaintOpen = "KN đang xử lý"
+    case complaintWon = "KN thành công"
+    case complaintLost = "KN thất bại"
     case arrived = "Đã về shop"
     case notArrived = "Chưa về shop"
     case received = "Đã nhận"
@@ -22,7 +25,9 @@ enum OrderFilter: String, CaseIterable {
         switch self {
         case .overdue: return Theme.danger
         case .soon, .watch: return Theme.warning
-        case .complaint: return Theme.warning
+        case .complaint, .complaintOpen: return Theme.warning
+        case .complaintWon: return Theme.success
+        case .complaintLost: return Theme.danger
         case .arrived: return Theme.teal
         case .notArrived: return Theme.info
         case .received: return Theme.success
@@ -127,6 +132,9 @@ struct OrdersView: View {
         case .partialReturn: return DashboardMetrics.isPartialReturn(r)
         case .watch: return r.isWatchedActive
         case .complaint: return r.isComplaint
+        case .complaintOpen: return r.kn == "Đang xử lý"
+        case .complaintWon: return r.kn == "Thành công"
+        case .complaintLost: return r.kn == "Thất bại"
         case .arrived: return r.k == "m" && r.ar > 0
         case .notArrived: return r.k == "m" && r.pd && r.ar == 0
         case .received: return r.rv && r.k == "m"
@@ -167,7 +175,10 @@ struct OrdersView: View {
             if r.isWatchedActive { counts[.watch, default: 0] += 1 }
             if r.isCancelled { counts[.cancelled, default: 0] += 1 }
             if r.isArchived { counts[.archived, default: 0] += 1 }
-            if r.isComplaint { counts[.complaint, default: 0] += 1 }
+            if r.isComplaint {
+                counts[.complaint, default: 0] += 1
+                switch r.kn { case "Đang xử lý": counts[.complaintOpen, default: 0] += 1; case "Thành công": counts[.complaintWon, default: 0] += 1; case "Thất bại": counts[.complaintLost, default: 0] += 1; default: break }
+            }
             if isMain && r.ar > 0 { counts[.arrived, default: 0] += 1 }
             if isMain && r.pd && r.ar == 0 { counts[.notArrived, default: 0] += 1 }
             if r.pre { counts[.pre, default: 0] += 1 }
@@ -188,7 +199,7 @@ struct OrdersView: View {
             if !p.isEmpty && p != "Khác" { platSet.insert(p) }
             if r.inReturnWatch && r.returnWatchStage < 4 { rwActive += 1 }
             if r.k == "c" && !r.rv { cxlPending += 1 }
-            if r.k == "m" && !r.rv && r.isCancelAfterPrep { prepPending += 1 }
+            if !r.rv && r.isCancelAfterPrep { prepPending += 1 }   // 09/12/2026: đơn này thuộc loại Đơn hủy, trước lọc nhầm đơn hoàn -> bảng trống
         }
         let prodCount = ProductMetrics.compute(rows: rows).products.count
         return SummaryOutput(
@@ -441,7 +452,7 @@ struct OrdersView: View {
 
     // MARK: - Lọc: 4 lựa chọn chính dạng thanh chia đều + nút "Lọc" gom phần còn lại và lọc sàn
     private static let primaryFilters: [OrderFilter] = [.main, .pending, .overdue, .received]
-    private static let moreFilters: [OrderFilter] = [.arrived, .notArrived, .soon, .watch, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
+    private static let moreFilters: [OrderFilter] = [.arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
 
     private var filterBar: some View {
         HStack(spacing: 6) {

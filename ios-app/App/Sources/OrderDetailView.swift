@@ -113,6 +113,7 @@ struct DetailView: View {
                         returnJourneyCard
                     }
                     quickActionsBar
+                    if engine.cloudActive || !live.df.isEmpty { defectCard }   // bẩn / rách: ngay dưới nút nhanh cho dễ thấy (09/12/2026)
                     productsCard
                     photosCard
                     if engine.cloudActive {
@@ -124,7 +125,6 @@ struct DetailView: View {
                     timelineCard
                     notesCard
                     complaintCard
-                    if engine.cloudActive || !live.df.isEmpty { defectCard }
                 }
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.top, 8)

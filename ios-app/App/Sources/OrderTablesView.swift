@@ -271,7 +271,7 @@ struct CancelAfterPrepView: View {
         .task(id: dataToken) {
             let rowsSnapshot = store.rows
             let filtered = await Task.detached(priority: .userInitiated) {
-                rowsSnapshot.filter { $0.k == "m" && $0.isCancelAfterPrep }
+                rowsSnapshot.filter { $0.isCancelAfterPrep }
             }.value
             guard !Task.isCancelled else { return }
             all = filtered

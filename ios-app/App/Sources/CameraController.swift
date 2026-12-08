@@ -31,7 +31,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
     // ---- Chống nóng máy ----
     // Bình thường 24 hình/giây (đủ nhanh để nhận mã); 15 giây không thấy mã nào thì 15 hình/giây;
     // 30 giây không thấy mã thì tạm dừng camera. Máy nóng (thermalState .serious) thì 12 hình/giây, quá nóng (.critical) thì dừng.
-    private let activeFPS: Int32 = 30, idleFPS: Int32 = 20, hotFPS: Int32 = 12
+    private let activeFPS: Int32 = 30, idleFPS: Int32 = 24, hotFPS: Int32 = 20   // 09/12/2026: bớt hạ khung hình khi máy chưa nóng
     private var currentFPS: Int32 = 0           // CHỈ đọc/ghi trên `queue`
     private var desiredZoom: CGFloat = 1        // CHỈ đọc/ghi trên `queue`
     private var lastCodeAt = Date()             // CHỈ đọc/ghi trên main thread
@@ -135,14 +135,14 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
             return
         }
         let idle = Date().timeIntervalSince(lastCodeAt)
-        let restAfter = UserDefaults.standard.object(forKey: "cameraRestAfterSec") as? Double ?? 30
+        let restAfter = UserDefaults.standard.object(forKey: "cameraRestAfterSec") as? Double ?? 120   // 09/12/2026: 2 phút không quét mới nghỉ (trước 30 giây)
         if restAfter > 0, idle > restAfter {
             restReason = "Camera tạm nghỉ vì \(Int(restAfter)) giây không quét mã (đỡ nóng máy, đỡ tốn pin). Chạm để quét tiếp."
             stop()
             return
         }
         if thermal == .serious { setFPS(hotFPS) }
-        else if idle > 15 { setFPS(idleFPS) }
+        else if idle > 60 { setFPS(idleFPS) }
         else { setFPS(activeFPS) }
     }
 

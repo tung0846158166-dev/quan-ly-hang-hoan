@@ -16,6 +16,18 @@ struct NotificationsView: View {
         "\(store.revision)|\(store.isDemoMode ? 1 : 0)|\(store.dismissed.count)|\(store.rows.count)"
     }
 
+    /// Các đơn có mã (mã vận đơn / mã đơn, từ 8 ký tự) xuất hiện trong lời gợi ý AI, không trùng, tối đa 12.
+    static func digestRows(_ text: String, _ store: SnapshotStore) -> [OrderRow] {
+        var seen = Set<String>(), out: [OrderRow] = []
+        let tokens = text.uppercased().split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init)
+        for t in tokens where t.count >= 8 && t.contains(where: { $0.isNumber }) {
+            guard let r = store.lookup(TrackingCode.clean(t)), seen.insert(r.id).inserted else { continue }
+            out.append(r)
+            if out.count >= 12 { break }
+        }
+        return out
+    }
+
     var body: some View {
         let now = listNowMs
         return List {
@@ -29,6 +41,24 @@ struct NotificationsView: View {
                             if !d.byAi { Text("tóm tắt tự động").font(.caption2).foregroundStyle(.secondary) }
                         }
                         Text(d.text).font(.footnote)
+                        // 09/12/2026: mã đơn nhắc trong gợi ý -> nút bấm mở chi tiết đơn
+                        let hits = Self.digestRows(d.text, store)
+                        if !hits.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(hits) { r in
+                                        Button { Haptics.tap(); router.openRow = r } label: {
+                                            Label(r.o.isEmpty ? r.c : r.o, systemImage: "arrow.up.forward.square")
+                                                .font(.caption.bold()).lineLimit(1)
+                                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                                .background(Theme.accent.opacity(0.12)).foregroundColor(Theme.accent)
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
                     }
                     .padding(.vertical, 4)
                 } footer: {

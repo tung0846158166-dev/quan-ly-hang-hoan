@@ -1445,29 +1445,38 @@ extension SyncEngine {
             return false
         }
         let rid = nextRequestId(prefix: "sc")
-        var photoData = photo
-        if photoData == nil && useSnapshot && Self.pref("sendPhoto") { photoData = snapshotProvider?() }
-        var savedFile: String? = nil
-        if let d = photoData, !d.isEmpty {
+        // 09/12/2026: chụp + nén + ghi ảnh ở luồng nền, chạy SONG SONG với lượt hỏi cloud (trước làm trên luồng chính, chặn kết quả)
+        let provider = (photo == nil && useSnapshot && Self.pref("sendPhoto")) ? snapshotProvider : nil
+        let dir = photosDir
+        let photoTask = Task.detached(priority: .userInitiated) { () -> (Data?, String?) in
+            guard let d = photo ?? provider?(), !d.isEmpty else { return (nil, nil) }
             let fileName = rid + ".jpg"
-            if (try? d.write(to: photosDir.appendingPathComponent(fileName), options: .atomic)) != nil { savedFile = fileName }
+            return (d, (try? d.write(to: dir.appendingPathComponent(fileName), options: .atomic)) != nil ? fileName : nil)
         }
-        var item = ScanItem(requestId: rid, code: code, kind: kind, time: nowMs(), photoFile: savedFile)
+        var item = ScanItem(requestId: rid, code: code, kind: kind, time: nowMs(), photoFile: nil)
         item.detail = "Đang gửi lên cloud..."
         items.insert(item, at: 0)
         trimHistory()
-        flushPersist()
-        banner = Banner(code: code, text: "Đang gửi lên cloud...", color: Theme.info)
+        persist()
+        // báo NGAY theo dữ liệu trên máy (chỉ là dự đoán; "đã nhận" chỉ báo khi cloud đã lưu — quy tắc 6)
+        if kind == .returnScan, snapshot.isAmbiguousPending(code) {
+            banner = Banner(code: code, text: "Có thể trùng nhiều đơn — đang hỏi cloud…", color: Theme.warning)
+        } else if kind == .returnScan, let r = snapshot.lookup(code) {
+            banner = r.rv ? Banner(code: code, text: "Có vẻ đã nhận trước đó — đang xác nhận…", color: Theme.warning, sub: r.o)
+                          : Banner(code: code, text: "Thấy đơn — đang lưu lên cloud…", color: Theme.info, sub: r.o)
+        } else {
+            banner = Banner(code: code, text: kind == .returnScan ? "Không thấy trên máy — đang hỏi cloud…" : "Đang gửi lên cloud...", color: Theme.info)
+        }
         scanProducts = nil
         ScanFeedback.tick()
-
-        let fullPhoto = photoData
         if kind != .returnScan {
             // chế độ "Đơn mới": tạo đơn qua cloud (mã đã có ở bất kỳ đâu thì không tạo lại)
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let r = await self.cloud.newOrder(code: code)
+                let (_, savedFile) = await photoTask.value
                 if let i = self.items.firstIndex(where: { $0.requestId == rid }) {
+                    if let f = savedFile { self.items[i].photoFile = f }
                     self.items[i].status = r.status
                     self.items[i].scanConfirmed = true
                     self.items[i].reviewRequired = r.status == .error
@@ -1484,6 +1493,8 @@ extension SyncEngine {
             guard let self else { return }
             let r = await self.cloud.scan(code: code)
             let v = CloudScanPresentation.map(r)
+            let (fullPhoto, savedFile) = await photoTask.value
+            if let f = savedFile, let i = self.items.firstIndex(where: { $0.requestId == rid }) { self.items[i].photoFile = f }
             if let i = self.items.firstIndex(where: { $0.requestId == rid }) {
                 self.items[i].status = v.status
                 self.items[i].scanConfirmed = true          // cloud đã trả lời (lỗi: status .error + cần kiểm tra, KHÔNG phải đã nhận)

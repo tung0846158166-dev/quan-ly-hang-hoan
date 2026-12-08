@@ -115,6 +115,9 @@ public sealed class CloudOrderEditService : IOrderEditService
         return RunAsync(op, cancellationToken);
     }
 
+    public Task<EditResult> SetDefectAsync(string orderId, string defect, CancellationToken cancellationToken = default) =>
+        RunAsync(new JsonObject { ["type"] = "setDefect", ["id"] = orderId, ["value"] = defect ?? "" }, cancellationToken);
+
     public async Task<EditResult> AddComplaintPhotoAsync(string orderId, byte[] jpeg, CancellationToken cancellationToken = default)
     {
         if (!_link.CanWrite || _link.Api is not { } api) return Offline();

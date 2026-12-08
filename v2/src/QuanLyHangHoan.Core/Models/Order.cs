@@ -122,4 +122,28 @@ public sealed class Order
 
     /// <summary>Dữ liệu phụ chưa có cột riêng (rawDetails, priceModes...) giữ nguyên dạng JSON để không mất.</summary>
     public string ExtraJson { get; set; } = "";
+
+    /// <summary>Hàng BẨN / RÁCH (08/12/2026): "Bẩn" | "Rách" | "" (đánh dấu cả đơn, lưu trong extra trên cloud).</summary>
+    public string Defect => DefectInfo().Defect;
+    /// <summary>Lúc đánh dấu bẩn/rách (dd/MM/yyyy HH:mm:ss).</summary>
+    public string DefectAt => DefectInfo().At;
+
+    private string? _defectSrc; private (string Defect, string At) _defect = ("", "");
+    private (string Defect, string At) DefectInfo()
+    {
+        var src = ExtraJson ?? "";
+        if (ReferenceEquals(src, _defectSrc)) return _defect;
+        _defectSrc = src; _defect = ("", "");
+        if (src.Contains("\"defect\"", StringComparison.Ordinal))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(src);
+                string S(string k) => doc.RootElement.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() ?? "" : "";
+                _defect = (S("defect"), S("defectAt"));
+            }
+            catch (System.Text.Json.JsonException) { }
+        }
+        return _defect;
+    }
 }

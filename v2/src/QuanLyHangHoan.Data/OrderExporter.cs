@@ -101,6 +101,48 @@ public static class OrderExporter
         return rows;
     }
 
+    public static readonly string[] DefectSummaryHeaders = ["STT", "Tên sản phẩm", "Màu", "Size", "Loại lỗi", "Số lượng", "Số đơn", "Mã đơn hàng"];
+
+    /// <summary>
+    /// Hàng BẨN / RÁCH cho kế toán trừ kho (08/12/2026): gộp TÊN + MÀU + SIZE + LOẠI LỖI, cộng số lượng (SL trả nếu có, không thì SL),
+    /// liệt kê mã đơn; dòng cuối là tổng. Chỉ đơn đã đánh dấu.
+    /// </summary>
+    public static List<List<object?>> DefectSummaryRows(IEnumerable<Order> orders)
+    {
+        static string Norm(string? s) => string.Join(' ', (s ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        var groups = new Dictionary<string, (string Name, string Color, string Size, string Kind, int Qty, List<string> Orders)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in orders)
+        {
+            if (o.Defect.Length == 0) continue;
+            // hoàn một phần: chỉ tính dòng thật sự hoàn về (SL trả > 0); không rõ thì tính cả đơn
+            var partial = o.Items.Any(i => i.ReturnedQty > 0);
+            foreach (var it in o.Items)
+            {
+                if (partial && it.ReturnedQty <= 0) continue;
+                var name = Norm(it.Product);
+                if (name.Length == 0) continue;
+                var color = Norm(it.Color); var size = Norm(it.Size);
+                var key = name + "" + color + "" + size + "" + o.Defect;
+                var qty = it.ReturnedQty > 0 ? it.ReturnedQty : it.Qty > 0 ? it.Qty : 1;
+                if (!groups.TryGetValue(key, out var g)) g = (name, color, size, o.Defect, 0, new List<string>());
+                g.Qty += qty;
+                var id = string.IsNullOrWhiteSpace(o.OrderId) ? o.Track : o.OrderId;
+                if (!string.IsNullOrWhiteSpace(id) && !g.Orders.Contains(id, StringComparer.OrdinalIgnoreCase)) g.Orders.Add(id.Trim());
+                groups[key] = g;
+            }
+        }
+        var rows = new List<List<object?>> { DefectSummaryHeaders.Cast<object?>().ToList() };
+        var n = 0; var total = 0;
+        foreach (var g in groups.Values.OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Color, StringComparer.CurrentCultureIgnoreCase)
+                     .ThenBy(g => g.Size, StringComparer.CurrentCultureIgnoreCase).ThenBy(g => g.Kind, StringComparer.CurrentCultureIgnoreCase))
+        {
+            total += g.Qty;
+            rows.Add([++n, g.Name, g.Color, g.Size, g.Kind, g.Qty, g.Orders.Count, string.Join(", ", g.Orders)]);
+        }
+        rows.Add(["", "TỔNG CỘNG", "", "", "", total, "", ""]);
+        return rows;
+    }
+
     public static byte[] ProductSummaryXlsx(IEnumerable<Order> orders, string sheetName = "Tổng hợp sản phẩm") => RowsToXlsx(ProductSummaryRows(orders), sheetName);
 
     public static byte[] ToXlsx(IEnumerable<StoredOrder> orders, string sheetName = "Đơn hàng")

@@ -6,7 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
 import { resolve } from "../../core/src/tracking";
 import { Db, SCHEMA, type Row } from "./db";
-import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, parseParcel, sha256Hex, type Parcel } from "./parcel";
+import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, DEFECTS, parseParcel, sha256Hex, type Parcel } from "./parcel";
 import { returnWatchEligible } from "./returnwatch";
 import { applyImport, type MOrder, type OtherEntry } from "../../core/src/merge";
 import { lookupKeys, orderToParcel, parcelToOrder, parseIncoming, vnToday } from "./sheetimport";
@@ -557,6 +557,16 @@ export class ShopDO extends DurableObject<Env> {
         p.isWatchlist = op.on === true;
         p.watchlistReason = p.isWatchlist ? this.text(op.reason, 500) : "";
       });
+      // hàng BẨN / RÁCH (08/12/2026): đánh dấu cả đơn để xuất cho kế toán trừ kho; "" = bỏ đánh dấu
+      case "setDefect": {
+        const v = this.text(op.value, 20).trim();
+        if (v && !DEFECTS.has(v)) return fail(422, "invalid", "Chỉ chọn Bẩn hoặc Rách.");
+        return this.opMutate(op, dev, "setDefect", (p) => {
+          if (!v) { delete p.extra.defect; delete p.extra.defectAt; return; }
+          if (p.extra.defect !== v || !p.extra.defectAt) p.extra.defectAt = vnTime(Date.now());
+          p.extra.defect = v;
+        });
+      }
       case "archive": return this.opMutate(op, dev, "archive", (p) => { p.isArchived = true; p.archivedAt = vnTime(Date.now()); });
       case "unarchive": return this.opMutate(op, dev, "unarchive", (p) => { p.isArchived = false; p.archivedAt = ""; });
       case "delete": return this.opMutate(op, dev, "delete", (p) => { p.deletedFrom = p.isArchived ? "Kho lưu trữ" : "Bảng chính"; p.isDeleted = true; p.deletedAt = vnTime(Date.now()); });

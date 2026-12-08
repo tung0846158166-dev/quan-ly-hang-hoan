@@ -163,6 +163,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         BulkDeleteCommand.NotifyCanExecuteChanged();
         HandleDeleteKeyCommand.NotifyCanExecuteChanged();
         BulkComplainCommand.NotifyCanExecuteChanged();
+        MarkDirtyRowCommand.NotifyCanExecuteChanged(); MarkTornRowCommand.NotifyCanExecuteChanged(); UnmarkDefectRowCommand.NotifyCanExecuteChanged();
         ComplainRowCommand.NotifyCanExecuteChanged();
     }
 
@@ -174,6 +175,26 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         var target = row ?? SelectedRow;
         if (target is null) return;
         await ComplainAsync([target]);
+    }
+
+    /// <summary>Hàng BẨN / RÁCH (08/12/2026): đánh dấu cả đơn; bấm chuột phải trên một dòng đang chọn thì áp cho mọi dòng đang chọn.</summary>
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task MarkDirtyRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, "Bẩn");
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task MarkTornRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, "Rách");
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task UnmarkDefectRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, "");
+
+    private async Task SetDefectAsync(ReturnOrderRowViewModel? row, string value)
+    {
+        if (!CanWrite || _editService is null) return;
+        var target = row ?? SelectedRow;
+        if (target is null) return;
+        var bulk = GetBulkTargets();
+        var targets = bulk.Contains(target) ? bulk.Where(r => r.Source.Defect != value).ToList() : (target.Source.Defect != value ? [target] : new List<ReturnOrderRowViewModel>());
+        if (targets.Count == 0) { _onNotify?.Invoke(value.Length == 0 ? "Đơn chưa được đánh dấu bẩn / rách." : $"Đơn đã được đánh dấu {value}.", false); return; }
+        var (saved, _, _) = await OrderEditHelper.RunBulkAsync(targets, r => _editService.SetDefectAsync(r.Source.Id, value), _onDataChangedAsync, _onNotify);
+        if (saved > 0) _onNotify?.Invoke(value.Length == 0 ? $"Đã bỏ đánh dấu {saved:N0} đơn." : $"Đã đánh dấu {saved:N0} đơn là hàng {value} (xem ở bảng 🧼 Hàng bẩn / rách).", false);
     }
 
     /// <summary>Khiếu nại TẤT CẢ các dòng đang chọn (đơn đã khiếu nại thì giữ nguyên trạng thái).</summary>

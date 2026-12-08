@@ -1,3 +1,4 @@
-Bản 2.5.18:
-- Khiếu nại: bấm chuột phải một đơn ở bảng Khiếu nại > "Thêm ảnh khiếu nại..." để dán ảnh chụp màn hình cho đơn đã khiếu nại từ trước (mọi trạng thái), không đổi trạng thái
-- Khi chuyển sang "Thành công" vẫn có ô dán ảnh ngay trong hộp lý do (từ bản 2.5.17)
+Bản 2.5.19:
+- Bảng mới "🧼 Hàng bẩn / rách" (thanh bên trái): đơn có hàng hoàn về bị bẩn hoặc rách
+- Đánh dấu ở bảng đơn: chuột phải > 🧼 Hàng bẩn / rách > Bẩn / Rách / Bỏ đánh dấu (chọn nhiều đơn rồi chuột phải để đánh dấu cùng lúc)
+- Lọc theo tháng này / tháng trước / 30 ngày / tất cả, bấm "Xuất Excel cho kế toán": gộp theo tên + màu + size + loại lỗi, cộng số lượng, kèm mã đơn

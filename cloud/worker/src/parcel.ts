@@ -18,6 +18,8 @@ export const EXTRA_KEYS = new Set([
   "forwardCarrier", "returnCarrier", "priceNeedsReview", "priceHasValue",
   // xóa vĩnh viễn từ mục Đã xóa (28/11/2026): giờ xóa; kiện không còn hiện ở đâu, mã không còn khớp
   "purged",
+  // hàng bẩn / rách (08/12/2026): người dùng đánh dấu cả đơn, nhập lại không bao giờ xóa
+  "defect", "defectAt",
 ]);
 const ITEM_KEYS = new Set(["product", "color", "size", "qty", "returnedQty", "sku", "skuId"]);
 
@@ -46,7 +48,16 @@ export function copyComplaint(from: Parcel | null | undefined, to: Parcel): void
     const v = from?.[k];
     if (v) to[k] = v; else delete to[k];
   }
+  // hàng bẩn / rách (08/12/2026): người dùng đánh dấu, nhập lại không bao giờ đổi/xóa
+  for (const k of ["defect", "defectAt"]) {
+    const v = from?.extra?.[k];
+    if (v) to.extra = { ...to.extra, [k]: v };
+    else if (to.extra && k in to.extra) { const e = { ...to.extra }; delete e[k]; to.extra = e; }
+  }
 }
+
+/** Hàng bẩn / rách (08/12/2026). */
+export const DEFECTS = new Set(["Bẩn", "Rách"]);
 
 export interface Validation { ok: true; parcel: Parcel }
 export interface Invalid { ok: false; reason: string }

@@ -38,7 +38,7 @@ public sealed class PageHost : Grid
     }
 
     public static bool IsCacheable(object? page) => TestFilter is { } tf ? tf(page) : page is ReturnOrdersViewModel or ArchivedOrdersViewModel or DeletedOrdersViewModel
-        or WatchlistViewModel or ComplaintsViewModel or ReturnWatchViewModel or StatisticsViewModel or HomeViewModel or ReceivedStockViewModel;
+        or WatchlistViewModel or ComplaintsViewModel or DefectsViewModel or ReturnWatchViewModel or StatisticsViewModel or HomeViewModel or ReceivedStockViewModel;
 
     /// <summary>Giao diện đang hiện.</summary>
     public FrameworkElement? ActiveView => _active;

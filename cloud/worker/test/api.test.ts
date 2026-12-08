@@ -1166,6 +1166,22 @@ describe("khiếu nại (26/11/2026)", () => {
   const edit = (id: string, field: string, value: string) =>
     call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "editCell", id, field, value }] }, pc).then((r) => r.data.results[0]);
 
+  it("hàng bẩn / rách (08/12/2026): đánh dấu cả đơn, nhập lại Sheet không xóa, bỏ đánh dấu được", async () => {
+    await importParcels([parcel("d1")]);
+    const set = (value: string) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "setDefect", id: "d1", value }] }, pc).then((r) => r.data.results[0]);
+    expect((await set("Thủng")).ok).toBeFalsy();
+    expect((await set("Rách")).ok).toBe(true);
+    let p = await get("d1");
+    expect(p.extra.defect).toBe("Rách");
+    expect(p.extra.defectAt).toMatch(/\d{2}\/\d{2}\/\d{4}/);
+    await call("POST", "/import", { source: "sheet", signature: "sig-d2", parcels: [parcel("d1", { price: 222 })] }, undefined, { "X-Import-Key": "test-import-key" });
+    p = await get("d1");
+    expect(p.price).toBe(222);
+    expect(p.extra.defect).toBe("Rách");                 // nhập lại không xóa
+    expect((await set("")).ok).toBe(true);
+    expect((await get("d1")).extra.defect).toBeUndefined();
+  }, 30_000);
+
   it("đánh dấu khiếu nại: trạng thái Đang xử lý + ngày khiếu nại; đổi Thành công / Thất bại; bỏ khiếu nại", async () => {
     await importParcels([parcel("k1")]);
     expect((await get("k1")).complaintStatus).toBeUndefined();

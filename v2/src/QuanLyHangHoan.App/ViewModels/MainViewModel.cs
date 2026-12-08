@@ -59,6 +59,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly NavigationItem _offPlatformNavItem;
     private readonly NavigationItem _watchlistNavItem;
     private readonly NavigationItem _complaintsNavItem;
+    private readonly NavigationItem _defectsNavItem;
     private readonly NavigationItem _archiveNavItem;
     private readonly NavigationItem _deletedNavItem;
     private readonly NavigationItem _fileImportNavItem;
@@ -382,6 +383,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             onOpenDetail: OpenOrderDetail,
             writeGate: _writeGate);
         ReceivedStockVm = new ReceivedStockViewModel(onOpenDetail: OpenOrderDetail);
+        DefectsVm = new DefectsViewModel(_orderEditService, fileSaveService, ReloadAllDataAsync, ShowToast, OpenOrderDetail);
         ArchivedOrdersVm = new ArchivedOrdersViewModel(
             archivedOrderProvider,
             onOpenPhoto: OpenOrderPhoto,
@@ -462,6 +464,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _pageCache["off_platform"] = OffPlatformVm;
         _pageCache["watchlist"] = WatchlistVm;
         _pageCache["complaints"] = ComplaintsVm;
+        _pageCache["defects"] = DefectsVm;
         _pageCache["archive"] = ArchivedOrdersVm;
         _pageCache["deleted"] = DeletedOrdersVm;
         _pageCache["stats"] = StatisticsVm;
@@ -495,6 +498,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             "watchlist", "⭐", "Đang theo dõi", "CHUNG", () => WatchlistVm, WatchlistVm.ActiveWatchlistCount.ToString("N0"));
         _complaintsNavItem = new NavigationItem(
             "complaints", "⚖️", "Khiếu nại", "CHUNG", () => ComplaintsVm, ComplaintsVm.ProcessingCount.ToString("N0"));
+        _defectsNavItem = new NavigationItem(
+            "defects", "🧼", "Hàng bẩn / rách", "CHUNG", () => DefectsVm, DefectsVm.TotalCount.ToString("N0"));
+        DefectsVm.CountsUpdated += () => _defectsNavItem.Badge = DefectsVm.TotalCount.ToString("N0");
         _archiveNavItem = new NavigationItem(
             "archive", "📦", "Kho lưu trữ", "CHUNG", () => ArchivedOrdersVm, ArchivedOrdersVm.TotalCount.ToString("N0"));
         _deletedNavItem = new NavigationItem(
@@ -524,6 +530,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _receivedStockNavItem,
             _watchlistNavItem,
             _complaintsNavItem,
+            _defectsNavItem,
             _archiveNavItem,
             new NavigationItem("stats", "📊", "Thống kê đơn & sản phẩm", "CHUNG", () => StatisticsVm),
             // chế độ cloud: dữ liệu cũ đã chuyển lên cloud, nhập lại vào máy sẽ lệch với cloud -> ẩn
@@ -591,6 +598,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             HomeVm.LoadData(_searchActiveOrders, initialNow);
             WatchlistVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
             ComplaintsVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
+            DefectsVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
             ReceivedStockVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
             var rwEntries = _returnWatchService.LoadAsync(initialNow).GetAwaiter().GetResult();
             ReturnWatchVm.LoadEntries(rwEntries, initialNow);
@@ -614,6 +622,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public NewOrdersViewModel NewOrdersVm { get; }
     public WatchlistViewModel WatchlistVm { get; }
     public ComplaintsViewModel ComplaintsVm { get; }
+    public DefectsViewModel DefectsVm { get; }
     public ArchivedOrdersViewModel ArchivedOrdersVm { get; }
     public DeletedOrdersViewModel DeletedOrdersVm { get; }
     public StatisticsViewModel StatisticsVm { get; }
@@ -1484,6 +1493,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         TikTokReturnVm.LoadRows(tiktokRowsTask.Result);
         WatchlistVm.LoadOrders(returnOrders, archivedOrders, now);
         ComplaintsVm.LoadOrders(returnOrders, archivedOrders, now);
+        DefectsVm.LoadOrders(returnOrders, archivedOrders, now);
         ReceivedStockVm.LoadOrders(returnOrders, archivedOrders, now);
         ArchivedOrdersVm.LoadRows(archivedRowsTask.Result);
         DeletedOrdersVm.LoadOrders(deletedOrders);

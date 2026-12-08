@@ -40,6 +40,7 @@ public sealed partial class NavigationItem : ObservableObject
         "new_orders" => "",
         "watchlist" => "",
         "complaints" => "",
+        "defects" => "",
         "archive" => "",
         "deleted" => "",
         "file_import" => "",

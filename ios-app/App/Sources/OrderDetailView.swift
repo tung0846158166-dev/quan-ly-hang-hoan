@@ -117,7 +117,7 @@ struct DetailView: View {
                     photosCard
                     if engine.cloudActive {
                         CloudPhotosCard(parcelId: live.cloudId)   // T042: ảnh trên cloud (cả ảnh máy khác chụp)
-                            .id("(live.cloudId)-(cloudPhotosReload)")   // vừa thêm ảnh khiếu nại: tải lại
+                            .id("\(live.cloudId)-\(cloudPhotosReload)")   // vừa thêm ảnh khiếu nại: tải lại
                     }
 
                     relatedCodesCard
@@ -1233,7 +1233,7 @@ struct DetailView: View {
                 Spacer()
                 if engine.cloudActive {
                     Menu {
-                        ForEach(CloudOps.defects, id: .self) { v in
+                        ForEach(CloudOps.defects, id: \.self) { v in
                             Button(v) { Haptics.tap(); engine.sendDefect(live, value: v) }.disabled(v == live.df)
                         }
                         if !live.df.isEmpty {
@@ -1253,7 +1253,7 @@ struct DetailView: View {
             } else {
                 HStack(spacing: 6) {
                     StatusPill(text: live.df, color: live.df == "Rách" ? Theme.danger : Theme.warning)
-                    if !live.dfa.isEmpty { Text("từ (live.dfa)").font(.caption2).foregroundStyle(.secondary) }
+                    if !live.dfa.isEmpty { Text("từ \(live.dfa)").font(.caption2).foregroundStyle(.secondary) }
                 }
             }
         }

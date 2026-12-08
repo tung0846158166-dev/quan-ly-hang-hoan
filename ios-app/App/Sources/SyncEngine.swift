@@ -904,7 +904,7 @@ final class SyncEngine: ObservableObject {
     /// Hàng bẩn / rách (08/12/2026): đánh dấu cả đơn ("" = bỏ).
     func sendDefect(_ row: OrderRow, value: String) {
         guard cloudActive else { banner = Banner(code: row.c, text: "Đánh dấu bẩn / rách cần kết nối cloud", color: Theme.warning); return }
-        cloudWrite(rows: [row], ops: [CloudOps.setDefect(id: row.cloudId, value: value)], done: value.isEmpty ? "Đã bỏ đánh dấu bẩn / rách" : "Đã đánh dấu hàng (value)")
+        cloudWrite(rows: [row], ops: [CloudOps.setDefect(id: row.cloudId, value: value)], done: value.isEmpty ? "Đã bỏ đánh dấu bẩn / rách" : "Đã đánh dấu hàng \(value)")
     }
 
     /// Ảnh chụp màn hình khiếu nại (08/12/2026): nén JPEG đọc rõ chữ (dưới 1 MB) rồi tải lên cloud, giữ vĩnh viễn. Trả số ảnh lưu được.
@@ -920,7 +920,7 @@ final class SyncEngine: ObservableObject {
             do { try await api.putPhoto(photoId: CloudOps.complaintPhotoId(), parcelId: row.cloudId, data: data, complaint: true); ok += 1 }
             catch { err = (error as? CloudAPIError)?.message ?? error.localizedDescription }
         }
-        banner = Banner(code: row.c, text: err == nil ? "Đã lưu (ok) ảnh khiếu nại" : "Lưu được (ok)/(images.count) ảnh khiếu nại",
+        banner = Banner(code: row.c, text: err == nil ? "Đã lưu \(ok) ảnh khiếu nại" : "Lưu được \(ok)/\(images.count) ảnh khiếu nại",
                         color: err == nil ? Theme.success : Theme.danger, sub: err ?? "")
         return ok
     }

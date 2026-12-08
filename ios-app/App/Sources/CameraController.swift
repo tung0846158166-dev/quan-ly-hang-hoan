@@ -1,4 +1,5 @@
 import AVFoundation
+import Vision
 import UIKit
 import SwiftUI
 import ScannerCore
@@ -298,7 +299,7 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
         do {
             try dev.lockForConfiguration()
             if dev.isFocusModeSupported(.continuousAutoFocus) { dev.focusMode = .continuousAutoFocus }
-            if dev.isAutoFocusRangeRestrictionSupported { dev.autoFocusRangeRestriction = .near }
+            if dev.isAutoFocusRangeRestrictionSupported { dev.autoFocusRangeRestriction = .none }   // 09/12/2026: .near làm nhãn cầm xa bị mờ
             if dev.isExposureModeSupported(.continuousAutoExposure) { dev.exposureMode = .continuousAutoExposure }
             if desiredZoom > 1 {
                 dev.videoZoomFactor = max(1, min(desiredZoom, dev.activeFormat.videoMaxZoomFactor, 6))
@@ -413,7 +414,12 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
             DispatchQueue.main.async { [weak self] in if self?.lastIgnored != why { self?.lastIgnored = why } }
         }
         guard !found.isEmpty else { return }
-        let candidates = found
+        metaSeenAt = Date()
+        deliver(found)
+    }
+
+    /// Đưa mã đã đọc (từ bộ quét gốc hoặc Vision) vào luồng quét.
+    private func deliver(_ candidates: [String]) {
         DispatchQueue.main.async { [weak self] in
             // 29/11/2026: camera đã tự chạy lại (quay về app) mà cờ running chưa kịp bật -> vẫn nhận mã, không bắt bấm bật
             guard let self = self, self.wantsRunning else { return }
@@ -468,6 +474,33 @@ final class CameraController: NSObject, ObservableObject, AVCaptureMetadataOutpu
         latestBuffer = px
         lastFrameAt = Date()
         frameLock.unlock()
+        visionScan(px)
+    }
+
+    // ---- Bộ đọc thứ hai (09/12/2026): Vision đọc được mã mờ / nhỏ / nghiêng / in kém mà bộ quét gốc hay bỏ sót.
+    // Chạy ~6 lần/giây, chỉ khi bộ quét gốc 0,4 giây gần đây chưa thấy mã nào (đỡ nóng máy).
+    private var metaSeenAt = Date.distantPast       // ghi ở camera.meta, đọc ở camera.frames: chỉ để ước lượng, lệch nhẹ không sao
+    private var visionBusy = false                  // CHỈ trên camera.frames
+    private var visionLastAt = Date.distantPast     // CHỈ trên camera.frames
+    private lazy var visionRequest: VNDetectBarcodesRequest = {
+        let r = VNDetectBarcodesRequest()
+        r.symbologies = [.code128, .qr, .code39, .code93, .ean13, .ean8, .upce, .itf14, .i2of5, .dataMatrix, .pdf417, .aztec]
+        return r
+    }()
+
+    private func visionScan(_ px: CVPixelBuffer) {
+        let now = Date()
+        guard !visionBusy, now.timeIntervalSince(visionLastAt) > 0.16, now.timeIntervalSince(metaSeenAt) > 0.4 else { return }
+        visionBusy = true; visionLastAt = now
+        defer { visionBusy = false }
+        let handler = VNImageRequestHandler(cvPixelBuffer: px, orientation: .up, options: [:])
+        guard (try? handler.perform([visionRequest])) != nil, let obs = visionRequest.results, !obs.isEmpty else { return }
+        var found: [String] = []
+        for o in obs where o.confidence >= 0.5 {
+            guard let v = o.payloadStringValue, !v.isEmpty, TrackingCode.isPlausibleScan(v), !found.contains(v) else { continue }
+            found.append(v)
+        }
+        if !found.isEmpty { deliver(found) }
     }
 
     /// Chụp khung hình hiện tại và nén theo cấu hình LƯU TRỮ cục bộ trên iPhone (T039: cạnh dài ~1280 px, mục tiêu ~60-120 KB, không dưới 960 px).

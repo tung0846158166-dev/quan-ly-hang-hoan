@@ -907,6 +907,20 @@ final class SyncEngine: ObservableObject {
         cloudWrite(rows: [row], ops: [CloudOps.setDefect(id: row.cloudId, value: value)], done: value.isEmpty ? "Đã bỏ đánh dấu bẩn / rách" : "Đã đánh dấu hàng \(value)")
     }
 
+    /// Hàng loạt (09/12/2026): đánh dấu bẩn / rách nhiều đơn.
+    func sendDefects(_ rows: [OrderRow], value: String) {
+        guard cloudActive, !rows.isEmpty else { banner = Banner(code: "\(rows.count) đơn", text: "Cần kết nối cloud", color: Theme.warning); return }
+        cloudWrite(rows: rows, ops: rows.map { CloudOps.setDefect(id: $0.cloudId, value: value) },
+                   done: value.isEmpty ? "Đã bỏ đánh dấu \(rows.count) đơn" : "Đã đánh dấu \(rows.count) đơn hàng \(value)")
+    }
+
+    /// Hàng loạt (09/12/2026): khiếu nại nhiều đơn cùng một lý do (đơn đang khiếu nại thì bỏ qua).
+    func sendComplaints(_ rows: [OrderRow], reason: String) {
+        let todo = rows.filter { !$0.isComplaint }
+        guard cloudActive, !todo.isEmpty else { banner = Banner(code: "\(rows.count) đơn", text: todo.isEmpty ? "Các đơn đã đang khiếu nại" : "Cần kết nối cloud", color: Theme.warning); return }
+        cloudWrite(rows: todo, ops: todo.map { CloudOps.complaint(id: $0.cloudId, status: "Đang xử lý", reason: reason) }, done: "Đã khiếu nại \(todo.count) đơn")
+    }
+
     /// Ảnh chụp màn hình khiếu nại (08/12/2026): nén JPEG đọc rõ chữ (dưới 1 MB) rồi tải lên cloud, giữ vĩnh viễn. Trả số ảnh lưu được.
     func uploadComplaintPhotos(_ row: OrderRow, images: [UIImage]) async -> Int {
         guard cloudActive, cloud.canWrite, let api = cloud.currentAPI else {

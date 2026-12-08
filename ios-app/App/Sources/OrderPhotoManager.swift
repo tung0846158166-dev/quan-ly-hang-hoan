@@ -47,6 +47,8 @@ enum PhotoCompressor {
 /// Quản lý kho ảnh cục bộ (`Documents/order-photos/`) trên iPhone cho toàn bộ SwiftUI Views.
 @MainActor
 final class OrderPhotoManager: ObservableObject {
+    private var liveIds: Set<String>?          // mã các đơn đang có (bộ nhớ đệm theo snapshot.revision)
+    private var liveIdsRevision = -1
     @Published private(set) var revision: Int = 0
     @Published private(set) var storageSummary: PhotoStorageSummary = PhotoStorageSummary()
     @Published private(set) var lastOrphanCleanupLog: String? = nil
@@ -86,9 +88,13 @@ final class OrderPhotoManager: ObservableObject {
     func photos(for row: OrderRow, snapshot: SnapshotStore) -> [OrderPhotoRecord] {
         guard !snapshot.isDemoMode else { return [] }
         let idx = snapshot.snapshotIndex
+        // 09/12/2026: trước dựng Set mọi mã đơn (hàng chục nghìn) MỖI lần vẽ chi tiết đơn -> mở chậm. Giờ chỉ dựng lại khi dữ liệu đổi.
+        if liveIdsRevision != snapshot.revision || liveIds == nil {
+            liveIds = Set(idx.idToIndex.keys); liveIdsRevision = snapshot.revision
+        }
         return store.photos(
             for: row,
-            existingRowIds: Set(idx.idToIndex.keys),
+            existingRowIds: liveIds,
             trackingCodeCounts: idx.trackingCodeCounts
         )
     }

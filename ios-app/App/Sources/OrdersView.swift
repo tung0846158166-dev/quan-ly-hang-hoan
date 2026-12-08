@@ -15,6 +15,7 @@ enum OrderFilter: String, CaseIterable {
     case complaintLost = "KN thất bại"
     case arrived = "Đã về shop"
     case notArrived = "Chưa về shop"
+    case arrivedPending = "Về shop chưa nhận"
     case received = "Đã nhận"
     case cancelled = "Đơn hủy"
     case archived = "Lưu trữ"
@@ -54,6 +55,10 @@ struct OrdersView: View {
     @State private var returnWatchActive = 0
     @State private var cancelledPending = 0
     @State private var firstListReady = false
+    @State private var selecting = false            // chọn nhiều đơn (09/12/2026)
+    @State private var picked: Set<String> = []
+    @State private var askBulkComplaint = false
+    @State private var bulkReason = ""
     @State private var afterPrepPending = 0
     @State private var offPlatformPending = 0
     @State private var productCount = 0
@@ -137,6 +142,7 @@ struct OrdersView: View {
         case .complaintLost: return r.kn == "Thất bại"
         case .arrived: return r.k == "m" && r.ar > 0
         case .notArrived: return r.k == "m" && r.pd && r.ar == 0
+        case .arrivedPending: return r.k == "m" && r.pd && r.ar > 0
         case .received: return r.rv && r.k == "m"
         case .cancelled: return r.isCancelled
         case .pre: return r.pre
@@ -181,6 +187,7 @@ struct OrdersView: View {
             }
             if isMain && r.ar > 0 { counts[.arrived, default: 0] += 1 }
             if isMain && r.pd && r.ar == 0 { counts[.notArrived, default: 0] += 1 }
+            if isMain && r.pd && r.ar > 0 { counts[.arrivedPending, default: 0] += 1 }
             if r.pre { counts[.pre, default: 0] += 1 }
             if belongs(r, filter, now: now) { shown.append(r) }
         }
@@ -237,6 +244,7 @@ struct OrdersView: View {
                 shortcutRow
                 if store.hasData {
                     filterBar
+                    todayRow
                     if hasExtraFilter {
                         activePlatformStrip
                     }
@@ -245,9 +253,19 @@ struct OrdersView: View {
                 List(shown) { r in
                     Button {
                         Haptics.tap()
-                        selected = r
+                        if selecting { if picked.contains(r.id) { picked.remove(r.id) } else { picked.insert(r.id) } }
+                        else { selected = r }
                     } label: {
-                        orderCard(r, now: listNowMs)
+                        HStack(spacing: 8) {
+                            if selecting {
+                                Image(systemName: picked.contains(r.id) ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3).foregroundColor(picked.contains(r.id) ? Theme.accent : .secondary)
+                            }
+                            orderCard(r, now: listNowMs)
+                        }
+                    }
+                    .contextMenu {
+                        Button { selecting = true; picked = [r.id] } label: { Label("Chọn nhiều đơn", systemImage: "checkmark.circle") }
                     }
                     .buttonStyle(.plain)
                     .listRowSeparator(.hidden)
@@ -331,6 +349,13 @@ struct OrdersView: View {
                 firstListReady = firstListReady || !rowsSnapshot.isEmpty
             }
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(selecting ? "Xong" : "Chọn") {
+                        Haptics.tap()
+                        if selecting { endSelecting() } else { selecting = true }
+                    }
+                    .disabled(shown.isEmpty && !selecting)
+                }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
                         Haptics.tap()
@@ -350,6 +375,13 @@ struct OrdersView: View {
                         .accessibilityLabel("Cập nhật danh sách đơn")
                     }
                 }
+            }
+            .safeAreaInset(edge: .bottom) { if selecting { bulkBar } }
+            .alert("Lý do khiếu nại \(picked.count) đơn", isPresented: $askBulkComplaint) {
+                TextField("Thiếu hàng, sai hàng, hàng hỏng, mất kiện…", text: $bulkReason)
+                Button("Khiếu nại") { engine.sendComplaints(pickedRows, reason: bulkReason); endSelecting() }
+                    .disabled(bulkReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Hủy", role: .cancel) {}
             }
             .sheet(item: $selected) { DetailView(row: $0) }
             .onAppear { if ScreenshotMode.openDetail, selected == nil { selected = store.rows.first(where: { !$0.n.isEmpty && $0.k == "m" }) ?? store.rows.first } }
@@ -406,6 +438,9 @@ struct OrdersView: View {
             NavigationLink { ReceivedStockView() } label: {
                 tableTile(icon: "archivebox.fill", title: "Sẵn kho", count: nil, color: Theme.teal)
             }
+            NavigationLink { DefectsView() } label: {
+                tableTile(icon: "exclamationmark.triangle.fill", title: "Bẩn/rách", count: nil, color: Theme.warning)
+            }
             NavigationLink { ProductStatsView() } label: {
                 tableTile(icon: "tshirt.fill", title: "Sản phẩm", count: nil, color: Theme.accent)
             }
@@ -452,7 +487,7 @@ struct OrdersView: View {
 
     // MARK: - Lọc: 4 lựa chọn chính dạng thanh chia đều + nút "Lọc" gom phần còn lại và lọc sàn
     private static let primaryFilters: [OrderFilter] = [.main, .pending, .overdue, .received]
-    private static let moreFilters: [OrderFilter] = [.arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
+    private static let moreFilters: [OrderFilter] = [.arrivedPending, .arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
 
     private var filterBar: some View {
         HStack(spacing: 6) {
@@ -591,6 +626,77 @@ struct OrdersView: View {
     }
 
     // MARK: - Hàng đơn gọn 3 dòng
+    // MARK: - Việc hôm nay (09/12/2026): chỉ hiện những lọc đang có đơn cần làm, bấm là lọc ngay
+    private static let todayFilters: [OrderFilter] = [.overdue, .soon, .arrivedPending, .complaintOpen, .watch]
+
+    @ViewBuilder private var todayRow: some View {
+        let items = Self.todayFilters.filter { (counts[$0] ?? 0) > 0 }
+        if !items.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("Cần làm:").font(Theme.Typography.caption).foregroundStyle(.secondary)
+                    ForEach(items, id: \.self) { f in
+                        let on = filter == f
+                        Button {
+                            Haptics.tap()
+                            filter = on ? .main : f
+                        } label: {
+                            Text("\(f.rawValue) \(counts[f] ?? 0)")
+                                .font(Theme.Typography.captionBold)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(on ? f.accentColor : f.accentColor.opacity(0.13))
+                                .foregroundColor(on ? .white : f.accentColor)
+                                .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Theme.screenPadding)
+            }
+        }
+    }
+
+    // MARK: - Chọn nhiều đơn (09/12/2026): nhận / khiếu nại / bẩn / rách hàng loạt
+    private var pickedRows: [OrderRow] { shown.filter { picked.contains($0.id) } }
+    private func endSelecting() { selecting = false; picked = []; bulkReason = "" }
+
+    private var bulkBar: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text("Đã chọn \(picked.count) đơn").font(.subheadline.bold())
+                Spacer()
+                Button(picked.count == shown.count ? "Bỏ chọn hết" : "Chọn hết \(shown.count)") {
+                    Haptics.tap()
+                    if picked.count == shown.count { picked = [] } else { picked = Set(shown.map { $0.id }) }
+                }
+                .font(.subheadline)
+            }
+            HStack(spacing: 8) {
+                bulkButton("Đã nhận", "checkmark.circle.fill", Theme.success) {
+                    engine.sendOrderEdits(pickedRows.filter { $0.pd }, fields: ["st": "Hàng đã trả"]); endSelecting()
+                }
+                bulkButton("Khiếu nại", "exclamationmark.bubble.fill", Theme.purple) { bulkReason = ""; askBulkComplaint = true }
+                bulkButton("Bẩn", "drop.fill", Theme.warning) { engine.sendDefects(pickedRows, value: "Bẩn"); endSelecting() }
+                bulkButton("Rách", "scissors", Theme.danger) { engine.sendDefects(pickedRows, value: "Rách"); endSelecting() }
+            }
+            .disabled(picked.isEmpty)
+        }
+        .padding(12)
+        .background(.regularMaterial)
+    }
+
+    private func bulkButton(_ title: String, _ icon: String, _ color: Color, action: @escaping () -> Void) -> some View {
+        Button { Haptics.medium(); action() } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 16, weight: .semibold))
+                Text(title).font(.caption.bold())
+            }
+            .frame(maxWidth: .infinity, minHeight: 46)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(color)
+    }
+
     private func orderCard(_ r: OrderRow, now: Int) -> some View {
         let level = r.pd ? r.alertLevel(now: now) : .unknown
         let isPartial = DashboardMetrics.isPartialReturn(r)

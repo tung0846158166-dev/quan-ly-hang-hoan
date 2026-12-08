@@ -483,12 +483,21 @@
                                       ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       Command="{Binding DataContext.ComplainRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       CommandParameter="{Binding}" />
-                            <MenuItem Header="🧼 Hàng bẩn / rách" ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách">
-                                <MenuItem Header="🟤 Bẩn" Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                <MenuItem Header="🔴 Rách" Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                                <MenuItem Header="↩️ Bỏ đánh dấu" Command="{Binding DataContext.UnmarkDefectRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
-                            </MenuItem>
+                            <MenuItem Header="🧼 Hàng bẩn"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}, TargetNullValue='Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách'}"
+                                      Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                      CommandParameter="{Binding}" />
+                            <MenuItem Header="🧼 Hàng rách"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}, TargetNullValue='Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách'}"
+                                      Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                      CommandParameter="{Binding}" />
+                            <MenuItem Header="↩️ Bỏ đánh dấu bẩn / rách"
+                                      ToolTipService.ShowOnDisabled="True"
+                                      ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}, TargetNullValue='Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách'}"
+                                      Command="{Binding DataContext.UnmarkDefectRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                      CommandParameter="{Binding}" />
                             <Separator />
                             <MenuItem Header="📦 Dời sang kho lưu trữ"
                                       ToolTipService.ShowOnDisabled="True"

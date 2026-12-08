@@ -8,6 +8,10 @@ public interface IOrderActionDialogService
 
     string? PromptMultilineText(string title, string subtitle, string fieldLabel, string initialValue);
 
+    /// <summary>Khiếu nại THÀNH CÔNG (08/12/2026): lý do + ảnh chụp màn hình dán vào (JPEG). null = Hủy. Mặc định: chỉ hỏi lý do.</summary>
+    (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel)
+        => PromptMultilineText(title, subtitle, fieldLabel, "") is { } t ? (t, Array.Empty<byte[]>()) : null;
+
     (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool currentWatchlist, string currentReason);
 
     bool ConfirmDeleteSingle(string tracking, string orderId, string fromTable);

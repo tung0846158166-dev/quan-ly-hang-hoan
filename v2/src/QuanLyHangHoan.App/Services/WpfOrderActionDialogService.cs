@@ -22,6 +22,12 @@ public sealed class WpfOrderActionDialogService : IOrderActionDialogService
         return dlg.ShowDialog() == true ? dlg.EditedText : null;
     }
 
+    public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel)
+    {
+        var dlg = new ComplaintSuccessWindow(title, subtitle, fieldLabel) { Owner = GetOwner() };
+        return dlg.ShowDialog() == true ? (dlg.EditedText, dlg.Images) : null;
+    }
+
     public (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool currentWatchlist, string currentReason)
     {
         var dlg = new WatchlistEditWindow(orderId, tracking, currentWatchlist, currentReason) { Owner = GetOwner() };

@@ -190,10 +190,31 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     public async Task<bool> SetStatusAsync(ComplaintRowViewModel row, string status)
     {
         if (!CanWrite || _editService is null || status == row.ComplaintStatus || !ComplaintStatuses.All.Contains(status)) return false;
-        var reason = AskReason(_dialogService, $"Lý do: {row.ComplaintStatus} → {status}", $"Mã đơn: {row.OrderId}  •  MVĐ: {row.DisplayTracking}",
-            "Lý do đổi trạng thái (sàn trả lời gì, được đền bao nhiêu...):", _onNotify);
+        var title = $"Lý do: {row.ComplaintStatus} → {status}";
+        var subtitle = $"Mã đơn: {row.OrderId}  •  MVĐ: {row.DisplayTracking}";
+        const string label = "Lý do đổi trạng thái (sàn trả lời gì, được đền bao nhiêu...):";
+        string? reason;
+        IReadOnlyList<byte[]> shots = Array.Empty<byte[]>();
+        if (status == ComplaintStatuses.Success && _dialogService is not null)
+        {
+            // Thành công (08/12/2026): thêm ô dán ảnh chụp màn hình (sàn chấp nhận / tiền đền)
+            if (_dialogService.PromptComplaintSuccess(title, subtitle, label) is not { } got) return false;
+            if (string.IsNullOrWhiteSpace(got.Text)) { _onNotify?.Invoke("Chưa nhập lý do nên chưa lưu. Hãy ghi lý do.", true); return false; }
+            reason = got.Text.Trim(); shots = got.Images;
+        }
+        else reason = AskReason(_dialogService, title, subtitle, label, _onNotify);
         if (reason is null) return false;
         var r = await _editService.SetComplaintAsync(row.Source.Id, status, reason, expectedOld: row.ComplaintStatus);
+        if (r.Kind == EditKind.Saved && shots.Count > 0)
+        {
+            var ok = 0; string? err = null;
+            foreach (var img in shots)
+            {
+                var p = await _editService.AddComplaintPhotoAsync(row.Source.Id, img);
+                if (p.Kind == EditKind.Saved) ok++; else err ??= p.Message;
+            }
+            _onNotify?.Invoke(err is null ? $"Đã lưu {ok} ảnh khiếu nại." : $"Lưu được {ok}/{shots.Count} ảnh khiếu nại: {err}", err is not null);
+        }
         await OrderEditHelper.HandleResultAsync(r, _onDataChangedAsync, _onNotify);
         return true;
     }

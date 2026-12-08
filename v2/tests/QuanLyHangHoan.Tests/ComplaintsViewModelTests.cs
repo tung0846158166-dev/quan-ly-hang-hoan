@@ -20,6 +20,8 @@ public sealed class ComplaintsViewModelTests
         public Task<EditResult> ArchiveAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<EditResult> UnarchiveAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EditResult> AddComplaintPhotoAsync(string orderId, byte[] jpeg, CancellationToken ct = default)
+        { Calls.Add($"{orderId}:Photo:{jpeg.Length}"); return Task.FromResult(new EditResult(EditKind.Saved, "ok")); }
     }
 
     private sealed class Dialogs : IOrderActionDialogService
@@ -27,6 +29,10 @@ public sealed class ComplaintsViewModelTests
         public string? Text = "đã gửi Shopee";
         public string? PromptStatus(string orderId, string tracking, string currentStatus) => null;
         public string? PromptMultilineText(string title, string subtitle, string label, string initialValue) => Text;
+        public List<byte[]> Shots = new();
+        public int SuccessPrompts;
+        public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string label)
+        { SuccessPrompts++; return Text is null ? null : (Text, Shots); }
         public (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool isWatchlist, string currentReason) => null;
         public bool ConfirmDeleteSingle(string tracking, string orderId, string sourceTable) => true;
         public bool ConfirmBulkAction(string title, int count, string detail) => true;
@@ -70,6 +76,26 @@ public sealed class ComplaintsViewModelTests
         await vm.EditNoteAsync(row);
         await vm.RemoveComplaintAsync(row);
         Assert.Equal(new[] { "a:ComplaintStatus:Thành công|đã gửi Shopee", "a:ComplaintNote:đã gửi Shopee", "a:ComplaintStatus:" }, edit.Calls);
+    }
+
+    /// <summary>Chủ dự án 08/12/2026: chuyển sang Thành công thì ngoài lý do còn dán được ảnh chụp màn hình; ảnh lưu sau khi đổi trạng thái.</summary>
+    [Fact]
+    public async Task Success_asks_for_reason_and_pasted_screenshots_and_uploads_them()
+    {
+        var edit = new RecordingEdit();
+        var dialogs = new Dialogs { Text = "Shopee đền 120k", Shots = { new byte[] { 1, 2, 3 }, new byte[] { 4, 5 } } };
+        var vm = new ComplaintsViewModel(edit, dialogs, () => Task.CompletedTask);
+        vm.LoadOrders(new[] { O("a", "Đang xử lý"), O("b", "Thành công") }, Array.Empty<Order>(), Now);
+        Assert.True(await vm.SetStatusAsync(vm.VisibleRows[0], "Thành công"));
+        Assert.Equal(1, dialogs.SuccessPrompts);
+        Assert.Equal(new[] { "a:ComplaintStatus:Thành công|Shopee đền 120k", "a:Photo:3", "a:Photo:2" }, edit.Calls);
+
+        // trạng thái khác (Thất bại) vẫn dùng hộp lý do thường
+        vm.StatusFilter = "success";
+        edit.Calls.Clear();
+        Assert.True(await vm.SetStatusAsync(vm.VisibleRows.Single(r => r.Source.Id == "b"), "Thất bại"));
+        Assert.Equal(1, dialogs.SuccessPrompts);
+        Assert.Equal(new[] { "b:ComplaintStatus:Thất bại|Shopee đền 120k" }, edit.Calls);
     }
 
     /// <summary>Chủ dự án 27/11/2026: đổi trạng thái khiếu nại phải ghi lý do; bỏ trống / bấm Hủy thì KHÔNG đổi.</summary>

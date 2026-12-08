@@ -267,11 +267,12 @@ public sealed class CloudApi
     // ---- ảnh
     /// <param name="legacy">Chuyển ảnh CŨ (chỉ chủ cửa hàng): không cần vừa quét.</param>
     /// <param name="takenAtMs">Giờ chụp gốc (ms); chỉ dùng với legacy, quá hạn lưu thì cloud từ chối.</param>
-    public async Task PutPhotoAsync(string photoId, string parcelId, string mime, bool thumb, byte[] bytes, CancellationToken ct = default, bool legacy = false, long? takenAtMs = null)
+    public async Task PutPhotoAsync(string photoId, string parcelId, string mime, bool thumb, byte[] bytes, CancellationToken ct = default, bool legacy = false, long? takenAtMs = null, bool complaint = false)
     {
         var content = new ByteArrayContent(bytes);
         content.Headers.ContentType = new MediaTypeHeaderValue(mime);
         var q = $"parcelId={Uri.EscapeDataString(parcelId)}&mime={Uri.EscapeDataString(mime)}" + (thumb ? "&kind=thumb" : "");
+        if (complaint) q += "&purpose=complaint";   // ảnh chụp màn hình khiếu nại (máy tính được tải)
         if (legacy) q += "&legacy=1" + (takenAtMs is { } t ? "&takenAt=" + t : "");
         await SendRawAsync(HttpMethod.Put, $"/photos/{Uri.EscapeDataString(photoId)}?{q}", content, null, ct).ConfigureAwait(false);
     }

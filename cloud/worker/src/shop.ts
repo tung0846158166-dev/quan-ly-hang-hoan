@@ -1118,7 +1118,12 @@ export class ShopDO extends DurableObject<Env> {
     // Chuyển ảnh CŨ lên (công cụ nhập dữ liệu, chỉ chủ cửa hàng): không cần vừa quét, giữ giờ chụp gốc nếu còn trong hạn lưu.
     const legacy = url.searchParams.get("legacy") === "1";
     if (legacy && dev.role !== "owner") return fail(403, "forbidden", "Chỉ chủ cửa hàng mới chuyển được ảnh cũ.");
-    if (!legacy && dev.kind === "pc") return fail(403, "forbidden", "Chỉ điện thoại mới được tải ảnh lên.");
+    // ẢNH KHIẾU NẠI (08/12/2026): chụp màn hình sàn trả lời; máy tính và điện thoại đều dán được, cho đơn đang/đã khiếu nại,
+    // mã ảnh bắt đầu "kn-", giữ vĩnh viễn, KHÔNG thay ảnh nhận hàng của đơn.
+    const complaint = url.searchParams.get("purpose") === "complaint";
+    if (complaint && !photoId.startsWith("kn-")) return fail(422, "invalid", "Ảnh khiếu nại phải có mã bắt đầu bằng kn-.");
+    if (!complaint && photoId.startsWith("kn-")) return fail(422, "invalid", "Mã kn- chỉ dành cho ảnh khiếu nại.");
+    if (!legacy && !complaint && dev.kind === "pc") return fail(403, "forbidden", "Chỉ điện thoại mới được tải ảnh lên.");
     let takenAt = Date.now();
     if (legacy && url.searchParams.has("takenAt")) {
       const t = Number(url.searchParams.get("takenAt"));
@@ -1129,7 +1134,8 @@ export class ShopDO extends DurableObject<Env> {
     if (!parcel) return fail(404, "not_found", "Không tìm thấy kiện.");
     const existing = this.db.first<Row>("SELECT device_id, parcel_id FROM photos WHERE photo_id = ?", photoId);
     if (existing && existing.parcel_id !== parcelId) return fail(409, "conflict", "Mã ảnh đã thuộc kiện khác.");
-    if (!existing && !legacy) {
+    if (complaint && !parcel.complaintStatus) return fail(409, "conflict", "Đơn này chưa khiếu nại.");
+    if (!existing && !legacy && !complaint) {
       const scan = this.db.first<Row>(
         "SELECT at FROM scans WHERE parcel_id = ? AND device_id = ? AND outcome IN ('received','alreadyReceived') ORDER BY at DESC LIMIT 1", parcelId, dev.deviceId);
       if (!scan || Date.now() - Number(scan.at) > SCAN_PHOTO_WINDOW_MS)
@@ -1143,12 +1149,12 @@ export class ShopDO extends DurableObject<Env> {
     let attached = false;
     this.ctx.storage.transactionSync(() => {
       if (!existing) this.db.run("INSERT INTO photos(photo_id, parcel_id, device_id, mime, size, thumb_size, taken_at, keep) VALUES (?,?,?,?,?,?,?,?)",
-        photoId, parcelId, dev.deviceId, mime, kind === "full" ? bytes.byteLength : 0, kind === "thumb" ? bytes.byteLength : 0, takenAt, legacy ? 1 : 0);
+        photoId, parcelId, dev.deviceId, mime, kind === "full" ? bytes.byteLength : 0, kind === "thumb" ? bytes.byteLength : 0, takenAt, legacy || complaint ? 1 : 0);
       else this.db.run(kind === "full" ? "UPDATE photos SET size = ?, mime = ?, deleted_at = 0 WHERE photo_id = ?" : "UPDATE photos SET thumb_size = ?, mime = ?, deleted_at = 0 WHERE photo_id = ?", bytes.byteLength, mime, photoId);
       // ảnh cũ: chỉ gắn khi kiện chưa có ảnh HOẶC đang trỏ mã ảnh của máy tính (không có trên cloud, vd. "ph-..."); không đè ảnh cloud đang gắn
       const fresh = this.loadParcel(parcelId) ?? parcel;
       const attachLegacy = fresh.photoId === "" || !this.db.first<Row>("SELECT 1 AS x FROM photos WHERE photo_id = ? AND deleted_at = 0", fresh.photoId);
-      if (kind === "full" && fresh.photoId !== photoId && (!legacy || attachLegacy)) {
+      if (kind === "full" && !complaint && fresh.photoId !== photoId && (!legacy || attachLegacy)) {
         const before = fresh.photoId;
         fresh.photoId = photoId;
         this.writeParcel(fresh);
@@ -1158,6 +1164,7 @@ export class ShopDO extends DurableObject<Env> {
     });
     // chỉ báo các máy khi đơn thật sự đổi (ảnh gắn vào đơn); ảnh thêm không đổi đơn thì không báo
     // (chuyển hàng nghìn ảnh cũ từng làm máy tính/điện thoại đồng bộ liên tục, nhấp nháy - 26/11/2026)
+    if (complaint && kind === "full" && !existing) this.audit(dev.deviceId, "complaint.photo", parcelId, {}, { photoId });
     if (attached) this.broadcast();
     return json({ ok: true, photoId, sha256: sha });
   }

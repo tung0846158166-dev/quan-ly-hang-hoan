@@ -1186,6 +1186,24 @@ describe("khiếu nại (26/11/2026)", () => {
     expect(p.complaintAt).toBeUndefined();
   }, 30_000);
 
+  it("ảnh chụp màn hình khiếu nại (08/12/2026): máy tính/điện thoại dán ảnh cho đơn ĐANG khiếu nại; giữ vĩnh viễn; không thay ảnh nhận hàng", async () => {
+    await importParcels([parcel("k9", { photoId: "" }), parcel("k10")]);
+    const put = (token: string, pid: string, id: string) => SELF.fetch(`${BASE}/photos/${id}?parcelId=${pid}&mime=image/png&purpose=complaint`,
+      { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: new Uint8Array([0x89, 0x50, 1, 2]) });
+    expect((await put(pc, "k10", "kn-test-0001")).status).toBe(409);                    // đơn chưa khiếu nại
+    await edit("k9", "complaintStatus", "Thành công");
+    expect((await put(pc, "k9", "abc-not-kn")).status).toBe(422);                       // ảnh khiếu nại phải có mã "kn-"
+    expect((await put(pc, "k9", "kn-test-0001")).status).toBe(200);                     // máy tính được tải (không cần quét)
+    expect((await put(phoneA, "k9", "kn-test-0002")).status).toBe(200);
+    expect((await get("k9")).photoId).toBe("");                                         // không đè ảnh nhận hàng
+    const list = await call("GET", "/parcels/k9/photos", undefined, pc);
+    expect(list.data.map((x: any) => x.photoId).sort()).toEqual(["kn-test-0001", "kn-test-0002"]);
+    const keep = await runInDurableObject(await stub(), (_i: ShopDO, state: DurableObjectState) =>
+      state.storage.sql.exec("SELECT keep FROM photos WHERE photo_id LIKE 'kn-%'").toArray().map((r: any) => r.keep));
+    expect(keep).toEqual([1, 1]);
+    expect((await SELF.fetch(`${BASE}/photos/kn-test-0001`, { headers: { Authorization: `Bearer ${phoneA}` } })).status).toBe(200);
+  }, 30_000);
+
   it("lý do khiếu nại / đổi trạng thái (27/11/2026): ghi thêm một dòng có ngày giờ vào ghi chú khiếu nại", async () => {
     await importParcels([parcel("k4")]);
     const send = (value: string, reason?: string) =>

@@ -115,6 +115,19 @@ public sealed class CloudOrderEditService : IOrderEditService
         return RunAsync(op, cancellationToken);
     }
 
+    public async Task<EditResult> AddComplaintPhotoAsync(string orderId, byte[] jpeg, CancellationToken cancellationToken = default)
+    {
+        if (!_link.CanWrite || _link.Api is not { } api) return Offline();
+        try
+        {
+            await api.PutPhotoAsync("kn-" + Guid.NewGuid().ToString("N"), orderId, "image/jpeg", thumb: false, jpeg, cancellationToken, complaint: true).ConfigureAwait(false);
+            return new EditResult(EditKind.Saved, "Đã lưu ảnh khiếu nại.");
+        }
+        catch (QuanLyHangHoan.Data.Cloud.CloudApiException e) { return new EditResult(EditKind.Error, e.Message); }
+        catch (System.Net.Http.HttpRequestException) { return Offline(); }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { return Offline(); }
+    }
+
     private static JsonObject Cell(string id, string field, string value) => new() { ["type"] = "editCell", ["id"] = id, ["field"] = field, ["value"] = value };
 
     public Task<EditResult> DeleteAsync(string orderId, string from, CancellationToken cancellationToken = default) =>

@@ -1473,16 +1473,23 @@ extension SyncEngine {
         trimHistory()
         persist()
         // báo NGAY theo dữ liệu trên máy (chỉ là dự đoán; "đã nhận" chỉ báo khi cloud đã lưu — quy tắc 6)
+        // Hướng 1 (chủ dự án 09/12/2026): trùng / đã nhận / không có -> kêu NGAY; tiếng thành công vẫn chờ cloud lưu xong.
+        // Cloud trả lời khác dự đoán thì kêu thêm tiếng đúng (sửa lại).
+        var early: ScanFeedback.Kind?
         if kind == .returnScan, snapshot.isAmbiguousPending(code) {
             banner = Banner(code: code, text: "Có thể trùng nhiều đơn — đang hỏi cloud…", color: Theme.warning)
+            early = .warning
         } else if kind == .returnScan, let r = snapshot.lookup(code) {
             banner = r.rv ? Banner(code: code, text: "Có vẻ đã nhận trước đó — đang xác nhận…", color: Theme.warning, sub: r.o)
                           : Banner(code: code, text: "Thấy đơn — đang lưu lên cloud…", color: Theme.info, sub: r.o)
+            if r.rv { early = .warning }
         } else {
             banner = Banner(code: code, text: kind == .returnScan ? "Không thấy trên máy — đang hỏi cloud…" : "Đang gửi lên cloud...", color: Theme.info)
+            if kind == .returnScan { early = .error }
         }
         scanProducts = nil
-        ScanFeedback.tick()
+        if let e = early { ScanFeedback.play(e) } else { ScanFeedback.tick() }
+        let earlySound = early
         if kind != .returnScan {
             // chế độ "Đơn mới": tạo đơn qua cloud (mã đã có ở bất kỳ đâu thì không tạo lại)
             Task { @MainActor [weak self] in
@@ -1518,7 +1525,8 @@ extension SyncEngine {
             }
             self.banner = Banner(code: code, text: v.text, color: Self.color(v.tone), sub: r.parcel?.orderId ?? "")
             self.scanProducts = ScanProductSummary.make(r).map { ScanProductNotice(code: code, duplicate: r.outcome == .alreadyReceived, summary: $0) }
-            ScanFeedback.play(v.tone == .success ? .success : (v.tone == .danger ? .error : .warning))   // chế độ cloud: có cả âm thanh (28/11/2026)
+            let finalSound: ScanFeedback.Kind = v.tone == .success ? .success : (v.tone == .danger ? .error : .warning)
+            if finalSound != earlySound { ScanFeedback.play(finalSound) }   // đã kêu đúng từ trước thì thôi
             // ảnh chỉ lên cloud khi cloud xác nhận đúng MỘT kiện (quy tắc 6)
             if CloudPhotoRules.shouldUpload(r), let data = fullPhoto, !data.isEmpty, let parcel = r.parcel,
                data.count <= CloudPhotoRules.hardMaxBytes {

@@ -666,7 +666,7 @@ public sealed partial class HomeViewModel : ObservableObject
             var level = AlertThresholds.EvaluateOrder(o, now, _alertPolicy);
             if (level is not (AlertLevel.Red or AlertLevel.Yellow)) continue;
 
-            var arrivedAt = AlertThresholds.TryParseVietnamDateTime(o.ReturnedAt);
+            var arrivedAt = AlertThresholds.AlertAnchor(o);   // 12/12/2026: cả giờ về shop trong dữ liệu gốc (trước báo 0h)
             var elapsedHours = arrivedAt.HasValue ? Math.Max(0, (now - arrivedAt.Value).TotalHours) : 0;
             var track = string.IsNullOrWhiteSpace(o.ReturnTrack) ? o.Track : o.ReturnTrack;
             var targetKey = ResolveTargetNavigationKey(o);

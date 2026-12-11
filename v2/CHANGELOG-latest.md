@@ -1,2 +1,3 @@
-Bản 2.5.20:
-- Sửa: bấm chuột phải ở bảng đơn > "🧼 Hàng bẩn" / "🧼 Hàng rách" / "Bỏ đánh dấu bẩn / rách" giờ đã chạy (bản trước nằm trong menu con nên bấm không có tác dụng)
+Bản 2.5.21:
+- Sửa: chi tiết đơn / bảng đơn báo "Hàng về shop: Chưa có" dù Sheet đã có giờ về shop (đơn nạp từ Sheet chỉ có giờ hoàn trả thành công trong dữ liệu gốc)
+- Sửa: cảnh báo Vàng/Đỏ ở trang chủ ghi 0h với các đơn này

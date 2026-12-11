@@ -173,7 +173,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         // 3. Mốc thời gian
         ShipDate = Dash(order.ShipDate);
         ReturnDate = Dash(order.ReturnDate);
-        ReturnedAt = Dash(order.ReturnedAt);
+        ReturnedAt = Dash(AlertThresholds.ArrivedText(order));
         RecvDate = Dash(order.RecvDate);
         Deadline = Dash(order.Deadline);
         ImportWeek = Dash(order.ImportWeek);
@@ -182,7 +182,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         HasTimelineGroup =
             !string.IsNullOrWhiteSpace(order.ShipDate) ||
             !string.IsNullOrWhiteSpace(order.ReturnDate) ||
-            !string.IsNullOrWhiteSpace(order.ReturnedAt) ||
+            !string.IsNullOrWhiteSpace(AlertThresholds.ArrivedText(order)) ||
             !string.IsNullOrWhiteSpace(order.RecvDate) ||
             !string.IsNullOrWhiteSpace(order.Deadline) ||
             !string.IsNullOrWhiteSpace(order.ImportWeek) ||

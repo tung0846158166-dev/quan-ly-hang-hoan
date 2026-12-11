@@ -105,6 +105,17 @@ public static class AlertThresholds
         return IsCancelledOrder(order) ? TryParseVietnamDateTime(order.ReturnDate) : null;
     }
 
+    /// <summary>
+    /// Giờ hàng về shop để HIỂN THỊ (12/12/2026): cột returnedAt; trống thì lấy giờ "hoàn trả thành công" sàn ghi trong dữ liệu gốc
+    /// (đơn Shopee nạp từ Sheet chỉ có giờ này) -> trước đây chi tiết đơn báo "Chưa có" dù Sheet có giờ về shop.
+    /// </summary>
+    public static string ArrivedText(Order order)
+    {
+        if (!string.IsNullOrWhiteSpace(order.ReturnedAt)) return order.ReturnedAt.Trim();
+        var raw = QuanLyHangHoan.Data.Sync.PhoneSnapshot.ArrivedAt(order);
+        return raw is { } d ? d.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) : string.Empty;
+    }
+
     public static bool IsCancelledOrder(Order order) =>
         string.Equals((order.OrderType ?? string.Empty).Trim(), "Đơn hủy", StringComparison.OrdinalIgnoreCase)
         || string.Equals((order.OrderType ?? string.Empty).Trim(), "Đơn huỷ", StringComparison.OrdinalIgnoreCase);

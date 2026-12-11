@@ -107,7 +107,7 @@ public sealed class ReturnWatchRowViewModel
     public int Stage { get; }
     public string StageLabel { get; }
     public string PlatformStatusLine { get; }
-    public string ReturnedAt => Source.ReturnedAt;
+    public string ReturnedAt => AlertThresholds.ArrivedText(Source);
     public DateTime? ArrivedAtDate { get; }
     public string RecvDate => Source.RecvDate;
     public AlertLevel AlertLevel { get; }

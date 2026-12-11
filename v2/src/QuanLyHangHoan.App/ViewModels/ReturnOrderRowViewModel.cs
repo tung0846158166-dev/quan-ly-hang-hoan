@@ -106,7 +106,7 @@ public sealed class ReturnOrderRowViewModel
     public string Carrier => Source.Carrier;
     public string ShipDate => Source.ShipDate;
     public string ReturnDate => Source.ReturnDate;
-    public string ReturnedAt => Source.ReturnedAt;
+    public string ReturnedAt => AlertThresholds.ArrivedText(Source);
     public string RecvDate => Source.RecvDate;
     public decimal Price => Source.Price;
     public bool IsWatchlist => Source.IsWatchlist;

@@ -460,7 +460,7 @@ var QLHH = (function () {
       if (!p) {
         var ud = parseFullDate(G(r, "capnhat"));
         p = {
-          orderId: orderId, src: kind, items: [], claimId: G(r, "ma", "matrahang"), track: kind === "hanghoan" || kind === "huy" ? G(r, "mavandon") : "",
+          orderId: orderId, src: kind, items: [], claimId: G(r, "ma", "matrahang"), track: G(r, "mavandon"),   // 12/12/2026: cả tab Trả hàng (cột "Mã vận đơn" có thể ẩn)
           type: "", parcelStatus: "", requestStatus: "", reason: G(r, "lydo"), buyerNote: G(r, "khachghi"), whoCancelled: G(r, "aihuy"),
           journey: G(r, "hanhtrinh"), returnDate: G(r, "ngay", "ngayyeucau"), deliveredAt: G(r, "veshopluc"), deadline: G(r, "hankhieunai"),
           refund: G(r, "tien", "hoantien"), typeLabel: "", updatedAt: ud === null ? 0 : ud,

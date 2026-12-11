@@ -193,7 +193,7 @@ public static class SheetPipeline
                 var ud = ParseFullDate(G(r, "capnhat"));
                 p = new SheetParcel
                 {
-                    OrderId = orderId, Src = kind, ClaimId = G(r, "ma", "matrahang"), Track = kind is "hanghoan" or "huy" ? G(r, "mavandon") : "",
+                    OrderId = orderId, Src = kind, ClaimId = G(r, "ma", "matrahang"), Track = G(r, "mavandon"),   // 12/12/2026: cả tab Trả hàng (cột "Mã vận đơn" có thể ẩn), khớp Apps Script
                     Reason = G(r, "lydo"), BuyerNote = G(r, "khachghi"), WhoCancelled = G(r, "aihuy"), Journey = G(r, "hanhtrinh"),
                     ReturnDate = G(r, "ngay", "ngayyeucau"), DeliveredAt = G(r, "veshopluc"), Deadline = G(r, "hankhieunai"), Refund = G(r, "tien", "hoantien"),
                     UpdatedAt = ud is null ? 0 : Ms(ud.Value),

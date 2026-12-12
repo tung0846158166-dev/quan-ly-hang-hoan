@@ -78,6 +78,8 @@ struct HistoryView: View {
     @State private var confirmClear = false
     @State private var query = ""
     @State private var detail: ScanItem?
+    @State private var orderRow: OrderRow?
+    @EnvironmentObject var store: SnapshotStore
     @State private var resentNote = ""
     @State private var confirmDiscardStale = false
     @State private var discardStaleNotice: String?
@@ -315,7 +317,7 @@ struct HistoryView: View {
                                     .contentShape(Rectangle())
                                     .onTapGesture {
                                         Haptics.tap()
-                                        detail = it
+                                        if let r = store.orderRow(forScan: it) { orderRow = r } else { detail = it }
                                     }
                                     .listRowSeparator(.hidden)
                                     .listRowBackground(Color.clear)
@@ -395,6 +397,7 @@ struct HistoryView: View {
             .onChange(of: kind) { _ in filter = .all; resentNote = "" }
             .sheet(isPresented: $showTimeSheet) { timeSheet }
             .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
+            .sheet(item: $orderRow) { DetailView(row: $0) }
         }
     }
 

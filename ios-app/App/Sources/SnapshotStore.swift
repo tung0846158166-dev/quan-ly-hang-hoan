@@ -306,6 +306,13 @@ final class SnapshotStore: ObservableObject {
         index.matchParcel(for: rawCode, in: rows)
     }
 
+    /// Đơn của một lượt quét để mở thẳng chi tiết đơn: đơn đã gắn ảnh, hoặc mã khớp đúng MỘT kiện. Mơ hồ / không thấy → nil.
+    func orderRow(forScan it: ScanItem) -> OrderRow? {
+        if let id = it.attachedOrderId, let r = row(byId: id) { return r }
+        guard hasData, case .unique(let r) = matchParcel(for: it.code) else { return nil }
+        return r
+    }
+
     /// Ghi lại danh sách hiện tại (giữ nguyên thời điểm đồng bộ) sau khi thao tác cục bộ.
     private func commit(rebuildIndex: Bool = false) {
         if rebuildIndex {

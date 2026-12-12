@@ -16,6 +16,8 @@ struct ScanView: View {
     @State private var manual = ""
     @State private var zoom: CGFloat = 1
     @State private var detail: ScanItem?
+    @State private var orderRow: OrderRow?
+    @EnvironmentObject var store: SnapshotStore
     @State private var showBannerCard = false
     @State private var isVisible = false
 
@@ -118,6 +120,7 @@ struct ScanView: View {
             }
         }
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
+        .sheet(item: $orderRow) { DetailView(row: $0) }
         .onAppear {
             ScanFeedback.prepare()   // tạo sẵn tiếng bíp + cho rung khi camera chạy
             isVisible = true
@@ -481,7 +484,7 @@ struct ScanView: View {
                 ForEach(list) { it in
                     Button {
                         Haptics.tap()
-                        detail = it
+                        if let r = store.orderRow(forScan: it) { orderRow = r } else { detail = it }
                     } label: {
                         HStack(spacing: 8) {
                             Circle()

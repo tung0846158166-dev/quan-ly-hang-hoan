@@ -495,10 +495,13 @@
                                        Visibility="{Binding HasUrgentItems, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}"
                                        Foreground="{DynamicResource AlertGreenTextBrush}" FontWeight="SemiBold" FontSize="12.5" Padding="8,12" />
 
-                            <ItemsControl ItemsSource="{Binding UrgentItems}" MaxHeight="270">
+                            <!-- chỉ dựng những dòng đang thấy: hàng nghìn đơn quá hạn từng làm đứng màn hình nhiều giây -->
+                            <ItemsControl ItemsSource="{Binding UrgentItems}" MaxHeight="270"
+                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.Template>
                                     <ControlTemplate TargetType="ItemsControl">
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="True">
                                             <ItemsPresenter />
                                         </ScrollViewer>
                                     </ControlTemplate>

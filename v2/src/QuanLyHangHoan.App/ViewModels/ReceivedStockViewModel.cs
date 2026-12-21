@@ -85,6 +85,17 @@ public sealed partial class ReceivedStockViewModel : ObservableObject
     {
         _orders = active.Concat(archived).ToList();
         _now = now;
+        if (_hidden) _stale = true; else Recompute();
+    }
+
+    private bool _hidden, _stale;
+
+    /// <summary>Đang không mở: chỉ ghi nhận dữ liệu mới, tính lại lúc mở (đỡ đứng màn hình mỗi lần dữ liệu đổi).</summary>
+    public void SetShown(bool shown)
+    {
+        _hidden = !shown;
+        if (!shown || !_stale) return;
+        _stale = false;
         Recompute();
     }
 

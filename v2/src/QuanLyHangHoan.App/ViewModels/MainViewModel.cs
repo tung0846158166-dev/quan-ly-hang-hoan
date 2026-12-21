@@ -383,6 +383,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             onOpenDetail: OpenOrderDetail,
             writeGate: _writeGate);
         ReceivedStockVm = new ReceivedStockViewModel(onOpenDetail: OpenOrderDetail);
+        ReceivedStockVm.SetShown(false);
         DefectsVm = new DefectsViewModel(_orderEditService, fileSaveService, ReloadAllDataAsync, ShowToast, OpenOrderDetail);
         ArchivedOrdersVm = new ArchivedOrdersViewModel(
             archivedOrderProvider,
@@ -1018,6 +1019,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         CurrentPage = vm;
+        ReceivedStockVm.SetShown(ReferenceEquals(vm, ReceivedStockVm));
         if (ReferenceEquals(vm, StatisticsVm)) FlushPendingStats();
         if (ReferenceEquals(vm, HomeVm) && _pendingHome is { } ph) { _pendingHome = null; HomeVm.ApplyComputed(ph.Computed, ph.Orders, ph.Now); }
         UpdateNavigationVisibilityAndGroupBadges();

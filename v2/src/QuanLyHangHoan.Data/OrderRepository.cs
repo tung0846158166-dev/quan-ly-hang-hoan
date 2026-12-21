@@ -10,7 +10,11 @@ public sealed record StoredOrder(Order Order, bool IsArchived, string ArchivedAt
 /// <summary>Chỉ ĐỌC từ SQLite. Không ghi, không tạo tệp DB nếu chưa có.</summary>
 public static class OrderRepository
 {
-    public static IReadOnlyList<StoredOrder> Load(string dbPath)
+    public static IReadOnlyList<StoredOrder> Load(string dbPath) => Load(dbPath, light: false);
+
+    /// <param name="light">Chỉ để HIỂN THỊ: bỏ "photoHistory" (ảnh cũ dạng base64, ~35 MB trên dữ liệu thật) khỏi ExtraJson khi đọc.
+    /// Dữ liệu trong CSDL không đổi. Đường GHI phải dùng bản đầy đủ.</param>
+    public static IReadOnlyList<StoredOrder> Load(string dbPath, bool light)
     {
         if (!File.Exists(dbPath)) return Array.Empty<StoredOrder>();
 
@@ -49,11 +53,14 @@ public static class OrderRepository
 
         var result = new List<StoredOrder>();
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
+        var extra = light
+            ? "CASE WHEN length(extra_json) > 20000 AND json_valid(extra_json) THEN json_remove(extra_json, '$.photoHistory') ELSE extra_json END"
+            : "extra_json";
+        cmd.CommandText = $"""
             SELECT source_key, id, order_id, return_order_id, track, return_track, alt_track, forward_track, tracking_codes, scan_aliases,
                    platform, order_type, platform_status, pre_order, status, carrier, ship_date, return_date, recv_date, returned_at, deadline,
                    price, note, buyer_note, user_note, import_week, imported_at, is_watchlist, watchlist_reason, is_partial_return,
-                   photo_id, extra_json, is_archived, archived_at, is_deleted, deleted_at, deleted_from,
+                   photo_id, {extra}, is_archived, archived_at, is_deleted, deleted_at, deleted_from,
                    complaint_status, complaint_at, complaint_note, complaint_done_at
             FROM orders ORDER BY rowid
             """;
@@ -95,7 +102,7 @@ public static class OrderRepository
         {
             var key = Path.GetFullPath(dbPath) + "|" + FileSignature(dbPath);   // lấy chữ ký TRƯỚC khi đọc: có ghi trong lúc đọc thì lần sau đọc lại
             if (_shared is not null && _sharedKey == key) return _shared;
-            var data = Load(dbPath);
+            var data = Load(dbPath, light: true);
             _shared = data;
             _sharedKey = key;
             return data;

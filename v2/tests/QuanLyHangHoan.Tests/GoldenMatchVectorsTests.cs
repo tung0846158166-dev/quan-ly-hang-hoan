@@ -1,0 +1,80 @@
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using QuanLyHangHoan.Core.Models;
+using QuanLyHangHoan.Core.Stock;
+
+namespace QuanLyHangHoan.Tests;
+
+/// <summary>
+/// Bộ ca thử CHUNG cho việc nhận mã phụ: máy tính (C#) sinh, cloud (match.ts) phải ra y hệt, để quét trên điện thoại khi tắt máy
+/// vẫn vào đúng kệ. Sinh lại: QLHH_REGEN_GOLDEN=1. Dữ liệu GIẢ.
+/// </summary>
+public sealed class GoldenMatchVectorsTests
+{
+    private static string Here([CallerFilePath] string here = "") => Path.GetDirectoryName(here)!;
+    private static string VectorFile() => Path.GetFullPath(Path.Combine(Here(), "..", "..", "..", "cloud", "golden", "match-vectors.json"));
+
+    private static SkuCode C(string main, string sub, string name, string color = "", string size = "") => new(main, sub, color, size, name);
+
+    private static readonly SkuCode[] Catalog =
+    [
+        C("ALFA", "ALFA_Nau_M", "Áo Polo Len Demo/ ALFA Nam Nữ"), C("ALFA", "ALFA_Nauthuong_M", "Áo Polo Len Demo/ ALFA Nam Nữ"),
+        C("BETA", "BETA_Den_M", "Áo Hoodie Demo/ BETA"),
+        C("URBAN", "URBAN_Nau_M", "Áo Polo Demo/ URBAN"), C("URBAN", "URBAN_Den_M", "Áo Polo Demo/ URBAN"),
+        C("STRIPES", "Stripes_Nau_L", "Áo Polo Demo/ STRIPES"), C("STRIPES", "Stripes_Xam_M", "Áo Polo Demo/ STRIPES", "sắc: Xám", "M"),
+        C("STRIPES", "Stripes_Xam_L", "Áo Polo Demo/ STRIPES", "Xám", "L"),
+        C("MORI", "MORI_NauMori_L", "Áo Polo Demo/ MORI"),
+        C("Altic", "Altic_M", "Quần Demo/ ALTIC"), C("Altic", "Altic_L", "Quần Demo/ ALTIC"),
+        C("PLAIN", "PLAIN_M_Trang", "Áo Polo Demo/ PLAIN"), C("PLAIN", "PLAIN_M_XanhThan", "Áo Polo Demo/ PLAIN"),
+        C("SET", "SET_BeKem_duoi58kg", "Áo Set Demo/ SET"),
+        C("DOI", "DOI_Do_M", "Áo Sweater Demo/ DOI"), C("DOI2", "DOI2_Do_M", "Áo Sweater Demo/ DOI"),
+    ];
+
+    private static OrderItem I(string product, string color, string size, string? sku = null) => new() { Product = product, Color = color, Size = size, Qty = 1, Sku = sku };
+
+    private static readonly OrderItem[] Items =
+    [
+        I("[ DEAL ] Áo Polo Len Demo/ ALFA Nam Nữ", "Nâu", "M"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "Nâu - Premium Cao Cấp", "M"),
+        I("ALFA", "Nâu", "M"), I("alfa", "nâu", "m"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "Đỏ", "M"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "", ""),
+        I("Áo Polo Len Demo/ ALFA Nam Nữ - Premium Cao Cấp", "Nâu", "M"),
+        I("𝐋𝐚𝐯𝐢 Áo Hoodie Demo/ BETA", "Đen", "M"), I("Áo Polo Demo/ BETA", "Đen", "M"), I("tên lạ", "màu lạ", "M", "beta_den_m"), I("tên lạ", "", "", "KHONG_CO"),
+        I("URBAN", "Nâu Urban", "M"), I("URBAN", "Đen Urban", "M"), I("STRIPES", "Nâu Mori", "L"), I("STRIPES", "Nâu", "L"), I("STRIPES", "Xám", "M"), I("STRIPES", "Xám Đậm", "M"),
+        I("ALTIC", "Be", "M"), I("Quần Demo/ ALTIC", "Trắng kem", "L"), I("ALTIC", "Be", "XXL"),
+        I("PLAIN", "Trắng", "M"), I("Áo Polo Demo/ PLAIN", "Xanh Than", "M"), I("SET", "Be Kem", "dưới58kg"),
+        I("Áo Sweater Demo/ DOI", "Đỏ", "M"), I("DOI", "Đỏ", "M"), I("Sản phẩm không liên quan", "Đen", "M"),
+    ];
+
+    private static object Item(OrderItem i) => new { product = i.Product, color = i.Color, size = i.Size, sku = i.Sku ?? "" };
+
+    private static string Build()
+    {
+        var order = new Order { Id = "P1", OrderId = "DEMO-1" };
+        var cases = Items.Select(i => new
+        {
+            item = Item(i), sub = SkuMatch.Items([i], Catalog).GetValueOrDefault(SkuMatch.ItemKey(i)),
+            key = SkuMatch.ItemKey(i), alias = SkuMatch.AliasKey(order, i),
+        }).ToList();
+        var chosen = I("STRIPES", "Xám Đậm", "M");
+        var aliases = new Dictionary<string, string> { [SkuMatch.ItemKey(chosen)] = "Stripes_Xam_M" };
+        var siblings = new[] { I("STRIPES", "Xám Đậm", "L"), I("STRIPES", "Xám Đậm", "XL"), I("STRIPES", "Nâu", "L"), I("STRIPES", "Xám Đậm - Premium", "L") }
+            .Select(i => new { item = Item(i), sub = SkuMatch.Sibling(i, aliases, Catalog) }).ToList();
+        return JsonSerializer.Serialize(new
+        {
+            description = "Bộ ca thử chung nhận mã phụ, do C# sinh (GoldenMatchVectorsTests). Dữ liệu giả.",
+            orderId = order.OrderId,
+            catalog = Catalog.Select(c => new { main = c.Main, sub = c.Sub, color = c.Color, size = c.Size, name = c.Name }),
+            cases, aliases, siblings,
+        }, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Replace("\r\n", "\n") + "\n";
+    }
+
+    [Fact]
+    public void Match_vectors_file_matches_how_the_pc_recognises_returned_items()
+    {
+        var text = Build();
+        var path = VectorFile();
+        if (Environment.GetEnvironmentVariable("QLHH_REGEN_GOLDEN") == "1") File.WriteAllText(path, text);
+        Assert.True(File.ReadAllText(path).Replace("\r\n", "\n") == text, "cloud/golden/match-vectors.json lệch với C#: sinh lại nếu đổi luật có chủ ý");
+    }
+}

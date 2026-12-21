@@ -37,8 +37,8 @@ public sealed class PageHost : Grid
         DataContextChanged += (_, _) => Attach(DataContext as MainViewModel);
     }
 
-    public static bool IsCacheable(object? page) => TestFilter is { } tf ? tf(page) : page is ReturnOrdersViewModel or ArchivedOrdersViewModel or DeletedOrdersViewModel
-        or WatchlistViewModel or ComplaintsViewModel or DefectsViewModel or ReturnWatchViewModel or StatisticsViewModel or HomeViewModel or ReceivedStockViewModel;
+    public static bool IsCacheable(object? page) => TestFilter is { } tf ? tf(page) : page is ReturnsHubViewModel or DeletedOrdersViewModel
+        or StatisticsViewModel or HomeViewModel or WarehouseViewModel;
 
     /// <summary>Giao diện đang hiện.</summary>
     public FrameworkElement? ActiveView => _active;
@@ -137,10 +137,9 @@ public sealed class PageHost : Grid
     {
         if (_vm is not { } vm || !IsVisible || _warming) return;
         if (UserActivity.SinceLast < TimeSpan.FromMilliseconds(700)) return;
-        var hasData = vm.ShopeeReturnVm.TotalCount + vm.TikTokReturnVm.TotalCount + vm.ArchivedOrdersVm.TotalCount > 0;
+        var hasData = vm.ReturnsVm.TotalCount + vm.ArchivedOrdersVm.TotalCount > 0;
         if (!hasData && DateTime.UtcNow - _attachedAt < TimeSpan.FromSeconds(30)) return;
-        object? next = new object[] { vm.ShopeeReturnVm, vm.TikTokReturnVm, vm.ShopeeCancelledVm, vm.OffPlatformVm, vm.ReceivedStockVm, vm.ReturnWatchVm,
-                vm.WatchlistVm, vm.ComplaintsVm, vm.ArchivedOrdersVm, vm.NewCreatedVm, vm.HomeVm, vm.StatisticsVm, vm.DeletedOrdersVm }
+        object? next = new object[] { vm.ReturnsHub, vm.HomeVm, vm.StatisticsVm }
             .FirstOrDefault(p => IsCacheable(p) && !_cached.ContainsKey(p));
         if (next is not null)
         {

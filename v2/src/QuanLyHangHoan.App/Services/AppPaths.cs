@@ -23,6 +23,9 @@ public static class AppPaths
 
     public static string DatabasePath => Path.Combine(BaseFolder, "data.db");
 
+    /// <summary>Sổ kho, tách khỏi data.db.</summary>
+    public static string StockPath => Path.Combine(BaseFolder, "stock.db");
+
     public static string SettingsPath => Path.Combine(BaseFolder, "settings.json");
 
     public static string AlertNotifyStatePath => Path.Combine(BaseFolder, "alert_notify_state.json");

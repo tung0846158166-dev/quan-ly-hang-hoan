@@ -194,8 +194,8 @@ public sealed class T041CloudStatusUiTests
             vm.LegacyImportVm.IsConfirmed = true;
             vm.ShowDeletedUndoToast([("ord-1", "SPX-1")]);
 
-            var shopeeRow = vm.ShopeeReturnVm.VisibleOrders.First();
-            vm.ShopeeReturnVm.SelectedRow = shopeeRow;
+            var shopeeRow = vm.ReturnsVm.VisibleOrders.First();
+            vm.ReturnsVm.SelectedRow = shopeeRow;
             var archivedRow = vm.ArchivedOrdersVm.VisibleOrders.First();
             vm.ArchivedOrdersVm.SelectedRow = archivedRow;
             var deletedRow = vm.DeletedOrdersVm.VisibleOrders.First();
@@ -208,23 +208,23 @@ public sealed class T041CloudStatusUiTests
             // Tooltip lý do khóa ghi dùng chung
             Assert.False(vm.CanWrite);
             Assert.Equal("Mất kết nối cloud — chỉ xem được", vm.WriteDisabledTooltip);
-            Assert.Equal("Mất kết nối cloud — chỉ xem được", vm.ShopeeReturnVm.WriteDisabledTooltip);
+            Assert.Equal("Mất kết nối cloud — chỉ xem được", vm.ReturnsVm.WriteDisabledTooltip);
             Assert.Equal("Mất kết nối cloud — chỉ xem được", vm.ScanReceiveVm.WriteDisabledTooltip);
 
             // TẤT CẢ lệnh ghi phải bị khóa (CanExecute == false)
             Assert.False(vm.UndoDeleteCommand.CanExecute(null));
-            Assert.False(vm.NewCreatedVm.CreateNewOrderCommand.CanExecute(null));
-            Assert.False(vm.ShopeeReturnVm.ChangeStatusCommand.CanExecute(shopeeRow));
-            Assert.False(vm.ShopeeReturnVm.EditUserNoteCommand.CanExecute(shopeeRow));
-            Assert.False(vm.ShopeeReturnVm.EditNoteCommand.CanExecute(shopeeRow));
-            Assert.False(vm.ShopeeReturnVm.ToggleWatchlistCommand.CanExecute(shopeeRow));
-            Assert.False(vm.ShopeeReturnVm.ArchiveRowCommand.CanExecute(shopeeRow));
-            Assert.False(vm.ShopeeReturnVm.DeleteRowCommand.CanExecute(shopeeRow));
-            Assert.False(vm.ShopeeReturnVm.BulkMarkReceivedCommand.CanExecute(null));
-            Assert.False(vm.ShopeeReturnVm.BulkArchiveCommand.CanExecute(null));
-            Assert.False(vm.ShopeeReturnVm.BulkWatchlistCommand.CanExecute(null));
-            Assert.False(vm.ShopeeReturnVm.BulkDeleteCommand.CanExecute(null));
-            Assert.False(vm.ShopeeReturnVm.HandleDeleteKeyCommand.CanExecute(null));
+            Assert.False(vm.ReturnsVm.CreateNewOrderCommand.CanExecute(null));
+            Assert.False(vm.ReturnsVm.ChangeStatusCommand.CanExecute(shopeeRow));
+            Assert.False(vm.ReturnsVm.EditUserNoteCommand.CanExecute(shopeeRow));
+            Assert.False(vm.ReturnsVm.EditNoteCommand.CanExecute(shopeeRow));
+            Assert.False(vm.ReturnsVm.ToggleWatchlistCommand.CanExecute(shopeeRow));
+            Assert.False(vm.ReturnsVm.ArchiveRowCommand.CanExecute(shopeeRow));
+            Assert.False(vm.ReturnsVm.DeleteRowCommand.CanExecute(shopeeRow));
+            Assert.False(vm.ReturnsVm.BulkMarkReceivedCommand.CanExecute(null));
+            Assert.False(vm.ReturnsVm.BulkArchiveCommand.CanExecute(null));
+            Assert.False(vm.ReturnsVm.BulkWatchlistCommand.CanExecute(null));
+            Assert.False(vm.ReturnsVm.BulkDeleteCommand.CanExecute(null));
+            Assert.False(vm.ReturnsVm.HandleDeleteKeyCommand.CanExecute(null));
             Assert.False(vm.ArchivedOrdersVm.UnarchiveRowCommand.CanExecute(archivedRow));
             Assert.False(vm.ArchivedOrdersVm.DeleteRowCommand.CanExecute(archivedRow));
             Assert.False(vm.DeletedOrdersVm.RestoreRowCommand.CanExecute(deletedRow));
@@ -244,17 +244,17 @@ public sealed class T041CloudStatusUiTests
             vm.ScanReceiveVm.ScanInput = "SPX-TEST";
             WpfTestHost.RunTask(() => vm.ScanReceiveVm.SubmitScanAsync());
             Assert.Equal(0, rig.Scan.Calls);
-            WpfTestHost.RunTask(() => vm.ShopeeReturnVm.HandleDeleteKeyAsync());
+            WpfTestHost.RunTask(() => vm.ReturnsVm.HandleDeleteKeyAsync());
             Assert.Equal(0, rig.Dialog.Calls);
 
             // Các lệnh XEM (lọc, tìm kiếm, xem chi tiết, xuất file) vẫn chạy bình thường!
-            vm.ShopeeReturnVm.SearchText = shopeeRow.OrderId;
-            Assert.NotEmpty(vm.ShopeeReturnVm.VisibleOrders);
-            vm.ShopeeReturnVm.ResetAllFiltersCommand.Execute(null);
-            Assert.True(vm.ShopeeReturnVm.OpenDetailCommand.CanExecute(shopeeRow));
-            Assert.True(vm.ShopeeReturnVm.ShowHistoryCommand.CanExecute(shopeeRow));
-            Assert.True(vm.ShopeeReturnVm.ExportVisibleCommand.CanExecute("xlsx"));
-            WpfTestHost.RunTask(() => vm.ShopeeReturnVm.ExportVisibleCommand.ExecuteAsync("xlsx"));
+            vm.ReturnsVm.SearchText = shopeeRow.OrderId;
+            Assert.NotEmpty(vm.ReturnsVm.VisibleOrders);
+            vm.ReturnsVm.ResetAllFiltersCommand.Execute(null);
+            Assert.True(vm.ReturnsVm.OpenDetailCommand.CanExecute(shopeeRow));
+            Assert.True(vm.ReturnsVm.ShowHistoryCommand.CanExecute(shopeeRow));
+            Assert.True(vm.ReturnsVm.ExportVisibleCommand.CanExecute("xlsx"));
+            WpfTestHost.RunTask(() => vm.ReturnsVm.ExportVisibleCommand.ExecuteAsync("xlsx"));
             Assert.Equal(1, rig.Export.Calls);
 
             // Kết nối lại → mở khóa toàn bộ & banner biến mất!
@@ -265,9 +265,9 @@ public sealed class T041CloudStatusUiTests
             Assert.False(vm.CloudVm.ShowReadOnlyBanner);
             Assert.Null(vm.WriteDisabledTooltip);
             Assert.True(vm.UndoDeleteCommand.CanExecute(null));
-            Assert.True(vm.NewCreatedVm.CreateNewOrderCommand.CanExecute(null));
-            Assert.True(vm.ShopeeReturnVm.ChangeStatusCommand.CanExecute(shopeeRow));
-            Assert.True(vm.ShopeeReturnVm.DeleteRowCommand.CanExecute(shopeeRow));
+            Assert.True(vm.ReturnsVm.CreateNewOrderCommand.CanExecute(null));
+            Assert.True(vm.ReturnsVm.ChangeStatusCommand.CanExecute(shopeeRow));
+            Assert.True(vm.ReturnsVm.DeleteRowCommand.CanExecute(shopeeRow));
             Assert.True(vm.ArchivedOrdersVm.UnarchiveRowCommand.CanExecute(archivedRow));
             Assert.True(vm.DeletedOrdersVm.RestoreRowCommand.CanExecute(deletedRow));
             Assert.True(vm.WatchlistVm.ChangeStatusCommand.CanExecute(null));
@@ -430,7 +430,7 @@ public sealed class T041CloudStatusUiTests
             Assert.False(vm.CloudVm.IsEnabled);
             Assert.True(vm.CanWrite);
             Assert.False(vm.CloudVm.ShowReadOnlyBanner);
-            Assert.Equal(5, vm.SettingsVm.Tabs.Count);
+            Assert.Equal(7, vm.SettingsVm.Tabs.Count);
             Assert.DoesNotContain(vm.SettingsVm.Tabs, t => t.Key == SettingsViewModel.CloudTabKey);
 
             var window = new MainWindow

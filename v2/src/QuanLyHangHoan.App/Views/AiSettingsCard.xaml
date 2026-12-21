@@ -8,7 +8,7 @@
              d:DataContext="{d:DesignInstance Type=vm:AiChatViewModel}"
              UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
     <StackPanel>
-        <TextBlock Text="Nút ✨ ở góc phải dưới của mọi màn hình mở cửa sổ hỏi đáp về đơn hàng. Nhập khóa của nhà cung cấp nào bạn có (một hoặc cả hai). Khóa lưu mã hóa trên máy này, không hiện lại sau khi lưu. Để trống ô khóa = giữ khóa đã lưu."
+        <TextBlock Text="Nút Trợ lý AI ở thanh trên cùng của mọi màn hình mở cửa sổ hỏi đáp về đơn hàng. Nhập khóa của nhà cung cấp nào bạn có (một hoặc cả hai). Khóa lưu mã hóa trên máy này, không hiện lại sau khi lưu. Để trống ô khóa = giữ khóa đã lưu."
                    TextWrapping="Wrap" FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,0,0,10" />
 
         <Border Visibility="{Binding UsesCloudKeys, Converter={StaticResource BoolToVis}}" Background="{DynamicResource InfoBlueBadgeBgBrush}"

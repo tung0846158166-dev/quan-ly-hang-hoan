@@ -1,0 +1,192 @@
+using System.Text.RegularExpressions;
+using QuanLyHangHoan.Core.Import;
+using QuanLyHangHoan.Core.Models;
+using QuanLyHangHoan.Core.Stats;
+
+namespace QuanLyHangHoan.Core.Stock;
+
+/// <summary>Một mã phụ trong bảng mã SKU (Salework): mã chính là mã của mẫu, mã phụ là mẫu + màu + size.</summary>
+public sealed record SkuCode(string Main, string Sub, string Color, string Size, string Name);
+
+/// <summary>Ghép bài đăng Shopee với mã SKU. SKU trên Shopee gần như trống nên ghép theo tên; không chắc thì để trống, không đoán.</summary>
+public static class SkuMatch
+{
+    private static readonly Regex AfterSlash = new(@"/\s*([^\s/,\-–—]+)", RegexOptions.CultureInvariant);
+    // chữ sau "/" quá chung chung, không dùng để nhận mẫu
+    private static readonly HashSet<string> Generic = ["logo", "tron", "len", "ao", "quan", "unisex", "local"];
+
+    private static string Token(string name)
+    {
+        var tidy = ProductNames.Tidy(name);
+        var m = AfterSlash.Match(tidy);
+        var t = m.Success ? m.Groups[1].Value : tidy.Contains(' ') ? "" : tidy;   // tên ngắn chỉ có mã
+        var key = LegacyText.Key(t);
+        return Generic.Contains(key) ? "" : key;
+    }
+
+    private static string NameKey(string name) => LegacyText.Key(ProductNames.Tidy(name));
+
+    /// <summary>itemId -> mã chính. <paramref name="manual"/> (người dùng tự chọn) luôn thắng.</summary>
+    public static Dictionary<string, string> Models(IReadOnlyList<StockVariant> variants, IReadOnlyList<SkuCode> catalog, IReadOnlyDictionary<string, string> manual)
+    {
+        var products = catalog.GroupBy(c => c.Main, StringComparer.Ordinal).Select(g => (Main: g.Key, g.First().Name)).ToList();
+        var byName = products.ToLookup(p => NameKey(p.Name), p => p.Main);
+        var byToken = products.SelectMany(p => new[] { LegacyText.Key(p.Main), Token(p.Name) }.Where(k => k.Length > 0).Distinct().Select(k => (k, p)))
+            .ToLookup(x => x.k, x => x.p);
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var item in variants.GroupBy(v => v.ItemId, StringComparer.Ordinal))
+        {
+            if (manual.TryGetValue(item.Key, out var chosen)) { result[item.Key] = chosen; continue; }
+            var name = item.First().Product;
+            var hits = byName[NameKey(name)].Distinct().ToList();
+            if (hits.Count != 1 && Token(name) is { Length: > 0 } token)
+            {
+                var candidates = byToken[token].ToList();
+                if (name.Contains(' ')) candidates = candidates.Where(p => ProductNames.TypeKey(p.Name) == ProductNames.TypeKey(name)).ToList();
+                hits = candidates.Select(p => p.Main).Distinct().ToList();
+            }
+            if (hits.Count == 1) result[item.Key] = hits[0];
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// variantId -> mã phụ, chỉ khi đúng một mã khớp màu + size. Màu và size đọc ngay từ mã phụ (MÃ_Màu_Size, có mẫu ghi Size trước Màu).
+    /// Một bài đăng bán nhiều mẫu ghi mẫu trong tên màu ("Nâu Koda"): xếp về mã chính đó nếu cùng loại sản phẩm, như Salework.
+    /// </summary>
+    public static Dictionary<string, SkuCode> Variants(IReadOnlyList<StockVariant> variants, IReadOnlyList<SkuCode> catalog, IReadOnlyDictionary<string, string> models)
+    {
+        var byMain = catalog.ToLookup(c => c.Main, StringComparer.Ordinal);
+        var mains = catalog.GroupBy(c => LegacyText.Key(c.Main)).Where(g => g.Select(c => c.Main).Distinct().Count() == 1).ToDictionary(g => g.Key, g => g.First());
+        var premiumItems = variants.Where(v => v.Premium).Select(v => v.ItemId).ToHashSet(StringComparer.Ordinal);
+        var result = new Dictionary<string, SkuCode>(StringComparer.Ordinal);
+        foreach (var v in variants)
+        {
+            var hits = new List<SkuCode>();
+            if (models.TryGetValue(v.ItemId, out var main))
+            {
+                hits = Find(byMain[main], v.Color, v.Size);
+                if (hits.Count == 0) hits = Find(byMain[main], ColorWithout(v.Color, main), v.Size);   // "Nâu Urban" trên mẫu URBAN
+                // mã không tách màu (ALTIC: Altic_S..XL): đúng size là đúng mã, màu nào cũng vậy
+                if (hits.Count == 0 && v.Size.Length > 0 && byMain[main].All(c => Attributes(c).Color.Length == 0))
+                    hits = byMain[main].Where(c => LegacyText.Key(Attributes(c).Size) == LegacyText.Key(v.Size)).ToList();
+            }
+            if (hits.Count == 0 && SplitModel(v.Color) is var (color, code) && mains.TryGetValue(code, out var other)
+                && ProductNames.TypeKey(other.Name) == ProductNames.TypeKey(v.Product))
+            {
+                hits = Find(byMain[other.Main], color, v.Size);
+                if (hits.Count == 0) hits = Find(byMain[other.Main], v.Color, v.Size);
+            }
+            if (hits.Count > 1 && hits.Any(IsRegular) && !hits.All(IsRegular))
+                hits = v.Premium ? hits.Where(c => !IsRegular(c)).ToList() : premiumItems.Contains(v.ItemId) ? hits.Where(IsRegular).ToList() : hits;
+            if (hits.Count == 1) result[v.Id] = hits[0];
+        }
+        return result;
+    }
+
+    /// <summary>Khóa của một món trên đơn (tên + màu + size + Premium), để nhớ mã người dùng đã chọn.</summary>
+    public static string ItemKey(OrderItem item) => string.Join('|',
+        LegacyText.Key(ProductNames.Tidy(StockRules.StripPremium(item.Product))), LegacyText.Key(StockRules.StripPremium(item.Color)),
+        LegacyText.Key(StockRules.StripPremium(item.Size)), IsPremium(item) ? "p" : "");
+
+    /// <summary>Khóa để nhớ mã người dùng chọn. Đơn không ghi màu lẫn size thì chỉ áp cho riêng đơn đó, không lan sang đơn cùng tên.</summary>
+    public static string AliasKey(Order order, OrderItem item) =>
+        StockRules.StripPremium(item.Color).Length == 0 && StockRules.StripPremium(item.Size).Length == 0 && string.IsNullOrWhiteSpace(item.Sku)
+            ? order.OrderId + "|" + ItemKey(item) : ItemKey(item);
+
+    /// <summary>
+    /// Đã chọn mã cho một size thì size khác cùng tên + màu dùng chung mẫu và màu đã chọn. aliases: AliasKey -> mã phụ. Không chắc thì null.
+    /// </summary>
+    public static string? Sibling(OrderItem item, IReadOnlyDictionary<string, string> aliases, IReadOnlyList<SkuCode> catalog)
+    {
+        var want = ItemKey(item).Split('|');
+        if (want[1].Length == 0 || want[2].Length == 0) return null;
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (key, sub) in aliases)
+        {
+            var parts = key.Split('|');
+            if (parts.Length != 4 || parts[0] != want[0] || parts[1] != want[1] || parts[3] != want[3]) continue;
+            if (catalog.FirstOrDefault(c => c.Sub == sub) is not { } picked) continue;
+            var color = LegacyText.Key(Attributes(picked).Color);
+            var same = catalog.Where(c => c.Main == picked.Main && IsRegular(c) == IsRegular(picked)
+                && LegacyText.Key(Attributes(c).Color) == color && LegacyText.Key(Attributes(c).Size) == want[2]).ToList();
+            if (same.Count != 1) return null;
+            found.Add(same[0].Sub);
+        }
+        return found.Count == 1 ? found.First() : null;
+    }
+
+    private static bool IsPremium(OrderItem item) => StockRules.IsPremium(item.Product) || StockRules.IsPremium(item.Color) || StockRules.IsPremium(item.Size);
+
+    /// <summary>
+    /// Nhận món hàng hoàn của MỌI sàn thẳng từ bảng mã: ItemKey -> mã phụ. Trước hết theo ô SKU trên đơn, không có thì theo tên + màu + size.
+    /// Không chắc thì không có trong kết quả. Đơn không ghi "Premium" là bản thường nếu mã có tách hai bản.
+    /// </summary>
+    public static Dictionary<string, string> Items(IEnumerable<OrderItem> items, IReadOnlyList<SkuCode> catalog)
+    {
+        var bySub = catalog.GroupBy(c => LegacyText.Key(c.Sub)).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First().Sub);
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        var rest = new List<(string Key, OrderItem Item)>();
+        foreach (var item in items.GroupBy(ItemKey).Select(g => (Key: g.Key, Item: g.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Sku)) ?? g.First())))
+            if (bySub.TryGetValue(LegacyText.Key(item.Item.Sku), out var sub)) result[item.Key] = sub;
+            else rest.Add(item);
+
+        var pseudo = new List<StockVariant>();
+        var mains = catalog.GroupBy(c => c.Main).Select(g => g.First()).GroupBy(c => LegacyText.Key(c.Main)).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First());
+        foreach (var (key, item) in rest)
+        {
+            var product = ProductNames.Tidy(StockRules.StripPremium(item.Product));
+            // đơn chỉ ghi đúng mã chính ("URBAN"): dùng tên đầy đủ trong bảng mã để biết loại hàng
+            var own = mains.GetValueOrDefault(LegacyText.Key(product));
+            if (own is not null) product = own.Name;
+            var color = StockRules.StripPremium(item.Color);
+            var size = StockRules.StripPremium(item.Size);
+            pseudo.Add(new StockVariant(key, key, product, color, size, IsPremium(item), 0, 0, ""));
+            pseudo.Add(new StockVariant(key + "#", key, product, "", "", true, 0, 0, ""));   // để bản không ghi Premium hiểu là bản thường
+        }
+        var models = Models(pseudo, catalog, new Dictionary<string, string>());
+        foreach (var (key, item) in rest)
+            if (mains.TryGetValue(LegacyText.Key(ProductNames.Tidy(StockRules.StripPremium(item.Product))), out var named)) models[key] = named.Main;
+        var found = Variants(pseudo, catalog, models);
+        foreach (var (key, _) in rest)
+            if (found.TryGetValue(key, out var code)) result[key] = code.Sub;
+        return result;
+    }
+
+    /// <summary>Màu và size của một mã phụ. Cột Màu / Size trong tệp trống hoặc lỗi thì đọc từ chính mã (MÃ_Màu_Size hoặc MÃ_Size_Màu).</summary>
+    public static (string Color, string Size) Attributes(SkuCode code)
+    {
+        var color = code.Color.StartsWith("sắc:", StringComparison.OrdinalIgnoreCase) ? code.Color[4..].Trim() : code.Color;
+        var rest = code.Sub.StartsWith(code.Main, StringComparison.OrdinalIgnoreCase) ? code.Sub[code.Main.Length..] : code.Sub;
+        var parts = rest.Split('_', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var at = parts.FindIndex(p => IsSize(p));
+        if (at < 0 && parts.Count > 1) at = parts.Count - 1;
+        var size = code.Size.Length > 0 ? code.Size : at < 0 ? "" : parts[at];
+        if (at >= 0) parts.RemoveAt(at);
+        return (color.Length > 0 ? color : string.Join(' ', parts), size);
+    }
+
+    private static bool IsSize(string part) => StockRules.SizeRank(part) < StockRules.SizeRank("") || LegacyText.Key(part).StartsWith("duoi", StringComparison.Ordinal);
+
+    /// <summary>"Nâu Koda" -> (Nâu, koda). Màu một chữ thì không tách.</summary>
+    private static (string Color, string Code)? SplitModel(string color)
+    {
+        var at = color.LastIndexOf(' ');
+        return at <= 0 ? null : (color[..at], LegacyText.Key(color[(at + 1)..]));
+    }
+
+    /// <summary>Tên màu hiển thị khi mã mẫu đã nằm ở tên dòng: "Nâu Koda" của mã KODA -> "Nâu".</summary>
+    public static string ColorWithout(string color, string main) =>
+        SplitModel(color) is var (rest, code) && code == LegacyText.Key(main) ? rest : color;
+
+    private static List<SkuCode> Find(IEnumerable<SkuCode> codes, string color, string size)
+    {
+        var c = LegacyText.Key(color);
+        var s = LegacyText.Key(size);
+        string[] wanted = [c + s, s + c, c + "thuong" + s, s + c + "thuong"];
+        return codes.Where(x => x.Sub.StartsWith(x.Main, StringComparison.OrdinalIgnoreCase) && wanted.Contains(LegacyText.Key(x.Sub[x.Main.Length..]))).ToList();
+    }
+
+    // Salework ghi bản thường bằng đuôi "thuong" ở màu: "Nâuthuong"
+    private static bool IsRegular(SkuCode c) => LegacyText.Key(c.Sub).Contains("thuong", StringComparison.Ordinal);
+}

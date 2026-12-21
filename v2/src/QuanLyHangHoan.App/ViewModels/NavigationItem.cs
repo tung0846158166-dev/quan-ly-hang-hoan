@@ -37,6 +37,7 @@ public sealed partial class NavigationItem : ObservableObject
         "phone_sync" => "",
         "return_watch" => "",
         "received_stock" => "",
+        "returns" => "\uE7A8",
         "new_orders" => "",
         "watchlist" => "",
         "complaints" => "",
@@ -67,6 +68,8 @@ public sealed partial class NavigationItem : ObservableObject
     public string Title { get; }
     public string Section { get; }
     public bool ShowSectionHeader { get; }
+    /// <summary>Kẻ một vạch ngăn phía trên (nhóm Cài đặt / Trợ giúp).</summary>
+    public bool HasTopGap { get; init; }
     public Func<ObservableObject> CreateViewModel { get; }
 
     [ObservableProperty]

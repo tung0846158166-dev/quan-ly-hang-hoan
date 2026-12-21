@@ -8,6 +8,9 @@ namespace QuanLyHangHoan.App.ViewModels;
 /// <summary>Một thẻ gợi ý trên Trang chủ (dải "Gợi ý" theo video 4): câu ngắn có số in đậm + nút mở nhanh.</summary>
 public sealed record HomeInsight(string Icon, string Lead, string Bold, string Tail, string ActionText, string NavKey, string AccentHex);
 
+/// <summary>Một dòng "Cần làm trước" ở Trang chủ.</summary>
+public sealed record HomeTask(int Count, string Text, string ActionText, string NavKey, string Level);
+
 /// <summary>
 /// Số liệu Trang chủ kiểu bảng điều khiển của video 4 (02/12/2026): lời chào theo giờ, đường xu hướng nhỏ trong thẻ,
 /// so sánh với hôm qua, biểu đồ vùng 7 ngày, đồng hồ tiến độ nhận hàng hôm nay, dải gợi ý. Tất cả tính từ dữ liệu thật đã có.
@@ -19,6 +22,34 @@ public sealed partial class HomeViewModel
 
     [RelayCommand]
     private void OpenInsight(string? key) { if (!string.IsNullOrWhiteSpace(key)) NavigateTo?.Invoke(key); }
+
+    // ---- "Kho hôm nay" (18/12/2026): hàng vào → đã vào kho → cần xử lý. Chỉ số có thật; tồn kho / hàng bán ra chưa có dữ liệu nên chưa hiện.
+    public int FlowIncoming { get; private set; }
+    public int FlowWaiting { get; private set; }
+    public int FlowRed { get; private set; }
+    public int FlowYellow { get; private set; }
+    public int FlowComplaints { get; private set; }
+    public int FlowDefects { get; private set; }
+    public int FlowWatch { get; private set; }
+    public string FlowRedText => FlowRed > 0 ? $"{FlowRed:N0} kiện quá 24 giờ" : "không có kiện quá 24 giờ";
+
+    /// <summary>Việc cần làm trước, gấp nhất ở trên; việc nào hết (số 0) thì không hiện.</summary>
+    public IReadOnlyList<HomeTask> Tasks { get; private set; } = [];
+    public bool HasNoTasks => Tasks.Count == 0;
+
+    public void SetFlow(int incoming, int waiting, int red, int yellow, int complaints, int defects, int watch)
+    {
+        FlowIncoming = incoming; FlowWaiting = waiting; FlowRed = red; FlowYellow = yellow; FlowComplaints = complaints; FlowDefects = defects; FlowWatch = watch;
+        Tasks = new HomeTask[]
+        {
+            new(red, "Nhận kiện hoàn quá 24 giờ", "Xem kiện", "returns_red", "Red"),
+            new(yellow, "Kiện chờ từ 12 đến 24 giờ", "Xem kiện", "waiting", "Yellow"),
+            new(complaints, "Theo dõi đơn đang khiếu nại", "Xem đơn", "complaints", ""),
+            new(watch, "Xem lại đơn đang theo dõi", "Xem đơn", "watchlist", ""),
+        }.Where(t => t.Count > 0).ToList();
+        foreach (var n in new[] { nameof(FlowIncoming), nameof(FlowWaiting), nameof(FlowRed), nameof(FlowYellow), nameof(FlowComplaints), nameof(FlowDefects), nameof(FlowWatch), nameof(FlowRedText), nameof(Tasks), nameof(HasNoTasks) })
+            OnPropertyChanged(n);
+    }
 
     partial void OnOverallKpiChanged(PlatformKpiSummary value) => RaiseOverview();
     partial void OnDailyTrendPointsChanged(IReadOnlyList<DailyTrendPoint> value) => RaiseOverview();

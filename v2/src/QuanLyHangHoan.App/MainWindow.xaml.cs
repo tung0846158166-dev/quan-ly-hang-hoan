@@ -77,19 +77,8 @@ public partial class MainWindow : Window
         PreviewKeyDown += OnMainWindowPreviewKeyDown;
     }
 
-    private void Sidebar_MouseEnter(object sender, MouseEventArgs e)
-    {
-        if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = true;
-    }
-
     /// <summary>Chỉ dùng khi chụp ảnh xem thử (--demo --sidebar-open): giữ thanh menu mở.</summary>
     public static bool PinSidebarForPreview { get; set; }
-
-    private void Sidebar_MouseLeave(object sender, MouseEventArgs e)
-    {
-        if (PinSidebarForPreview) return;
-        if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = false;
-    }
 
     private void OnMainWindowPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -111,7 +100,7 @@ public partial class MainWindow : Window
 
         // Ctrl+N: tạo đơn ở bảng đang mở (Bảng đơn mới / Đơn ngoài sàn)
         if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control
-            && vm.CurrentPage is ViewModels.ReturnOrdersViewModel { ShowCreateButton: true } table
+            && vm.CurrentPage is ViewModels.ReturnsHubViewModel { Table: var table }
             && table.CreateNewOrderCommand.CanExecute(null))
         {
             e.Handled = true;
@@ -150,6 +139,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.Escape && WarehouseSearchBox.IsKeyboardFocusWithin)
+        {
+            vm.WarehouseVm?.ClearSearchCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && (GlobalSearchBox.IsKeyboardFocusWithin || vm.IsGlobalSearchOpen || !string.IsNullOrEmpty(vm.GlobalSearchText)))
         {
             vm.ClearGlobalSearchCommand.Execute(null);
@@ -157,24 +153,14 @@ public partial class MainWindow : Window
         }
     }
 
-    // thanh menu kính mờ (01/12/2026): ô tìm kiếm trong thanh menu -> ô tìm toàn cục; thẻ vòng tiến độ -> Quét nhận hàng
-    // cột trắng của thanh menu (01/12/2026): làm mới dữ liệu / tạo đơn / thông báo
-    private void RailRefresh_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) _ = vm.ReloadAllDataAsync(); }
-    private void RailNew_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.NavigateByKey("new_orders"); }
-    private void RailBell_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.NotificationsVm.ToggleCommand.Execute(null); }
     // 02/12/2026 (như mẫu): thanh menu mở/thu bằng BẤM nút logo hoặc nút ‹ (Ctrl+B), KHÔNG tự mở khi rê chuột
-    private void SidebarToggle_Click(object sender, MouseButtonEventArgs e) { if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = !vm.IsSidebarExpanded; e.Handled = true; }
-
-    private void SidebarSearch_Click(object sender, MouseButtonEventArgs e) => FocusGlobalSearchBox();
-    private void SidebarScan_Click(object sender, MouseButtonEventArgs e)
-    {
-        if (DataContext is MainViewModel vm) vm.NavigateByKey("home");
-    }
+    private void SidebarToggle_Click(object sender, RoutedEventArgs e) { if (DataContext is MainViewModel vm) vm.IsSidebarExpanded = !vm.IsSidebarExpanded; e.Handled = true; }
 
     public void FocusGlobalSearchBox()
     {
-        GlobalSearchBox.Focus();
-        GlobalSearchBox.SelectAll();
+        var box = DataContext is MainViewModel { IsWarehousePage: true } ? WarehouseSearchBox : GlobalSearchBox;
+        box.Focus();
+        box.SelectAll();
     }
 
     private static bool IsTextInputFocused()

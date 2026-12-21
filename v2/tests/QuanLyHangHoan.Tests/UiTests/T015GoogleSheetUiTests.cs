@@ -152,11 +152,12 @@ public sealed class T015GoogleSheetUiTests : IDisposable
 
         await mainVm.GoogleSheetVm.RunNowCommand.ExecuteAsync(null);
         await mainVm.ReloadAllDataAsync();
+        mainVm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
         Assert.True(mainVm.GoogleSheetVm.LastOk);
         Assert.NotEmpty(mainVm.GoogleSheetVm.Logs);
         Assert.Equal("Thành công", mainVm.GoogleSheetVm.Logs[0].StatusText);
-        Assert.Contains(mainVm.ShopeeReturnVm.VisibleOrders, o => o.Source.Track == "SP-SHEET-TRK-001");
+        Assert.Contains(mainVm.ReturnsVm.VisibleOrders, o => o.Source.Track == "SP-SHEET-TRK-001");
         Assert.DoesNotContain(FakeAppsScriptUrl, mainVm.GoogleSheetVm.LastNote);
         Assert.DoesNotContain(FakeAppsScriptUrl, mainVm.GoogleSheetVm.Logs[0].SummaryText);
     }

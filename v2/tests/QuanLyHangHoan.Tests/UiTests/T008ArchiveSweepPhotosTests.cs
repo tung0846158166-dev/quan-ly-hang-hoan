@@ -112,16 +112,12 @@ public sealed class T008ArchiveSweepPhotosTests : IDisposable
         mainVm.StopPeriodicSweep();
 
         // SHP-SWEEP-1 đã được dời sang Kho lưu trữ trước khi nạp lên các màn hình
-        Assert.Equal(2, mainVm.ShopeeReturnVm.TotalCount); // SHP-KEEP-2 + SHP-MISS-3
-        Assert.Equal(1, mainVm.TikTokReturnVm.TotalCount); // TT-NO-4
+        Assert.Equal(3, mainVm.ReturnsVm.TotalCount); // SHP-KEEP-2 + SHP-MISS-3 + TT-NO-4 (một bảng cho mọi sàn)
         Assert.Equal(1, mainVm.ArchivedOrdersVm.TotalCount); // SHP-SWEEP-1
         Assert.Equal(3, mainVm.HomeVm.TotalOrders);
         mainVm.NavigateByKey("stats"); // Thống kê chỉ được tính khi mở màn (hoãn để nạp lại dữ liệu nhanh)
         Assert.Equal(4, mainVm.StatisticsVm.TotalOrders); // 3 chính + 1 lưu trữ
 
-        // Badge sidebar đồng bộ
-        var archiveNav = mainVm.NavigationItems.First(n => n.Key == "archive");
-        Assert.Equal("1", archiveNav.Badge);
 
         // Thống kê ảnh mất trên Trang chủ và Thống kê
         Assert.Equal(1, mainVm.HomeVm.MissingPhotoCount);
@@ -203,7 +199,7 @@ public sealed class T008ArchiveSweepPhotosTests : IDisposable
         await mainVm.LegacyImportVm.ExecuteImportAsync();
 
         // Sau khi nhập xong, sweep tự chạy -> SHP-SWEEP-1 sang Kho lưu trữ
-        Assert.Equal(2, mainVm.ShopeeReturnVm.TotalCount);
+        Assert.Equal(3, mainVm.ReturnsVm.TotalCount);
         Assert.Equal(1, mainVm.ArchivedOrdersVm.TotalCount);
         Assert.Equal(1, mainVm.HomeVm.MissingPhotoCount);
     }

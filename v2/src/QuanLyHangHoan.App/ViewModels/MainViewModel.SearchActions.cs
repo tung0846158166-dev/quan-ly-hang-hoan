@@ -42,10 +42,7 @@ public sealed partial class MainViewModel
 
     private ReturnOrdersViewModel? TableFor(string navKey) => navKey switch
     {
-        "shopee_return" => ShopeeReturnVm,
-        "shopee_cancelled" => ShopeeCancelledVm,
-        "tiktok_return" => TikTokReturnVm,
-        "off_platform" => OffPlatformVm,
+        "shopee_return" or "shopee_cancelled" or "tiktok_return" or "off_platform" => ReturnsVm,
         _ => null,
     };
 

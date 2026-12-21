@@ -91,28 +91,7 @@ public class T006PlatformSplitTests
         Assert.IsType<HomeViewModel>(mainVm.CurrentPage);
 
         var keys = mainVm.NavigationItems.Select(n => n.Key).ToArray();
-        Assert.Equal(
-        [
-            "home",
-            "shopee_return",
-            "shopee_cancelled",
-            "tiktok_return",
-            "off_platform",
-            "scan_receive",
-            "phone_sync",
-            "return_watch",
-            "received_stock",
-            "new_orders",
-            "watchlist",
-            "complaints",
-            "archive",
-            "deleted",
-            "stats",
-            "legacy_import",
-            "activity",
-            "settings",
-            "help"
-        ], keys);
+        Assert.Equal(["home", "returns", "stats", "phone_sync", "legacy_import", "settings", "help"], keys);
     }
 
     [Fact]
@@ -182,9 +161,9 @@ public class T006PlatformSplitTests
 
         mainVm.HomeVm.OpenUrgentOrderCommand.Execute(urgent);
 
-        Assert.Equal("tiktok_return", mainVm.SelectedNavigationKey);
-        Assert.Same(mainVm.TikTokReturnVm, mainVm.CurrentPage);
-        Assert.NotNull(mainVm.TikTokReturnVm.SelectedRow);
-        Assert.Equal(urgent.OrderId, mainVm.TikTokReturnVm.SelectedRow!.OrderId);
+        Assert.Equal("returns", mainVm.SelectedNavigationKey);
+        Assert.Same(mainVm.ReturnsHub, mainVm.CurrentPage);
+        Assert.NotNull(mainVm.ReturnsVm.SelectedRow);
+        Assert.Equal(urgent.OrderId, mainVm.ReturnsVm.SelectedRow!.OrderId);
     }
 }

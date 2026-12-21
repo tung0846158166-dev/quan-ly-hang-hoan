@@ -175,15 +175,12 @@ public sealed class T023ActivityLogUiTests : IDisposable
     }
 
     [Fact]
-    public async Task Page_is_in_the_common_group_before_settings_and_opening_it_loads_the_log()
+    public async Task Opening_the_log_from_settings_loads_it()
     {
         var fake = new FakeActivityLogProvider(Entries(5));
         using var vm = NewMain(fake);
-        var keys = vm.NavigationItems.Select(n => n.Key).ToList();
-        Assert.True(keys.IndexOf("activity") >= 0 && keys.IndexOf("activity") < keys.IndexOf("settings"));
-        Assert.Equal("CHUNG", vm.NavigationItems.Single(n => n.Key == "activity").Section);
         vm.NavigateByKey("activity");
-        Assert.IsType<ActivityLogViewModel>(vm.CurrentPage);
+        Assert.IsType<ActivityLogViewModel>(vm.SettingsVm.ImportPage);
         await Task.Delay(300);
         Assert.Equal(5, vm.ActivityLogVm.Entries.Count);
     }

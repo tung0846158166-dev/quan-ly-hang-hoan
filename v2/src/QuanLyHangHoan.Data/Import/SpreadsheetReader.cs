@@ -229,6 +229,26 @@ public static class SpreadsheetReader
         return new List<Dictionary<string, string>>();
     }
 
+    /// <summary>Bảng đầu tiên (mọi trang tính) có đủ các cột đã nêu; không có thì null. Dùng cho sổ kho (19/12/2026).</summary>
+    public static List<Dictionary<string, string>>? ReadTableWith(string fileName, byte[] bytes, IReadOnlyList<string> headers)
+    {
+        List<string[][]> sheets;
+        try
+        {
+            sheets = fileName.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase) ? LoadXlsxSheets(bytes) : new List<string[][]> { ParseCsv(Encoding.UTF8.GetString(bytes)) };
+        }
+        catch (Exception ex) when (ex is InvalidDataException or System.Xml.XmlException) { throw new SpreadsheetFormatException("File .xlsx bị hỏng hoặc không đúng định dạng."); }
+        foreach (var matrix in sheets)
+            for (var h = 0; h < Math.Min(matrix.Length, 10); h++)
+            {
+                var names = HeaderNames(matrix[h]);
+                if (!headers.All(names.Contains)) continue;
+                return matrix.Skip(h + 1).Where(r => r.Any(v => !string.IsNullOrWhiteSpace(v)))
+                    .Select(r => names.Select((n, i) => (n, v: i < r.Length ? r[i] ?? "" : "")).ToDictionary(x => x.n, x => x.v)).ToList();
+            }
+        return null;
+    }
+
     private static string[][] ParseCsv(string text)
     {
         text = text.TrimStart('﻿');

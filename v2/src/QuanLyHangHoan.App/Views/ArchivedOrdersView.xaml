@@ -20,7 +20,7 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,10,24,2">
             <StackPanel>
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right"
@@ -28,13 +28,13 @@
                         Command="{Binding ResetAllFiltersCommand}"
                         Style="{StaticResource FilterPillButtonStyle}"
                         VerticalAlignment="Bottom"
-                        Margin="0,46,0,0" />
+                        Margin="0,0,0,0" />
                 <Button DockPanel.Dock="Right"
                         Content="⬇ Xuất file ▾"
                         Click="ExportButton_Click"
                         Style="{StaticResource FilterPillButtonStyle}"
                         VerticalAlignment="Bottom"
-                        Margin="0,46,8,0"
+                        Margin="0,0,8,0"
                         ToolTip="Xuất các dòng đang hiển thị ra Excel hoặc CSV (không có thông tin khách)">
                     <Button.ContextMenu>
                         <ContextMenu>
@@ -45,15 +45,9 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button DockPanel.Dock="Right" Content="{Binding Filters.ButtonText}" Command="{Binding Filters.TogglePanelCommand}" Style="{StaticResource FilterPillButtonStyle}" VerticalAlignment="Bottom" Margin="0,46,8,0" ToolTip="Lọc theo sản phẩm và khoảng ngày" />
+                <Button DockPanel.Dock="Right" Content="{Binding Filters.ButtonText}" Command="{Binding Filters.TogglePanelCommand}" Style="{StaticResource FilterPillButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,0" ToolTip="Lọc theo sản phẩm và khoảng ngày" />
                 <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="📦 Kho lưu trữ" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                        <Border Background="{DynamicResource AlertGreenCardBgBrush}" BorderBrush="#6EE7B7" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource AlertGreenTextBrush}" />
-                        </Border>
-                    </StackPanel>
+                    
                     <TextBlock Text="Đơn đã nhận tự vào đây sau 24 giờ. Đơn ngoài sàn và đơn có ghi chú chỉ vào khi bạn bấm lưu trữ; đơn khiếu nại giữ ở bảng chính, thành công thì sau 30 ngày." FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" />
                 </StackPanel>
             </DockPanel>
@@ -69,7 +63,7 @@
         </Border>
 
         <!-- Search, Platform, Sort -->
-        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,6">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -331,7 +325,7 @@
         </Grid>
 
         <!-- Footer -->
-        <Border Grid.Row="3" Background="#0F172A" Padding="18,8">
+        <Border Grid.Row="3" Background="#00332B" Padding="18,8">
             <DockPanel><ctl:PagerBar DockPanel.Dock="Right" DataContext="{Binding Pager}" Margin="18,0,0,0" />
             <TextBlock Text="{Binding StatusBarText}" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" /></DockPanel>
         </Border>

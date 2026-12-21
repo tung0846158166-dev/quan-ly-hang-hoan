@@ -48,45 +48,6 @@ public sealed class T033UiCleanupTests
         Assert.Equal(1, System.Text.RegularExpressions.Regex.Matches(xaml, "x:Name=\"GlobalSearchBox\"").Count);
     }
 
-    // ---------------- thanh bên ----------------
-    [Fact]
-    public void Sidebar_starts_collapsed_and_expands_only_while_the_mouse_is_over_it()
-    {
-        var d = new FakeDataService(enableMutableDemoStore: true);
-        using var vm = new MainViewModel(d, d, d, d, new FakeLegacyImporter(d.GetCurrentTime), isDemoMode: true,
-            uiSettingsStore: new UiSettingsStore(null, true), dispatchToUi: a => a());
-        Assert.False(vm.IsSidebarExpanded);
-
-        WpfTestHost.Run(() =>
-        {
-            var window = new MainWindow
-            {
-                DataContext = vm, Width = 1200, Height = 760, WindowStartupLocation = WindowStartupLocation.Manual,
-                Left = -10000, Top = -10000, ShowInTaskbar = false, ShowActivated = false,
-            };
-            try
-            {
-                window.Show();
-                WpfTestHost.PumpDispatcher();
-                var shell = (FrameworkElement)window.FindName("SidebarShell");
-                Assert.Equal(60, shell.ActualWidth, 1);                              // thu gọn: chỉ cột biểu tượng
-
-                vm.IsSidebarExpanded = true;                                          // rê chuột vào
-                WpfTestHost.PumpDispatcher();
-                System.Threading.Thread.Sleep(350);
-                WpfTestHost.PumpDispatcher();
-                Assert.Equal(318, shell.ActualWidth, 1);
-
-                vm.IsSidebarExpanded = false;                                         // rời chuột
-                WpfTestHost.PumpDispatcher();
-                System.Threading.Thread.Sleep(350);
-                WpfTestHost.PumpDispatcher();
-                Assert.Equal(60, shell.ActualWidth, 1);
-            }
-            finally { window.Close(); WpfTestHost.PumpDispatcher(); }
-        });
-    }
-
     // ---------------- bỏ chọn ----------------
     [Fact]
     public void Clear_selection_command_unselects_everything_and_hides_the_bulk_bar_state()
@@ -151,9 +112,9 @@ public sealed class T033UiCleanupTests
             {
                 window.Show();
                 WpfTestHost.PumpDispatcher();
-                vm.ShopeeReturnVm.LoadOrders(d.GetReturnOrders(3000), Now);           // bảng dài: đơn cần tìm nằm sâu, ngoài màn hình
-                var target = vm.ShopeeReturnVm.FilteredOrders[300];
-                Assert.True(vm.ShopeeReturnVm.FilteredOrders.Count > 301);
+                vm.ReturnsVm.LoadOrders(d.GetReturnOrders(3000), Now);           // bảng dài: đơn cần tìm nằm sâu, ngoài màn hình
+                var target = vm.ReturnsVm.FilteredOrders[300];
+                Assert.True(vm.ReturnsVm.FilteredOrders.Count > 301);
                 vm.NavigateByKey("home");
                 WpfTestHost.PumpDispatcher();
 
@@ -175,8 +136,8 @@ public sealed class T033UiCleanupTests
                 // so theo MÃ ĐƠN: lượt nạp lại chạy nền lúc khởi động có thể dựng lại dòng thành đối tượng mới (28/11/2026)
                 var selected = grid!.SelectedItem as ReturnOrderRowViewModel;
                 Assert.Equal(target.OrderId, selected?.OrderId);                       // đúng đơn được chọn
-                Assert.Equal(target.OrderId, vm.ShopeeReturnVm.SelectedRow?.OrderId);
-                Assert.Equal(4, vm.ShopeeReturnVm.CurrentPage);                        // đơn thứ 301 nằm ở trang 4: bảng tự nhảy tới đúng trang
+                Assert.Equal(target.OrderId, vm.ReturnsVm.SelectedRow?.OrderId);
+                Assert.Equal(4, vm.ReturnsVm.CurrentPage);                        // đơn thứ 301 nằm ở trang 4: bảng tự nhảy tới đúng trang
                 var container = grid.ItemContainerGenerator.ContainerFromItem(selected!);
                 Assert.NotNull(container);                                             // đã cuộn tới nên dòng được dựng (không còn ngoài màn hình)
                 Assert.True(grid.IsKeyboardFocusWithin);                               // bảng có tiêu điểm: dòng chọn hiện màu chọn rõ

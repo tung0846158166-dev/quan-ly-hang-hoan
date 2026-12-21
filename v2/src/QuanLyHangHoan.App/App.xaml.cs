@@ -199,7 +199,9 @@ public partial class App : Application
                 trayService: trayService,
                 notificationService: notificationService,
                 alertNotifyStateStore: alertStateStore,
-                cloudLink: fakeCloud);
+                cloudLink: fakeCloud,
+                stockStore: DemoStock.Create(demoNow));
+            mainViewModel.WarehouseVm?.Attach(complain: (_, _) => Task.FromResult<string?>(null), extraOrders: DemoStock.Returns(demoNow));
         }
         else
         {
@@ -242,6 +244,8 @@ public partial class App : Application
                 AppPaths.FolderWatchStatePath,
                 () => DateTime.Now,
                 cloud: importSink);
+            // Sổ kho: chỉ ĐỌC hai tab của Sheet, không đụng dữ liệu hàng hoàn
+            var stockSheet = new SheetSyncService(AppPaths.DatabasePath, AppPaths.SheetSyncStatePath, new DpapiProtector(), () => DateTime.Now);
             realSheetSyncController = new RealSheetSyncController(
                 AppPaths.DatabasePath,
                 AppPaths.SheetSyncStatePath,
@@ -259,6 +263,7 @@ public partial class App : Application
             IReturnWatchService sqliteReturnWatch = _cloud?.ReturnWatch ?? new SqliteReturnWatchService(AppPaths.DatabasePath);
             var aiStore = new QuanLyHangHoan.Data.Ai.AiSettingsStore(AppPaths.BaseFolder);
             var notifCenter = isDemoMode ? null : new NotificationCenter(new FileNotificationStore(AppPaths.NotificationsPath));
+            var stockStore = new QuanLyHangHoan.Data.StockStore(AppPaths.StockPath);
             mainViewModel = new MainViewModel(
                 sqliteProvider,
                 sqliteProvider,
@@ -308,7 +313,9 @@ public partial class App : Application
                 cloudImportLog: _cloud is { } cl
                     ? ct => cl.Link.Api is { } api ? api.ImportLogAsync(ct)
                         : throw new QuanLyHangHoan.Data.Cloud.CloudApiException("unavailable", "Chưa kết nối cloud.", 0)
-                    : null);
+                    : null,
+                stockStore: stockStore,
+                stockTabFetcher: stockSheet.HasUrl ? tab => stockSheet.FetchTabAsync(tab) : null);
             if (_cloud is { } cloud)
             {
                 var vmForCloud = mainViewModel;
@@ -318,6 +325,16 @@ public partial class App : Application
                     if (ev.StagingItem.Input is System.Windows.Input.MouseButtonEventArgs or System.Windows.Input.KeyEventArgs or System.Windows.Input.MouseWheelEventArgs)
                         Services.UserActivity.Touch();
                 };
+                // sổ kho dùng chung: điện thoại cho hàng hoàn vào kệ được cả khi máy này tắt
+                if (vmForCloud.WarehouseVm is { } warehouse)
+                {
+                    warehouse.UseCloud(orders => cloud.Link.Api is { } api
+                        ? QuanLyHangHoan.Data.Cloud.StockCloudSync.RunAsync(stockStore, api, cloud.Link.Role == "owner", orders, DateTime.Now)
+                        : System.Threading.Tasks.Task.FromResult(0));
+                    var stockTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(2) };
+                    stockTimer.Tick += (_, _) => _ = warehouse.SyncCloudAsync();
+                    stockTimer.Start();
+                }
                 cloud.Start(() => vmForCloud.ReloadAllDataAsync(), a => Dispatcher.BeginInvoke(a));
                 // nạp xong ở máy này thì đẩy các đơn đã đổi lên cloud cho mọi máy
                 realFolderWatchController.Completed += r => { _ = cloud.PublishAsync("folder"); };
@@ -390,16 +407,19 @@ public partial class App : Application
             // chụp ảnh xem thử giao diện (chỉ dữ liệu mẫu): mở sẵn thanh menu
             if (isDemoMode && e.Args.FirstOrDefault(x => x.StartsWith("--search=", StringComparison.OrdinalIgnoreCase)) is { } searchArg)
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.GlobalSearchText = searchArg[9..].Replace("_", " "));
+            if (isDemoMode && e.Args.Contains("--dark")) ThemeService.ApplyTheme(ThemeService.DarkTheme);
             if (isDemoMode && e.Args.Contains("--open-ai"))
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.AiChatVm.IsPanelOpen = true);
             if (isDemoMode && e.Args.Contains("--stats-main"))
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.StatisticsVm.ScopeFilter = "main_only");
             // chụp ảnh xem thử (chỉ dữ liệu mẫu): mở chi tiết đơn đầu tiên của bảng Shopee
             if (isDemoMode && e.Args.Any(x => x.Equals("--open-detail", StringComparison.OrdinalIgnoreCase)))
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => { if (mainViewModel.ShopeeReturnVm.VisibleOrders.FirstOrDefault() is { } row) mainViewModel.ShopeeReturnVm.OpenDetailCommand.Execute(row); });
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => { if (mainViewModel.ReturnsVm.VisibleOrders.FirstOrDefault() is { } row) mainViewModel.ReturnsVm.OpenDetailCommand.Execute(row); });
             // chụp ảnh xem thử (chỉ dữ liệu mẫu): mở thẳng một trang, vd --page=shopee_return
             if (isDemoMode && e.Args.FirstOrDefault(x => x.StartsWith("--page=", StringComparison.OrdinalIgnoreCase)) is { } pageArg)
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.NavigateByKey(pageArg[7..]));
+            if (isDemoMode && e.Args.Contains("--select-first"))
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, () => mainViewModel.ReturnsVm.SelectedRow = mainViewModel.ReturnsVm.VisibleOrders.FirstOrDefault());
             if (isDemoMode && e.Args.Any(x => x.Equals("--toggle-demo", StringComparison.OrdinalIgnoreCase)))
             {
                 QuanLyHangHoan.App.MainWindow.PinSidebarForPreview = true;
@@ -411,7 +431,7 @@ public partial class App : Application
             if (isDemoMode && e.Args.Any(x => x.Equals("--nav-demo", StringComparison.OrdinalIgnoreCase)))
             {
                 QuanLyHangHoan.App.MainWindow.PinSidebarForPreview = true; mainViewModel.IsSidebarExpanded = true;
-                var keys = new[] { "shopee_return", "tiktok_return", "archive", "shopee_cancelled", "received_stock", "stats", "home", "shopee_return" };
+                var keys = new[] { "returns", "stats", "home" };
                 var step = 0;
                 var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
                 t.Tick += (_, _) => mainViewModel.NavigateByKey(keys[step++ % keys.Length]);

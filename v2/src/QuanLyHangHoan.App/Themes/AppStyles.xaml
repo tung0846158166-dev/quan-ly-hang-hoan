@@ -50,7 +50,7 @@
         <Setter Property="Foreground" Value="{DynamicResource SidebarTextBrush}" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="12,10" />
-        <Setter Property="Margin" Value="8,3" />
+        <Setter Property="Margin" Value="10,2" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontSize" Value="13" />
@@ -59,9 +59,9 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="RootBorder" Background="{TemplateBinding Background}" CornerRadius="18" />
+                        <Border x:Name="RootBorder" Background="{TemplateBinding Background}" CornerRadius="8" />
                         <!-- rê chuột: đốm sáng tròn mờ đi theo con trỏ (như mẫu); vị trí do MainWindow.NavIndicator.cs đặt -->
-                        <Border x:Name="Glow" CornerRadius="18" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
+                        <Border x:Name="Glow" CornerRadius="8" Opacity="0" IsHitTestVisible="False" ClipToBounds="True">
                             <Canvas>
                                 <Ellipse x:Name="Spot" Width="90" Height="90">
                                     <Ellipse.Fill>
@@ -179,9 +179,8 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="16" />
-                        <Border x:Name="Shine" CornerRadius="16" Background="{DynamicResource GlassShineBrush}" IsHitTestVisible="False" />
-                        <Border x:Name="Glow" CornerRadius="16" Background="{DynamicResource GlassHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+                                CornerRadius="6" />
+                        <Border x:Name="Glow" CornerRadius="6" Background="{DynamicResource GlassHoverBrush}" Opacity="0" IsHitTestVisible="False" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -252,9 +251,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
                     <Grid>
-                        <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="18" />
-                        <Border CornerRadius="18" Background="{DynamicResource GlassShineStrongBrush}" IsHitTestVisible="False" />
-                        <Border x:Name="Glow" CornerRadius="18" Background="{DynamicResource GlassHoverBrush}" Opacity="0" IsHitTestVisible="False" />
+                        <Border x:Name="BtnBorder" Background="{TemplateBinding Background}" CornerRadius="8" />
+                        <Border x:Name="Glow" CornerRadius="8" Background="{DynamicResource GlassHoverBrush}" Opacity="0" IsHitTestVisible="False" />
                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <ControlTemplate.Triggers>
@@ -386,7 +384,7 @@
         <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource GlassEdgeBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="20" />
+        <Setter Property="CornerRadius" Value="8" />
         <Setter Property="Padding" Value="18,16" />
         <Setter Property="RenderTransform">
             <Setter.Value>

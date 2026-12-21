@@ -179,6 +179,16 @@ public sealed class CloudApi
         return new(r["rev"]?.GetValue<long>() ?? since, r["more"]?.GetValue<bool>() ?? false, list, watch);
     }
 
+    // ---- sổ kho
+    public async Task<JsonObject> StockDecisionsAsync(long since, CancellationToken ct = default) =>
+        (await JsonAsync(HttpMethod.Get, $"/stock/decisions?since={since}", null, ct).ConfigureAwait(false)).AsObject();
+
+    public async Task PutStockCatalogAsync(JsonObject body, CancellationToken ct = default) =>
+        await JsonAsync(HttpMethod.Put, "/stock/catalog", body, ct).ConfigureAwait(false);
+
+    public async Task<JsonObject> StockOpAsync(JsonObject op, CancellationToken ct = default) =>
+        (await JsonAsync(HttpMethod.Post, "/stock/ops", new JsonObject { ["ops"] = new JsonArray(op.DeepClone()) }, ct).ConfigureAwait(false))["results"]![0]!.AsObject();
+
     // ---- thao tác ghi
     public async Task<IReadOnlyList<CloudOpResult>> OpsAsync(IEnumerable<JsonObject> ops, CancellationToken ct = default)
     {

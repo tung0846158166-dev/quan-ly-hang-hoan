@@ -298,19 +298,12 @@ public class T003ScreensTests
         Assert.Equal("home", mainVm.SelectedNavigationKey);
         Assert.IsType<HomeViewModel>(mainVm.CurrentPage);
 
-        // Navigate to Shopee Return, select a row
-        mainVm.NavigateByKey("shopee_return");
-        var chosenShopeeRow = mainVm.ShopeeReturnVm.VisibleOrders[0];
-        mainVm.ShopeeReturnVm.SelectedRow = chosenShopeeRow;
-
-        // Navigate to Shopee Cancelled, select a row
-        mainVm.NavigateByKey("shopee_cancelled");
-        Assert.Equal("shopee_cancelled", mainVm.SelectedNavigationKey);
-        Assert.True(mainVm.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsSelected);
-        Assert.False(mainVm.NavigationItems.Single(n => n.Key == "shopee_return").IsSelected);
-
-        var chosenCancelledRow = mainVm.ShopeeCancelledVm.VisibleOrders[0];
-        mainVm.ShopeeCancelledVm.SelectedRow = chosenCancelledRow;
+        // Mở bảng hàng hoàn, chọn một dòng
+        mainVm.NavigateByKey("returns");
+        Assert.Equal("returns", mainVm.SelectedNavigationKey);
+        Assert.True(mainVm.NavigationItems.Single(n => n.Key == "returns").IsSelected);
+        var chosenRow = mainVm.ReturnsVm.VisibleOrders[0];
+        mainVm.ReturnsVm.SelectedRow = chosenRow;
 
         // Navigate to LegacyImport and set a path
         mainVm.NavigateByKey("legacy_import");
@@ -318,15 +311,10 @@ public class T003ScreensTests
         Assert.IsType<LegacyImportViewModel>(mainVm.CurrentPage);
         mainVm.LegacyImportVm.SourceFolderPath = @"C:\Fake\Path";
 
-        // Navigate back to Shopee Return -> selected row is still remembered
-        mainVm.NavigateByKey("shopee_return");
-        Assert.Same(mainVm.ShopeeReturnVm, mainVm.CurrentPage);
-        Assert.Same(chosenShopeeRow, mainVm.ShopeeReturnVm.SelectedRow);
-
-        // Navigate back to Shopee Cancelled -> selected row is still remembered
-        mainVm.NavigateByKey("shopee_cancelled");
-        Assert.Same(mainVm.ShopeeCancelledVm, mainVm.CurrentPage);
-        Assert.Same(chosenCancelledRow, mainVm.ShopeeCancelledVm.SelectedRow);
+        // Quay lại bảng hàng hoàn: dòng đã chọn vẫn còn
+        mainVm.NavigateByKey("returns");
+        Assert.Same(mainVm.ReturnsHub, mainVm.CurrentPage);
+        Assert.Same(chosenRow, mainVm.ReturnsVm.SelectedRow);
 
         // Navigate back to LegacyImport -> entered path is still remembered
         mainVm.NavigateByKey("legacy_import");

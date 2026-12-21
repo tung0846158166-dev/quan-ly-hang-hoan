@@ -82,7 +82,7 @@ public sealed class T013ManualActionsUiTests : IDisposable
         var dbPath = CreateFakeDb();
         var dialog = new StubDialogService { NextWatchlist = (true, "Khách hay khiếu nại") };
         using var vm = CreateRealMainVm(dbPath, dialog);
-        var table = vm.ShopeeReturnVm;
+        var table = vm.ReturnsVm;
         Assert.True(table.VisibleOrders.Count >= 3);
         Assert.Equal(0, vm.WatchlistVm.ActiveWatchlistCount);
 
@@ -115,24 +115,25 @@ public sealed class T013ManualActionsUiTests : IDisposable
 
         using var main = CreateRealMainVm(dbPath, dialog);
         await main.ReloadAllDataAsync();
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
-        var rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
+        var rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
         var idA = rowA.Source.Id;
-        await main.ShopeeReturnVm.ChangeStatusCommand.ExecuteAsync(rowA);
+        await main.ReturnsVm.ChangeStatusCommand.ExecuteAsync(rowA);
 
-        rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idA);
+        rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idA);
         Assert.Equal(ReceiveStatus.Received, rowA.Status);
 
-        await main.ShopeeReturnVm.EditUserNoteCommand.ExecuteAsync(rowA);
-        rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idA);
+        await main.ReturnsVm.EditUserNoteCommand.ExecuteAsync(rowA);
+        rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idA);
         Assert.Equal("Đã kiểm hàng kỹ, đủ phụ kiện", rowA.Source.UserNote);
 
-        await main.ShopeeReturnVm.ToggleWatchlistCommand.ExecuteAsync(rowA);
-        rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idA);
+        await main.ReturnsVm.ToggleWatchlistCommand.ExecuteAsync(rowA);
+        rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idA);
         Assert.True(rowA.IsWatchlist);
         Assert.Equal("Khách hay khiếu nại", rowA.Source.WatchlistReason);
 
-        await main.ShopeeReturnVm.ShowHistoryCommand.ExecuteAsync(rowA);
+        await main.ReturnsVm.ShowHistoryCommand.ExecuteAsync(rowA);
         Assert.NotNull(dialog.LastShownHistory);
         Assert.True(dialog.LastShownHistory!.Count >= 4); // Status + RecvDate + UserNote + IsWatchlist + WatchlistReason
         Assert.Equal("watchlistReason", dialog.LastShownHistory[0].Field);
@@ -147,12 +148,13 @@ public sealed class T013ManualActionsUiTests : IDisposable
 
         using var main = CreateRealMainVm(dbPath, dialog);
         await main.ReloadAllDataAsync();
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
-        var rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
+        var rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
         var idA = rowA.Source.Id;
-        await main.ShopeeReturnVm.DeleteRowCommand.ExecuteAsync(rowA);
+        await main.ReturnsVm.DeleteRowCommand.ExecuteAsync(rowA);
 
-        Assert.DoesNotContain(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == idA);
+        Assert.DoesNotContain(main.ReturnsVm.VisibleOrders, r => r.Source.Id == idA);
         Assert.Contains(main.DeletedOrdersVm.VisibleOrders, r => r.Source.Id == idA);
         Assert.True(main.IsToastVisible);
         Assert.True(main.CanUndoDelete);
@@ -161,16 +163,16 @@ public sealed class T013ManualActionsUiTests : IDisposable
         // Hoàn tác qua toast
         await main.UndoDeleteCommand.ExecuteAsync(null);
         Assert.False(main.IsToastVisible);
-        Assert.Contains(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == idA);
+        Assert.Contains(main.ReturnsVm.VisibleOrders, r => r.Source.Id == idA);
         Assert.DoesNotContain(main.DeletedOrdersVm.VisibleOrders, r => r.Source.Id == idA);
 
         // Xóa lại lần nữa rồi Khôi phục từ màn Đã xóa
-        rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idA);
-        await main.ShopeeReturnVm.DeleteRowCommand.ExecuteAsync(rowA);
+        rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idA);
+        await main.ReturnsVm.DeleteRowCommand.ExecuteAsync(rowA);
         var delA = main.DeletedOrdersVm.VisibleOrders.Single(r => r.Source.Id == idA);
 
         await main.DeletedOrdersVm.RestoreRowCommand.ExecuteAsync(delA);
-        Assert.Contains(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == idA);
+        Assert.Contains(main.ReturnsVm.VisibleOrders, r => r.Source.Id == idA);
         Assert.DoesNotContain(main.DeletedOrdersVm.VisibleOrders, r => r.Source.Id == idA);
     }
 
@@ -182,18 +184,19 @@ public sealed class T013ManualActionsUiTests : IDisposable
 
         using var main = CreateRealMainVm(dbPath, dialog);
         await main.ReloadAllDataAsync();
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
-        var rowC = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-C");
+        var rowC = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-C");
         var idC = rowC.Source.Id;
-        await main.ShopeeReturnVm.ArchiveRowCommand.ExecuteAsync(rowC);
+        await main.ReturnsVm.ArchiveRowCommand.ExecuteAsync(rowC);
 
-        Assert.DoesNotContain(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == idC);
+        Assert.DoesNotContain(main.ReturnsVm.VisibleOrders, r => r.Source.Id == idC);
         Assert.Contains(main.ArchivedOrdersVm.VisibleOrders, r => r.Source.Id == idC);
 
         var arcC = main.ArchivedOrdersVm.VisibleOrders.Single(r => r.Source.Id == idC);
         await main.ArchivedOrdersVm.UnarchiveRowCommand.ExecuteAsync(arcC);
 
-        Assert.Contains(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == idC);
+        Assert.Contains(main.ReturnsVm.VisibleOrders, r => r.Source.Id == idC);
         Assert.DoesNotContain(main.ArchivedOrdersVm.VisibleOrders, r => r.Source.Id == idC);
     }
 
@@ -209,20 +212,21 @@ public sealed class T013ManualActionsUiTests : IDisposable
 
         using var main = CreateRealMainVm(dbPath, dialog);
         await main.ReloadAllDataAsync();
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
-        var rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
+        var rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
         var idA = rowA.Source.Id;
-        var idB = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-B").Source.Id;
-        await main.ShopeeReturnVm.ChangeStatusCommand.ExecuteAsync(rowA);
+        var idB = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-B").Source.Id;
+        await main.ReturnsVm.ChangeStatusCommand.ExecuteAsync(rowA);
 
-        var rowB = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idB);
+        var rowB = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idB);
         Assert.Equal(ReceiveStatus.NotReturned, rowB.Status);
         Assert.Equal("", rowB.RecvDate);
 
         // Xóa A không xóa B
-        rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idA);
-        await main.ShopeeReturnVm.DeleteRowCommand.ExecuteAsync(rowA);
-        Assert.Contains(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == idB);
+        rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idA);
+        await main.ReturnsVm.DeleteRowCommand.ExecuteAsync(rowA);
+        Assert.Contains(main.ReturnsVm.VisibleOrders, r => r.Source.Id == idB);
         Assert.DoesNotContain(main.DeletedOrdersVm.VisibleOrders, r => r.Source.Id == idB);
     }
 
@@ -234,22 +238,23 @@ public sealed class T013ManualActionsUiTests : IDisposable
 
         using var main = CreateRealMainVm(dbPath, dialog);
         await main.ReloadAllDataAsync();
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
-        var staleRowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
+        var staleRowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
         var idA = staleRowA.Source.Id;
 
         // Nơi khác (ví dụ quét/đồng bộ) sửa user_note của pA trước
         var ext = OrderEditor.SetField(dbPath, idA, EditField.UserNote, "Ghi chú từ quét điện thoại", FixedNow.AddMinutes(1));
         Assert.Equal(EditKind.Saved, ext.Kind);
 
-        await main.ShopeeReturnVm.EditUserNoteCommand.ExecuteAsync(staleRowA);
+        await main.ReturnsVm.EditUserNoteCommand.ExecuteAsync(staleRowA);
 
         Assert.True(main.IsToastVisible);
         Assert.True(main.ToastIsError);
         Assert.Contains("nơi khác", main.ToastMessage, StringComparison.OrdinalIgnoreCase);
 
         // Phải tải lại giá trị mới, KHÔNG ghi đè bằng "Ghi chú cũ từ UI"
-        var refreshedA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == idA);
+        var refreshedA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == idA);
         Assert.Equal("Ghi chú từ quét điện thoại", refreshedA.Source.UserNote);
     }
 
@@ -261,23 +266,24 @@ public sealed class T013ManualActionsUiTests : IDisposable
 
         using var main = CreateRealMainVm(dbPath, dialog);
         await main.ReloadAllDataAsync();
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
 
-        var rowA = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
-        var rowB = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-B");
-        var rowC = main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-C");
+        var rowA = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-A");
+        var rowB = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-B");
+        var rowC = main.ReturnsVm.VisibleOrders.Single(r => r.Source.Track == "SPX-KIEN-C");
 
         // Làm stale riêng pB bằng cách sửa DB bên ngoài
         OrderEditor.SetField(dbPath, rowB.Source.Id, EditField.Status, ReceiveStatus.Lost, FixedNow.AddMinutes(1));
 
-        main.ShopeeReturnVm.UpdateSelectedRows([rowA, rowB, rowC]);
-        await main.ShopeeReturnVm.BulkMarkReceivedCommand.ExecuteAsync(null);
+        main.ReturnsVm.UpdateSelectedRows([rowA, rowB, rowC]);
+        await main.ReturnsVm.BulkMarkReceivedCommand.ExecuteAsync(null);
 
         Assert.True(main.IsToastVisible);
         Assert.Contains("2 thành công", main.ToastMessage);
         Assert.Contains("1 không đổi/lỗi", main.ToastMessage);
-        Assert.Equal(ReceiveStatus.Received, main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == rowA.Source.Id).Status);
-        Assert.Equal(ReceiveStatus.Lost, main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == rowB.Source.Id).Status);
-        Assert.Equal(ReceiveStatus.Received, main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == rowC.Source.Id).Status);
+        Assert.Equal(ReceiveStatus.Received, main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == rowA.Source.Id).Status);
+        Assert.Equal(ReceiveStatus.Lost, main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == rowB.Source.Id).Status);
+        Assert.Equal(ReceiveStatus.Received, main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == rowC.Source.Id).Status);
     }
 
     [Fact]
@@ -338,15 +344,16 @@ public sealed class T013ManualActionsUiTests : IDisposable
             orderActionDialogService: dialog,
             toastDuration: TimeSpan.Zero);
 
-        var target = main.ShopeeReturnVm.VisibleOrders.First(r => r.Status != ReceiveStatus.Received);
+        main.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
+        var target = main.ReturnsVm.VisibleOrders.First(r => r.Status != ReceiveStatus.Received);
         var targetId = target.Source.Id;
-        await main.ShopeeReturnVm.ChangeStatusCommand.ExecuteAsync(target);
+        await main.ReturnsVm.ChangeStatusCommand.ExecuteAsync(target);
 
-        Assert.Equal(ReceiveStatus.Received, main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == targetId).Status);
+        Assert.Equal(ReceiveStatus.Received, main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == targetId).Status);
 
-        await main.ShopeeReturnVm.DeleteRowCommand.ExecuteAsync(
-            main.ShopeeReturnVm.VisibleOrders.Single(r => r.Source.Id == targetId));
-        Assert.DoesNotContain(main.ShopeeReturnVm.VisibleOrders, r => r.Source.Id == targetId);
+        await main.ReturnsVm.DeleteRowCommand.ExecuteAsync(
+            main.ReturnsVm.VisibleOrders.Single(r => r.Source.Id == targetId));
+        Assert.DoesNotContain(main.ReturnsVm.VisibleOrders, r => r.Source.Id == targetId);
         Assert.Contains(main.DeletedOrdersVm.VisibleOrders, r => r.Source.Id == targetId);
 
         Assert.False(File.Exists(nonExistentDb));
@@ -374,6 +381,8 @@ public sealed class T013ManualActionsUiTests : IDisposable
                 orderEditService: fakeEdit,
                 toastDuration: TimeSpan.Zero);
 
+            vm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
+
             var window = new MainWindow { DataContext = vm, Width = 1360, Height = 820 };
             try
             {
@@ -385,9 +394,9 @@ public sealed class T013ManualActionsUiTests : IDisposable
                 if (returnView is not null)
                 {
                     var grid = returnView.FindName("OrdersGrid") as DataGrid;
-                    if (grid?.Resources["RowActionContextMenu"] is ContextMenu menu && vm.ShopeeReturnVm.VisibleOrders.Count > 0)
+                    if (grid?.Resources["RowActionContextMenu"] is ContextMenu menu && vm.ReturnsVm.VisibleOrders.Count > 0)
                     {
-                        menu.DataContext = vm.ShopeeReturnVm.VisibleOrders[0];
+                        menu.DataContext = vm.ReturnsVm.VisibleOrders[0];
                         menu.PlacementTarget = grid;
                         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Center;
                         menu.IsOpen = true;
@@ -431,7 +440,7 @@ public sealed class T013ManualActionsUiTests : IDisposable
                 histWin.Close();
 
                 // 5. Kết quả nhiều dòng (thanh bulk + thông báo kết quả)
-                vm.ShopeeReturnVm.UpdateSelectedRows(vm.ShopeeReturnVm.VisibleOrders.Take(3));
+                vm.ReturnsVm.UpdateSelectedRows(vm.ReturnsVm.VisibleOrders.Take(3));
                 vm.ShowToast("2 thành công, 1 không đổi/lỗi.", isError: false);
                 WpfTestHost.PumpDispatcher();
                 WpfTestHost.SaveWindowPng(window, Path.Combine(outDir, "05-bulk-selection-result.png"));

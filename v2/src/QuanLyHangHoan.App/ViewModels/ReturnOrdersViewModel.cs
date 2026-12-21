@@ -21,7 +21,9 @@ public enum ReturnTableScope
     /// <summary>Bảng đơn mới: các đơn tạo tay / quét tạo từ điện thoại (đánh dấu NewOrderMarker), nằm sẵn ở bảng chính.</summary>
     NewCreated,
     /// <summary>Đơn ngoài sàn (Facebook, Zalo, tại shop...): chủ shop tự tạo bằng form tạo nhanh (27/11/2026).</summary>
-    OffPlatform
+    OffPlatform,
+    /// <summary>Màn "Hàng hoàn" gộp (18/12/2026): mọi sàn, mọi loại đơn trong một bảng, chia theo chặng (<see cref="ReturnOrdersViewModel.Stage"/>).</summary>
+    Returns
 }
 
 public sealed partial class OrderTypeChipItem : ObservableObject
@@ -42,11 +44,15 @@ public sealed partial class OrderTypeChipItem : ObservableObject
     private bool _isSelected;
 
     public string DisplayText => $"{Label} ({Count:N0})";
+    /// <summary>Loại không có đơn nào thì ẩn nút cho gọn (trừ "tất cả" và nút đang chọn).</summary>
+    public bool IsShown => Key == "all" || Count > 0 || IsSelected;
 
     partial void OnCountChanged(int value)
     {
         OnPropertyChanged(nameof(DisplayText));
+        OnPropertyChanged(nameof(IsShown));
     }
+    partial void OnIsSelectedChanged(bool value) => OnPropertyChanged(nameof(IsShown));
 }
 
 public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisibilityAware
@@ -130,7 +136,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             new SortOptionItem("recv_desc", "Nhận tại kho (Mới → Cũ)"),
             new SortOptionItem("recv_asc", "Nhận tại kho (Cũ → Mới)"),
             new SortOptionItem("ship_desc", "Ngày giao (Mới → Cũ)"),
-            new SortOptionItem("price_desc", "Giá trị (Cao → Thấp)")
+            new SortOptionItem("price_desc", "Giá trị (Cao → Thấp)"),
+            new SortOptionItem("arrived_asc", "Về shop lâu nhất trước")
         ];
         _selectedSortOption = SortOptions[0];
 
@@ -151,6 +158,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         OnPropertyChanged(nameof(CanWrite));
         OnPropertyChanged(nameof(WriteDisabledTooltip));
         CreateNewOrderCommand.NotifyCanExecuteChanged();
+        CreatePlatformOrderCommand.NotifyCanExecuteChanged();
+        ReceiveRowCommand.NotifyCanExecuteChanged();
         ChangeStatusCommand.NotifyCanExecuteChanged();
         EditUserNoteCommand.NotifyCanExecuteChanged();
         EditNoteCommand.NotifyCanExecuteChanged();
@@ -194,7 +203,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         var targets = bulk.Contains(target) ? bulk.Where(r => r.Source.Defect != value).ToList() : (target.Source.Defect != value ? [target] : new List<ReturnOrderRowViewModel>());
         if (targets.Count == 0) { _onNotify?.Invoke(value.Length == 0 ? "Đơn chưa được đánh dấu bẩn / rách." : $"Đơn đã được đánh dấu {value}.", false); return; }
         var (saved, _, _) = await OrderEditHelper.RunBulkAsync(targets, r => _editService.SetDefectAsync(r.Source.Id, value), _onDataChangedAsync, _onNotify);
-        if (saved > 0) _onNotify?.Invoke(value.Length == 0 ? $"Đã bỏ đánh dấu {saved:N0} đơn." : $"Đã đánh dấu {saved:N0} đơn là hàng {value} (xem ở bảng 🧼 Hàng bẩn / rách).", false);
+        if (saved > 0) _onNotify?.Invoke(value.Length == 0 ? $"Đã bỏ đánh dấu {saved:N0} đơn." : $"Đã đánh dấu {saved:N0} đơn là hàng {value} (xem ở bảng Bẩn / rách).", false);
     }
 
     /// <summary>Khiếu nại TẤT CẢ các dòng đang chọn (đơn đã khiếu nại thì giữ nguyên trạng thái).</summary>
@@ -221,16 +230,16 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             r => _editService.SetComplaintAsync(r.Source.Id, ComplaintStatuses.Processing, reason, expectedOld: ""),
             _onDataChangedAsync,
             _onNotify);
-        if (saved > 0) _onNotify?.Invoke($"Đã chuyển {saved:N0} đơn sang bảng ⚖️ Khiếu nại (thanh bên trái).", false);
+        if (saved > 0) _onNotify?.Invoke($"Đã chuyển {saved:N0} đơn sang tab Khiếu nại.", false);
     }
 
     [ObservableProperty]
     private bool _isDemoMode;
 
-    public bool ShowPlatformFilter => Scope is ReturnTableScope.All or ReturnTableScope.NewCreated;
-    public bool ShowCreateButton => Scope is ReturnTableScope.NewCreated or ReturnTableScope.OffPlatform;
-    public string CreateButtonText => Scope == ReturnTableScope.OffPlatform ? "➕ Tạo đơn ngoài sàn (Ctrl+N)" : "➕ Tạo đơn mới";
-    public bool ShowOrderTypeFilter => Scope is ReturnTableScope.TikTokReturn or ReturnTableScope.ShopeeReturn;
+    public bool ShowPlatformFilter => Scope is ReturnTableScope.All or ReturnTableScope.NewCreated or ReturnTableScope.Returns;
+    public bool ShowCreateButton => Scope is ReturnTableScope.NewCreated or ReturnTableScope.OffPlatform or ReturnTableScope.Returns;
+    public string CreateButtonText => Scope == ReturnTableScope.Returns ? "Thêm đơn ngoài sàn" : Scope == ReturnTableScope.OffPlatform ? "➕ Tạo đơn ngoài sàn (Ctrl+N)" : "➕ Tạo đơn mới";
+    public bool ShowOrderTypeFilter => Scope is ReturnTableScope.TikTokReturn or ReturnTableScope.ShopeeReturn or ReturnTableScope.Returns;
 
     public string ScreenTitle => Scope switch
     {
@@ -329,6 +338,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         ReturnTableScope.TikTokReturn => "TikTok - Hoàn hàng",
         ReturnTableScope.NewCreated => "Bảng đơn mới",
         ReturnTableScope.OffPlatform => "Đơn ngoài sàn",
+        ReturnTableScope.Returns => "Hàng hoàn",
         _ => "Bảng chính"
     };
 
@@ -338,7 +348,16 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     {
         if (!CanWrite) return;
         if (_newOrderCreator is null || _newOrderDialog is null) { _onNotify?.Invoke("Chưa sẵn sàng tạo đơn.", true); return; }
-        if (Scope == ReturnTableScope.OffPlatform) { await CreateOffPlatformAsync(); return; }
+        if (Scope is ReturnTableScope.OffPlatform or ReturnTableScope.Returns) { await CreateOffPlatformAsync(); return; }
+        await CreatePlatformOrderAsync();
+    }
+
+    /// <summary>Tạo tay một đơn Shopee / TikTok (form cũ của Bảng đơn mới; nút thứ hai ở màn Hàng hoàn).</summary>
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public async Task CreatePlatformOrderAsync()
+    {
+        if (!CanWrite) return;
+        if (_newOrderCreator is null || _newOrderDialog is null) { _onNotify?.Invoke("Chưa sẵn sàng tạo đơn.", true); return; }
         var input = _newOrderDialog.Ask();
         if (input is null) return;                                   // hủy: không làm gì
         Data.NewOrderResult result;
@@ -351,7 +370,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         }
         if (_onDataChangedAsync is not null) await _onDataChangedAsync();
         SelectOrder(result.OrderId, result.Code);
-        _onNotify?.Invoke($"✅ Đã tạo đơn {result.Code} ({result.Platform}) ở Bảng đơn mới", false);
+        _onNotify?.Invoke($"✅ Đã tạo đơn {result.Code} ({result.Platform})", false);
     }
 
     /// <summary>
@@ -685,8 +704,116 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         };
     }
 
+    public const string StageAll = "all", StageIncoming = "incoming", StageWaiting = "waiting", StageReceived = "received", StageOther = "other";
+
+    /// <summary>Chặng của kiện trên đường về (màn "Hàng hoàn" gộp): đang về / về shop chờ nhận / đã nhận; "Bị mất" và "Không cần nhận" chỉ có ở tab Tất cả.</summary>
+    public static string StageOf(ReturnOrderRowViewModel row)
+    {
+        if (row.Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase) || row.Status.Equals("Đã nhận", StringComparison.OrdinalIgnoreCase)) return StageReceived;
+        if (!AlertThresholds.IsOrderPending(row.Status)) return StageOther;
+        return row.ArrivedAtDate is null ? StageIncoming : StageWaiting;
+    }
+
+    /// <summary>Chặng đang xem (tab của màn "Hàng hoàn").</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAlertFilter))]
+    [NotifyPropertyChangedFor(nameof(ShowFullStatusFilter))]
+    private string _stage = StageAll;
+
+    public bool ShowAlertFilter => Stage == StageWaiting;
+    public bool ShowFullStatusFilter => Stage == StageAll;
+
+    // số đếm của CẢ bảng, không theo bộ lọc đang chọn (dùng cho tab, menu, khay hệ thống)
+    public int IncomingTotal { get; private set; }
+    public int WaitingTotal { get; private set; }
+    public int ReceivedTotal { get; private set; }
+    public int RedTotal { get; private set; }
+    public int YellowTotal { get; private set; }
+    [ObservableProperty] private int _offPlatformCount;
+    [ObservableProperty] private int _platformAllCount;
+    public bool IsPlatformOff => PlatformFilter == OffPlatform.Name;
+
+    partial void OnStageChanged(string value)
+    {
+        var was = _suppressFilterRefresh;
+        _suppressFilterRefresh = true;
+        try { StatusFilter = "all"; _colSortMember = null; SelectedSortOption = DefaultSort(); }
+        finally { _suppressFilterRefresh = was; }
+        if (!_suppressFilterRefresh) ApplyFiltersAndSort();
+    }
+
+    /// <summary>Thứ tự hợp với từng chặng: chờ nhận thì kiện để lâu nhất lên đầu, đã nhận thì mới nhận lên đầu.</summary>
+    private SortOptionItem DefaultSort()
+    {
+        var key = Stage switch { StageWaiting => "arrived_asc", StageReceived => "recv_desc", _ => SortOptions[0].Key };
+        return SortOptions.First(o => o.Key == key);
+    }
+
+    private bool MatchesStage(ReturnOrderRowViewModel row) => Stage == StageAll || StageOf(row) == Stage;
+
+    /// <summary>Chặng của một đơn trong bảng (null = bảng không có đơn đó).</summary>
+    public string? StageFor(string orderId, string track) => FindRow(_allRows, orderId, track) is { } r ? StageOf(r) : null;
+
+    private void RecalculateTotals()
+    {
+        int inc = 0, wait = 0, recv = 0, red = 0, yellow = 0;
+        foreach (var r in _allRows)
+        {
+            switch (StageOf(r)) { case StageIncoming: inc++; break; case StageWaiting: wait++; break; case StageReceived: recv++; break; }
+            if (r.AlertLevel == AlertLevel.Red) red++; else if (r.AlertLevel == AlertLevel.Yellow) yellow++;
+        }
+        IncomingTotal = inc; WaitingTotal = wait; ReceivedTotal = recv; RedTotal = red; YellowTotal = yellow;
+    }
+
+    /// <summary>Số trên nút sàn (theo chặng) và nút loại đơn (theo chặng + sàn) của màn gộp.</summary>
+    private void RecalculateReturnsFacets()
+    {
+        if (Scope != ReturnTableScope.Returns) return;
+        int all = 0, shopee = 0, tiktok = 0, off = 0, typed = 0;
+        var types = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _allRows)
+        {
+            if (!MatchesStage(r)) continue;
+            all++;
+            if (r.Platform.Equals(PlatformNames.Shopee, StringComparison.OrdinalIgnoreCase)) shopee++;
+            else if (r.Platform.Equals(PlatformNames.TikTok, StringComparison.OrdinalIgnoreCase)) tiktok++;
+            else if (OffPlatform.Is(r.Platform)) off++;
+            if (!MatchesPlatform(r)) continue;
+            typed++;
+            var k = r.OrderType?.Trim() ?? "";
+            types[k] = types.GetValueOrDefault(k) + 1;
+        }
+        PlatformAllCount = all; ShopeeCount = shopee; TikTokCount = tiktok; OffPlatformCount = off;
+        foreach (var c in OrderTypeChips) c.Count = c.Key == "all" ? typed : types.GetValueOrDefault(c.Key);
+    }
+
+    // ---- khung chi tiết bên phải ----
+    public bool HasDetail => SelectedRow is not null;
+    public bool SelectedCanReceive => SelectedRow is { } r && AlertThresholds.IsOrderPending(r.Status);
+    partial void OnSelectedRowChanged(ReturnOrderRowViewModel? value)
+    {
+        OnPropertyChanged(nameof(HasDetail));
+        OnPropertyChanged(nameof(SelectedCanReceive));
+    }
+
+    /// <summary>Nhận xong một kiện (dòng, trạng thái cũ): MainViewModel hiện thông báo kèm nút Hoàn tác.</summary>
+    public Action<ReturnOrderRowViewModel, string>? Received { get; set; }
+
+    /// <summary>Nút "Đánh dấu đã nhận" ở khung chi tiết: chỉ đúng MỘT kiện đang chọn (không đụng kiện khác cùng mã đơn).</summary>
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public async Task ReceiveRowAsync(ReturnOrderRowViewModel? row = null)
+    {
+        var target = row ?? SelectedRow;
+        if (!CanWrite || target is null || _editService is null || !AlertThresholds.IsOrderPending(target.Status)) return;
+        var old = target.Status;
+        var result = await _editService.SetFieldAsync(target.Source.Id, EditField.Status, ReceiveStatus.Received, expectedOld: old);
+        await OrderEditHelper.HandleResultAsync(result, _onDataChangedAsync, _onNotify);
+        if (result.Kind == EditKind.Saved) Received?.Invoke(target, old);
+    }
+
     partial void OnPlatformFilterChanged(string value)
     {
+        OnPropertyChanged(nameof(IsPlatformOff));
         OnPropertyChanged(nameof(IsPlatformAll));
         OnPropertyChanged(nameof(IsPlatformShopee));
         OnPropertyChanged(nameof(IsPlatformTikTok));
@@ -870,7 +997,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             RangeTo = null;
             DateField = DateByReturn;
             _colSortMember = null;
-            SelectedSortOption = SortOptions[0];
+            SelectedSortOption = DefaultSort();
         }
         finally
         {
@@ -950,6 +1077,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             }
         }
 
+        RecalculateTotals();
         TotalCount = _allRows.Count;
         ShopeeCount = shopee;
         TikTokCount = tiktok;
@@ -960,6 +1088,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
                 ? _allRows.Count
                 : (typeCounts.TryGetValue(chip.Key, out var c) ? c : 0);
         }
+        RecalculateReturnsFacets();
     }
 
     private void RecalculateStatusCounts()
@@ -972,6 +1101,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
         foreach (var row in _allRows)
         {
+            if (!MatchesStage(row)) continue;
             if (!MatchesPlatform(row)) continue;
             if (!MatchesOrderType(row)) continue;
             if (!MatchesAdvanced(row)) continue;
@@ -1017,6 +1147,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public void ApplyFiltersAndSort(string? preserveOrderId = null, bool resetPage = true)
     {
         var sw = Stopwatch.StartNew();
+        RecalculateReturnsFacets();
         RecalculateStatusCounts();
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
         var hasKw = kw.Length > 0;
@@ -1026,6 +1157,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         var filtered = new List<ReturnOrderRowViewModel>(_allRows.Count);
         foreach (var row in _allRows)
         {
+            if (!MatchesStage(row)) continue;
             if (!MatchesPlatform(row)) continue;
             if (!MatchesOrderType(row)) continue;
             if (!MatchesStatus(row)) continue;
@@ -1076,6 +1208,10 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
             case "ship_desc":
                 filtered.Sort((a, b) => CompareNullableDateDesc(a.ShipDateParsed, b.ShipDateParsed, a.Stt, b.Stt));
+                break;
+
+            case "arrived_asc":
+                filtered.Sort((a, b) => CompareNullableDateAsc(a.ArrivedAtDate, b.ArrivedAtDate, a.Stt, b.Stt));
                 break;
 
             case "price_desc":
@@ -1433,7 +1569,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
         if (saved > 0)
             _onNotify?.Invoke(edited.Value.IsWatchlist
-                ? $"Đã thêm {saved:N0} đơn vào mục ⭐ Đang theo dõi (thanh bên trái)."
+                ? $"Đã thêm {saved:N0} đơn vào tab Theo dõi."
                 : $"Đã bỏ theo dõi {saved:N0} đơn.", false);
     }
 
@@ -1496,6 +1632,12 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             [
                 new OrderTypeChipItem("all", "Tất cả loại"),
                 .. OrderTypeNames.ShopeeReturnTypes.Select(t => new OrderTypeChipItem(t, t))
+            ],
+            ReturnTableScope.Returns =>
+            [
+                new OrderTypeChipItem("all", "Mọi loại"),
+                .. OrderTypeNames.ShopeeReturnTypes.Append(OrderTypeNames.Cancelled).Concat(OrderTypeNames.TikTokTypes).Concat(OffPlatform.OrderTypes)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).Select(t => new OrderTypeChipItem(t, t))
             ],
             _ => []
         };

@@ -42,30 +42,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly TimeSpan _syncReloadDebounce;
     private readonly TimeSpan _searchDebounce;
     private readonly Dictionary<string, ObservableObject> _pageCache = new();
-    private readonly HashSet<string> _collapsedGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _seenSyncHandledKeys = new(StringComparer.Ordinal);
     private readonly object _syncReloadGate = new();
     private readonly object _globalSearchGate = new();
     private readonly NavigationItem _homeNavItem;
-    private readonly NavigationItem _shopeeReturnNavItem;
-    private readonly NavigationItem _shopeeCancelledNavItem;
-    private readonly NavigationItem _tiktokReturnNavItem;
-    private readonly NavigationItem _scanReceiveNavItem;
-    private readonly NavigationItem _phoneSyncNavItem;
+    private readonly NavigationItem _returnsNavItem;
     private readonly bool _cloudMode;
-    private readonly NavigationItem _returnWatchNavItem;
-    private readonly NavigationItem _receivedStockNavItem;
-    private readonly NavigationItem _newOrdersNavItem;
-    private readonly NavigationItem _offPlatformNavItem;
-    private readonly NavigationItem _watchlistNavItem;
-    private readonly NavigationItem _complaintsNavItem;
-    private readonly NavigationItem _defectsNavItem;
-    private readonly NavigationItem _archiveNavItem;
-    private readonly NavigationItem _deletedNavItem;
-    private readonly NavigationItem _fileImportNavItem;
-    private readonly NavigationItem _folderWatchNavItem;
-    private readonly NavigationItem _googleSheetNavItem;
-    private readonly NavigationItem _saleworkNavItem;
     private CancellationTokenSource? _periodicSweepCts;
     private CancellationTokenSource? _toastCts;
     private CancellationTokenSource? _syncReloadCts;
@@ -75,6 +57,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private IReadOnlyList<DeletedOrderRecord> _searchDeletedOrders = Array.Empty<DeletedOrderRecord>();
     private IReadOnlyList<string> _pendingUndoOrderIds = Array.Empty<string>();
     private bool _pendingUndoIsReturnWatch;
+    private (string Id, string OldStatus)? _pendingUndoReceive;
     private int _sweepRunning;
 
     public MainViewModel(
@@ -145,7 +128,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Func<int, string, string, IReadOnlyList<QuanLyHangHoan.Data.AuditEntry>>? aiActivityLoader = null,
         Func<IEnumerable<QuanLyHangHoan.Data.StoredOrder>, IReadOnlyDictionary<string, (long Since, int Stage)>>? aiReturnWatch = null,
         ICloudLink? cloudLink = null,
-        Func<CancellationToken, Task<IReadOnlyList<QuanLyHangHoan.Data.Cloud.CloudImportRun>>>? cloudImportLog = null)
+        Func<CancellationToken, Task<IReadOnlyList<QuanLyHangHoan.Data.Cloud.CloudImportRun>>>? cloudImportLog = null,
+        QuanLyHangHoan.Data.StockStore? stockStore = null,
+        Func<string, Task<string>>? stockTabFetcher = null)
     {
         _notificationCenter = notificationCenter ?? new NotificationCenter(new InMemoryNotificationStore(), returnOrderProvider.GetCurrentTime);
         _returnOrderProvider = returnOrderProvider;
@@ -174,13 +159,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _syncController.Handled += OnSyncHandled;
         _folderWatchController = folderWatchController ?? new FakeFolderWatchController();
         _folderWatchController.Completed += OnFolderWatchCompleted;
-        _folderWatchController.ConfigChanged += OnFolderWatchConfigChanged;
         _sheetSyncController = sheetSyncController ?? new FakeSheetSyncController();
         _sheetSyncController.Completed += OnSheetSyncCompleted;
-        _sheetSyncController.ConfigChanged += OnSheetSyncConfigChanged;
         _saleworkController = saleworkController ?? new FakeSaleworkController();
         _saleworkController.Completed += OnSaleworkCompleted;
-        _saleworkController.StateChanged += OnSaleworkStateChanged;
         _fileImportController = fileImportController ?? new FakeFileImportController();
         _fileImportController.Completed += OnFileImportCompleted;
         _returnWatchService = returnWatchService ?? new FakeReturnWatchService();
@@ -271,68 +253,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsDemoMode = isDemoMode
         };
 
-        ShopeeReturnVm = new ReturnOrdersViewModel(
-            returnOrderProvider,
-            ReturnTableScope.ShopeeReturn,
-            onOpenPhoto: OpenOrderPhoto,
-            editService: _orderEditService,
-            dialogService: dialogSvc,
-            onDataChangedAsync: ReloadAllDataAsync,
-            onOrdersDeleted: ShowDeletedUndoToast,
-            onNotify: ShowToast,
-            onOpenDetail: OpenOrderDetail,
-            exportService: _orderExportService,
-            loadInitialData: !deferInitialLoad,
-            writeGate: _writeGate) { IsDemoMode = isDemoMode };
-        ShopeeCancelledVm = new ReturnOrdersViewModel(
-            returnOrderProvider,
-            ReturnTableScope.ShopeeCancelled,
-            onOpenPhoto: OpenOrderPhoto,
-            editService: _orderEditService,
-            dialogService: dialogSvc,
-            onDataChangedAsync: ReloadAllDataAsync,
-            onOrdersDeleted: ShowDeletedUndoToast,
-            onNotify: ShowToast,
-            onOpenDetail: OpenOrderDetail,
-            exportService: _orderExportService,
-            loadInitialData: !deferInitialLoad,
-            writeGate: _writeGate) { IsDemoMode = isDemoMode };
-        TikTokReturnVm = new ReturnOrdersViewModel(
-            returnOrderProvider,
-            ReturnTableScope.TikTokReturn,
-            onOpenPhoto: OpenOrderPhoto,
-            editService: _orderEditService,
-            dialogService: dialogSvc,
-            onDataChangedAsync: ReloadAllDataAsync,
-            onOrdersDeleted: ShowDeletedUndoToast,
-            onNotify: ShowToast,
-            onOpenDetail: OpenOrderDetail,
-            exportService: _orderExportService,
-            loadInitialData: !deferInitialLoad,
-            writeGate: _writeGate) { IsDemoMode = isDemoMode };
-
         NewOrdersVm = new NewOrdersViewModel(newOrderProvider, onOpenDetail: OpenOrderDetail, loadInitialData: !deferInitialLoad) { IsDemoMode = isDemoMode };   // bảng cũ (không còn trên thanh bên)
-        // "Bảng đơn mới" thật: cửa sổ lọc các đơn tạo tay/quét tạo từ điện thoại, có đủ thao tác của các bảng khác + nút "Tạo đơn mới".
         var resolvedCreator = newOrderCreator ?? (returnOrderProvider is FakeDataService fakeForCreate ? new FakeNewOrderCreator(fakeForCreate) : null);
-        NewCreatedVm = new ReturnOrdersViewModel(
+        // 18/12/2026: MỘT bảng cho mọi sàn/loại (màn "Hàng hoàn"), kèm form tạo đơn ngoài sàn dùng dữ liệu sản phẩm sẵn có
+        ReturnsVm = new ReturnOrdersViewModel(
             returnOrderProvider,
-            ReturnTableScope.NewCreated,
-            onOpenPhoto: OpenOrderPhoto,
-            editService: _orderEditService,
-            dialogService: dialogSvc,
-            onDataChangedAsync: ReloadAllDataAsync,
-            onOrdersDeleted: ShowDeletedUndoToast,
-            onNotify: ShowToast,
-            onOpenDetail: OpenOrderDetail,
-            exportService: _orderExportService,
-            newOrderCreator: resolvedCreator,
-            newOrderDialog: newOrderDialogService ?? new FakeNewOrderDialogService(),
-            loadInitialData: !deferInitialLoad,
-            writeGate: _writeGate) { IsDemoMode = isDemoMode };
-        // Đơn ngoài sàn (chủ dự án 27/11/2026): bảng riêng + form tạo nhanh dùng dữ liệu sản phẩm sẵn có (bảng chính + lưu trữ)
-        OffPlatformVm = new ReturnOrdersViewModel(
-            returnOrderProvider,
-            ReturnTableScope.OffPlatform,
+            ReturnTableScope.Returns,
             onOpenPhoto: OpenOrderPhoto,
             editService: _orderEditService,
             dialogService: dialogSvc,
@@ -346,6 +272,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             loadInitialData: !deferInitialLoad,
             writeGate: _writeGate,
             productCatalog: () => Core.Stats.ProductCatalog.Build(_searchActiveOrders.Concat(_searchArchivedOrders))) { IsDemoMode = isDemoMode };
+        ReturnsVm.Received = ShowReceivedUndoToast;
         Func<string, string, bool> returnWatchConfirm = confirmationService is not null
             ? confirmationService.Confirm
             : (title, message) =>
@@ -383,7 +310,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             onOpenDetail: OpenOrderDetail,
             writeGate: _writeGate);
         ReceivedStockVm = new ReceivedStockViewModel(onOpenDetail: OpenOrderDetail);
-        ReceivedStockVm.SetShown(false);
         DefectsVm = new DefectsViewModel(_orderEditService, fileSaveService, ReloadAllDataAsync, ShowToast, OpenOrderDetail);
         ArchivedOrdersVm = new ArchivedOrdersViewModel(
             archivedOrderProvider,
@@ -448,9 +374,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             writeGate: _writeGate);
 
         _pageCache["home"] = HomeVm;
-        _pageCache["shopee_return"] = ShopeeReturnVm;
-        _pageCache["shopee_cancelled"] = ShopeeCancelledVm;
-        _pageCache["tiktok_return"] = TikTokReturnVm;
         _pageCache["scan_receive"] = ScanReceiveVm;
         _pageCache["phone_sync"] = PhoneSyncVm;
         _pageCache["file_import"] = FileImportVm;
@@ -459,91 +382,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CommunityToolkit.Mvvm.ComponentModel.ObservableObject googleSheetPage = cloudImportLog is null ? GoogleSheetVm : (CloudImportHistoryVm = new CloudImportHistoryViewModel(cloudImportLog));
         _pageCache["google_sheet"] = googleSheetPage;
         _pageCache["salework"] = SaleworkVm;
-        _pageCache["return_watch"] = ReturnWatchVm;
-        _pageCache["received_stock"] = ReceivedStockVm;
-        _pageCache["new_orders"] = NewCreatedVm;
-        _pageCache["off_platform"] = OffPlatformVm;
-        _pageCache["watchlist"] = WatchlistVm;
-        _pageCache["complaints"] = ComplaintsVm;
-        _pageCache["defects"] = DefectsVm;
-        _pageCache["archive"] = ArchivedOrdersVm;
         _pageCache["deleted"] = DeletedOrdersVm;
         _pageCache["stats"] = StatisticsVm;
+        ReturnsHub = new ReturnsHubViewModel(this);
+        ReceivedStockVm.SetShown(false);
+        _pageCache["returns"] = ReturnsHub;
         _pageCache["legacy_import"] = LegacyImportVm;
         _pageCache["settings"] = SettingsVm;
         SettingsVm.AttachImportPages(k => k switch { "file_import" => FileImportVm, "folder_watch" => FolderWatchVm, "google_sheet" => googleSheetPage, "salework" => SaleworkVm, "deleted" => DeletedOrdersVm, "activity" => ActivityLogVm, _ => null });
         _pageCache["help"] = HelpVm;
         _pageCache["activity"] = ActivityLogVm;
 
-        _homeNavItem = new NavigationItem(
-            "home", "🏠", "Trang chủ", string.Empty, () => HomeVm);
-        _shopeeReturnNavItem = new NavigationItem(
-            "shopee_return", "🟠", "Hoàn hàng", "SHOPEE", () => ShopeeReturnVm, ShopeeReturnVm.TotalCount.ToString("N0"), showSectionHeader: true);
-        _shopeeCancelledNavItem = new NavigationItem(
-            "shopee_cancelled", "🚫", "Đơn hủy", "SHOPEE", () => ShopeeCancelledVm, ShopeeCancelledVm.TotalCount.ToString("N0"));
-        _tiktokReturnNavItem = new NavigationItem(
-            "tiktok_return", "⚫", "Hoàn hàng", "TIKTOK", () => TikTokReturnVm, TikTokReturnVm.TotalCount.ToString("N0"), showSectionHeader: true);
-        _offPlatformNavItem = new NavigationItem(
-            "off_platform", "🏪", "Đơn ngoài sàn", "NGOÀI SÀN", () => OffPlatformVm, OffPlatformVm.TotalCount.ToString("N0"), showSectionHeader: true);
-        _scanReceiveNavItem = new NavigationItem(
-            "scan_receive", "📷", "Quét nhận hàng", "CHUNG", () => ScanReceiveVm, showSectionHeader: true);
-        _phoneSyncNavItem = new NavigationItem(
-            "phone_sync", "📱", "Đồng bộ điện thoại", "CHUNG", () => PhoneSyncVm);
-        _returnWatchNavItem = new NavigationItem(
-            "return_watch", "🚚", "Hàng hoàn về", "CHUNG", () => ReturnWatchVm, ReturnWatchVm.TrackingCount.ToString("N0"));
-        _receivedStockNavItem = new NavigationItem(
-            "received_stock", "🧺", "Hàng hoàn sẵn kho", "CHUNG", () => ReceivedStockVm);
-        _newOrdersNavItem = new NavigationItem(
-            "new_orders", "📥", "Bảng đơn mới", "CHUNG", () => NewCreatedVm, NewCreatedVm.TotalCount.ToString("N0"));
-        _watchlistNavItem = new NavigationItem(
-            "watchlist", "⭐", "Đang theo dõi", "CHUNG", () => WatchlistVm, WatchlistVm.ActiveWatchlistCount.ToString("N0"));
-        _complaintsNavItem = new NavigationItem(
-            "complaints", "⚖️", "Khiếu nại", "CHUNG", () => ComplaintsVm, ComplaintsVm.ProcessingCount.ToString("N0"));
-        _defectsNavItem = new NavigationItem(
-            "defects", "🧼", "Hàng bẩn / rách", "CHUNG", () => DefectsVm, DefectsVm.TotalCount.ToString("N0"));
-        DefectsVm.CountsUpdated += () => _defectsNavItem.Badge = DefectsVm.TotalCount.ToString("N0");
-        _archiveNavItem = new NavigationItem(
-            "archive", "📦", "Kho lưu trữ", "CHUNG", () => ArchivedOrdersVm, ArchivedOrdersVm.TotalCount.ToString("N0"));
-        _deletedNavItem = new NavigationItem(
-            "deleted", "🗑️", "Đã xóa", "CHUNG", () => DeletedOrdersVm, DeletedOrdersVm.TotalCount.ToString("N0"));
-        _fileImportNavItem = new NavigationItem(
-            "file_import", "📄", "Nạp file Excel", "NẠP ĐƠN TỰ ĐỘNG", () => FileImportVm, showSectionHeader: true);
-        _folderWatchNavItem = new NavigationItem(
-            "folder_watch", "📁", "Theo dõi thư mục", "NẠP ĐƠN TỰ ĐỘNG", () => FolderWatchVm);
-        _googleSheetNavItem = new NavigationItem(
-            "google_sheet", "📊", "Google Sheet", "NẠP ĐƠN TỰ ĐỘNG", () => googleSheetPage);
-        _saleworkNavItem = new NavigationItem(
-            "salework", "🛒", "Salework", "NẠP ĐƠN TỰ ĐỘNG", () => SaleworkVm);
+        // 19/12/2026: Kho hàng (sổ kho riêng); không truyền sổ kho thì không có mục này
+        WarehouseVm = stockStore is null ? null : new WarehouseViewModel(stockStore, stockTabFetcher, () => importFilePickerService?.PickFiles() ?? [], returnOrderProvider.GetCurrentTime, m => ShowToast(m, isError: false), isDemoMode);
+        if (WarehouseVm is not null) _pageCache["warehouse"] = WarehouseVm;
+        WarehouseVm?.UseLowAlert((title, detail) => _notificationCenter.Add(NotificationLevel.Yellow, "warehouse:low", title, detail, "warehouse"));
+        WarehouseVm?.Attach(complain: async (order, reason) =>
+        {
+            var r = await _orderEditService.SetComplaintAsync(order.Id, Core.Models.ComplaintStatuses.Processing, reason, expectedOld: "");
+            if (!r.Ok) return r.Message;
+            await ReloadAllDataAsync();
+            return null;
+        });
 
-        // Chế độ cloud: điện thoại đồng bộ qua cloud, bỏ màn "Đồng bộ điện thoại" (MQTT + mã phòng) (chủ dự án 26/11/2026).
+        // 18/12/2026 (chủ dự án duyệt): menu gọn, bỏ hẳn menu cũ. Khóa màn cũ vẫn mở đúng chỗ qua NavigateByKey.
         _cloudMode = cloudLink is not null;
+        _homeNavItem = new NavigationItem("home", "🏠", "Trang chủ", string.Empty, () => HomeVm);
+        _returnsNavItem = new NavigationItem("returns", "📦", "Hàng hoàn", string.Empty, () => ReturnsHub);
         NavigationItems =
         [
             _homeNavItem,
-            _shopeeReturnNavItem,
-            _shopeeCancelledNavItem,
-            _tiktokReturnNavItem,
-            _offPlatformNavItem,
-            // 02/12/2026 (chủ dự án): ẩn Quét nhận hàng (chưa có máy quét; mở lại sau), bỏ Bảng đơn mới,
-            // Đã xóa + Nhật ký hoạt động chuyển vào Cài đặt
-            .. (_cloudMode ? Array.Empty<NavigationItem>() : new[] { _phoneSyncNavItem }),
-            _returnWatchNavItem,
-            _receivedStockNavItem,
-            _watchlistNavItem,
-            _complaintsNavItem,
-            _defectsNavItem,
-            _archiveNavItem,
-            new NavigationItem("stats", "📊", "Thống kê đơn & sản phẩm", "CHUNG", () => StatisticsVm),
-            // chế độ cloud: dữ liệu cũ đã chuyển lên cloud, nhập lại vào máy sẽ lệch với cloud -> ẩn
-            .. (_cloudMode ? Array.Empty<NavigationItem>() : new[] { new NavigationItem("legacy_import", "📂", "Nhập dữ liệu cũ", "CHUNG", () => LegacyImportVm) }),
-            new NavigationItem("settings", "⚙️", "Cài đặt", "CHUNG", () => SettingsVm),
-            new NavigationItem("help", "❓", "Trợ giúp", "CHUNG", () => HelpVm)
+            _returnsNavItem,
+            .. (WarehouseVm is null ? Array.Empty<NavigationItem>() : [new NavigationItem("warehouse", "🏷️", "Kho hàng", string.Empty, () => WarehouseVm)]),
+            new NavigationItem("stats", "📊", "Báo cáo", string.Empty, () => StatisticsVm),
+            // Chế độ cloud: điện thoại đồng bộ qua cloud, dữ liệu cũ đã ở trên cloud -> không cần hai màn này
+            .. (_cloudMode ? Array.Empty<NavigationItem>() :
+            [
+                new NavigationItem("phone_sync", "📱", "Đồng bộ điện thoại", string.Empty, () => PhoneSyncVm) { HasTopGap = true },
+                new NavigationItem("legacy_import", "📂", "Nhập dữ liệu cũ", string.Empty, () => LegacyImportVm)
+            ]),
+            new NavigationItem("settings", "⚙️", "Cài đặt", string.Empty, () => SettingsVm) { HasTopGap = _cloudMode },
+            new NavigationItem("help", "❓", "Trợ giúp", string.Empty, () => HelpVm)
         ];
 
-        ShopeeReturnVm.CountsUpdated += SyncSidebarKpis;
-        ShopeeCancelledVm.CountsUpdated += SyncSidebarKpis;
-        TikTokReturnVm.CountsUpdated += SyncSidebarKpis;
-        OffPlatformVm.CountsUpdated += SyncSidebarKpis;
+        ReturnsVm.CountsUpdated += SyncSidebarKpis;
+        DefectsVm.CountsUpdated += SyncSidebarKpis;
         WatchlistVm.CountsUpdated += SyncSidebarKpis;
         ComplaintsVm.CountsUpdated += SyncSidebarKpis;
         // trang chủ: 3 khiếu nại gần nhất (27/11/2026)
@@ -553,10 +436,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ReturnWatchVm.CountsUpdated += SyncSidebarKpis;
 
         var uiSettings = _uiSettingsStore.Load();
-        foreach (var g in uiSettings.CollapsedNavGroups ?? Enumerable.Empty<string>())
-        {
-            if (!string.IsNullOrWhiteSpace(g)) _collapsedGroups.Add(g);
-        }
 
         if (!uiSettings.FrameLayoutApplied)
         {
@@ -580,11 +459,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ScanReceiveVm.IsSoundEnabled = _sounds;
         _trayService.SetNotifyAlertsEnabled(_notifyAlerts);
         SettingsVm.SyncBackgroundSettings(_autoStart, _minimizeToTray, _notifyAlerts, _sounds);
+        SettingsVm.SyncWarehouse(uiSettings.WarehouseFull);
+        if (WarehouseVm is not null) WarehouseVm.ShowAll = uiSettings.WarehouseFull;
         SettingsVm.SyncBackupSettings(uiSettings.BackupEnabled, Math.Max(6, uiSettings.BackupEveryHours), uiSettings.BackupKeepDays);
         _backupController.ApplySchedule(uiSettings.BackupEnabled && !isDemoMode, uiSettings.BackupEveryHours, uiSettings.BackupKeepDays);
 
         // Khởi động vào màn hình lần trước (nếu hợp lệ), không thì về Trang chủ
         var initialKey = string.IsNullOrWhiteSpace(uiSettings.LastPage) ? "home" : uiSettings.LastPage;
+        if (ReturnsHubViewModel.IsLegacyKey(initialKey)) { ReturnsHub.OpenLegacy(initialKey); initialKey = "returns"; }
         var initialItem = NavigationItems.FirstOrDefault(n => n.Key.Equals(initialKey, StringComparison.OrdinalIgnoreCase))
                           ?? _homeNavItem;
         SelectNavigation(initialItem, persistLastPage: false);
@@ -601,6 +483,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ComplaintsVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
             DefectsVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
             ReceivedStockVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
+            WarehouseVm?.LoadOrders(_searchActiveOrders, _searchArchivedOrders);
             var rwEntries = _returnWatchService.LoadAsync(initialNow).GetAwaiter().GetResult();
             ReturnWatchVm.LoadEntries(rwEntries, initialNow);
             HomeVm.ReturnWatchOnTheWayCount = ReturnWatchVm.Stage2Count;
@@ -615,11 +498,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ITrayService TrayService => _trayService;
     public INotificationService NotificationService => _notificationService;
     public HomeViewModel HomeVm { get; }
-    public ReturnOrdersViewModel ShopeeReturnVm { get; }
-    public ReturnOrdersViewModel ShopeeCancelledVm { get; }
-    public ReturnOrdersViewModel TikTokReturnVm { get; }
+    /// <summary>Bảng đơn hoàn duy nhất (mọi sàn, mọi loại).</summary>
+    public ReturnOrdersViewModel ReturnsVm { get; }
+    /// <summary>Màn "Hàng hoàn" với các tab.</summary>
+    public ReturnsHubViewModel ReturnsHub { get; }
     public ReturnWatchViewModel ReturnWatchVm { get; }
     public ReceivedStockViewModel ReceivedStockVm { get; }
+    public WarehouseViewModel? WarehouseVm { get; }
     public NewOrdersViewModel NewOrdersVm { get; }
     public WatchlistViewModel WatchlistVm { get; }
     public ComplaintsViewModel ComplaintsVm { get; }
@@ -632,12 +517,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ActivityLogViewModel ActivityLogVm { get; }
     public HelpViewModel HelpVm { get; }
     public AiChatViewModel AiChatVm { get; }
-    public ReturnOrdersViewModel NewCreatedVm { get; }
-    public ReturnOrdersViewModel OffPlatformVm { get; }
     public NotificationCenterViewModel NotificationsVm { get; }
 
-    /// <summary>Thanh bên mặc định thu gọn (chỉ biểu tượng); rê chuột vào thì mở rộng đè lên nội dung.</summary>
-    [ObservableProperty] private bool _isSidebarExpanded;
+    /// <summary>Thanh bên mặc định mở (có chữ); Ctrl+B hoặc bấm tên shop để thu gọn thành cột biểu tượng.</summary>
+    [ObservableProperty] private bool _isSidebarExpanded = true;
     private readonly NotificationCenter _notificationCenter;
     private Timer? _syncHealthTimer;
 
@@ -734,7 +617,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _selectedNavigationKey = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsWarehousePage))]
     private ObservableObject? _currentPage;
+
+    /// <summary>Đang ở Kho hàng: ô tìm trên cùng tìm trong kho, không tìm đơn hoàn.</summary>
+    public bool IsWarehousePage => CurrentPage is WarehouseViewModel;
+
+    partial void OnCurrentPageChanged(ObservableObject? value)
+    {
+        if (value is WarehouseViewModel && IsGlobalSearchOpen) ClearGlobalSearchCommand.Execute(null);
+    }
 
     [ObservableProperty]
     private int _sidebarPendingCount;
@@ -813,7 +705,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task<IReadOnlyList<HelpStep>> BuildHelpStepsAsync()
     {
         var ui = _uiSettingsStore.Load();
-        var hasOrders = ShopeeReturnVm.TotalCount + ShopeeCancelledVm.TotalCount + TikTokReturnVm.TotalCount + ArchivedOrdersVm.TotalCount > 0;
+        var hasOrders = ReturnsVm.TotalCount + ArchivedOrdersVm.TotalCount > 0;
         var importedBefore = false;
         try { importedBefore = (await _activityLogProvider.ReadAsync(1, 0, "import", "")).Count > 0; } catch (Exception) { /* không đọc được: coi như chưa */ }
         var autoOn = FolderWatchVm.IsEnabled || GoogleSheetVm.IsEnabled;
@@ -865,6 +757,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 break;
             case nameof(NotifyAlerts):
                 NotifyAlerts = value;
+                break;
+            case "WarehouseFull":
+                _uiSettingsStore.Update(s => s.WarehouseFull = value);
+                if (WarehouseVm is not null) WarehouseVm.ShowAll = value;
                 break;
             case nameof(Sounds):
                 Sounds = value;
@@ -972,23 +868,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _uiSettingsStore.Update(s => s.Theme = normalized);
     }
 
-    [RelayCommand]
-    public void ToggleNavGroup(string? section)
-    {
-        if (string.IsNullOrWhiteSpace(section)) return;
-
-        if (!_collapsedGroups.Remove(section))
-        {
-            _collapsedGroups.Add(section);
-        }
-
-        UpdateNavigationVisibilityAndGroupBadges();
-        var snapshot = _collapsedGroups.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
-        _uiSettingsStore.Update(s => s.CollapsedNavGroups = snapshot);
-    }
-
-    public bool IsGroupCollapsed(string section) => _collapsedGroups.Contains(section);
-
     public QuanLyHangHoan.Data.WindowPlacement? LoadWindowPlacement() => _uiSettingsStore.Load().Window;
 
     public void SaveWindowPlacement(QuanLyHangHoan.Data.WindowPlacement? placement)
@@ -1019,17 +898,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         CurrentPage = vm;
-        ReceivedStockVm.SetShown(ReferenceEquals(vm, ReceivedStockVm));
         if (ReferenceEquals(vm, StatisticsVm)) FlushPendingStats();
         if (ReferenceEquals(vm, HomeVm) && _pendingHome is { } ph) { _pendingHome = null; HomeVm.ApplyComputed(ph.Computed, ph.Orders, ph.Now); }
-        UpdateNavigationVisibilityAndGroupBadges();
 
         if (persistLastPage)
         {
-            if (item.Key.Equals("return_watch", StringComparison.OrdinalIgnoreCase))
-            {
-                _ = ReturnWatchVm.RefreshIfStaleAsync(TimeSpan.FromMinutes(1));
-            }
             if (item.Key.Equals("activity", StringComparison.OrdinalIgnoreCase))
             {
                 _ = ActivityLogVm.ReloadAsync();
@@ -1053,6 +926,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Các đường nạp đơn nay nằm trong Cài đặt (thẻ riêng): khóa cũ mở Cài đặt đúng thẻ đó.
         var importKey = SettingsViewModel.ImportTabKeys.FirstOrDefault(k => k.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (importKey is not null) { SettingsVm.SelectTab(importKey); key = "settings"; if (importKey == "activity") _ = ActivityLogVm.ReloadAsync(); }
+        if (ReturnsHubViewModel.IsLegacyKey(key)) { ReturnsHub.OpenLegacy(key); key = "returns"; }
         var item = NavigationItems.FirstOrDefault(n => n.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (item is not null) SelectNavigation(item);
     }
@@ -1282,11 +1156,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return string.Empty;
     }
 
-    private void OnFolderWatchConfigChanged()
-    {
-        _dispatchToUi(UpdateNavigationVisibilityAndGroupBadges);
-    }
-
     private void OnFolderWatchCompleted(FolderWatchRunResult result)
     {
         if (result.Ran && !result.Ok) AddImportFailure("folder", "theo dõi thư mục", "folder_watch", result.Note);
@@ -1302,11 +1171,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = ReloadAllDataAsync();
             ShowToast(msg, isError: false);
         });
-    }
-
-    private void OnSheetSyncConfigChanged()
-    {
-        _dispatchToUi(UpdateNavigationVisibilityAndGroupBadges);
     }
 
     private void OnSheetSyncCompleted(SheetRunResult result)
@@ -1325,11 +1189,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ = ReloadAllDataAsync();
             ShowToast(msg, isError: false);
         });
-    }
-
-    private void OnSaleworkStateChanged()
-    {
-        _dispatchToUi(UpdateNavigationVisibilityAndGroupBadges);
     }
 
     private void OnSaleworkCompleted(SaleworkRunResult result)
@@ -1478,11 +1337,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // Luồng giao diện chỉ áp kết quả đã tính (nhanh).
         HomeVm.SetArchivedForProducts(archivedOrders);
         var homeTask = Task.Run(() => HomeVm.Compute(returnOrders, now, archivedOrders));
-        var shopeeRowsTask = Task.Run(() => ShopeeReturnVm.BuildRows(returnOrders, now));
-        var cancelledRowsTask = Task.Run(() => ShopeeCancelledVm.BuildRows(returnOrders, now));
-        var tiktokRowsTask = Task.Run(() => TikTokReturnVm.BuildRows(returnOrders, now));
+        var returnsRowsTask = Task.Run(() => ReturnsVm.BuildRows(returnOrders, now));
         var archivedRowsTask = Task.Run(() => ArchivedOrdersVm.BuildRows(archivedOrders));
-        await Task.WhenAll(homeTask, shopeeRowsTask, cancelledRowsTask, tiktokRowsTask, archivedRowsTask);
+        await Task.WhenAll(homeTask, returnsRowsTask, archivedRowsTask);
 
         ReturnWatchVm.LoadEntries(returnWatchEntries, now);
         // trang chủ vẽ nhiều thẻ: chỉ áp khi đang mở, còn lại hoãn tới lúc mở (27/11/2026)
@@ -1490,18 +1347,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         else { _pendingHome = (homeTask.Result, returnOrders, now); HomeVm.ApplyKpis(homeTask.Result); }   // số liệu luôn đúng ngay
         HomeVm.ReturnWatchOnTheWayCount = ReturnWatchVm.Stage2Count;
         HomeVm.MissingPhotoCount = missingCount;
-        ShopeeReturnVm.LoadRows(shopeeRowsTask.Result);
-        ShopeeCancelledVm.LoadRows(cancelledRowsTask.Result);
-        TikTokReturnVm.LoadRows(tiktokRowsTask.Result);
+        ReturnsVm.LoadRows(returnsRowsTask.Result);
         WatchlistVm.LoadOrders(returnOrders, archivedOrders, now);
         ComplaintsVm.LoadOrders(returnOrders, archivedOrders, now);
         DefectsVm.LoadOrders(returnOrders, archivedOrders, now);
         ReceivedStockVm.LoadOrders(returnOrders, archivedOrders, now);
+        WarehouseVm?.LoadOrders(returnOrders, archivedOrders);
         ArchivedOrdersVm.LoadRows(archivedRowsTask.Result);
         DeletedOrdersVm.LoadOrders(deletedOrders);
         NewOrdersVm.LoadOrders(newOrders);
-        NewCreatedVm.LoadOrders(returnOrders, now);
-        OffPlatformVm.LoadOrders(returnOrders, now);
         // Thống kê tính nặng nhất: chỉ tính ngay khi đang mở màn đó, còn lại hoãn tới lúc mở (luôn dùng dữ liệu mới nhất).
         _pendingStats = (returnOrders, archivedOrders, now);
         if (ReferenceEquals(CurrentPage, StatisticsVm)) FlushPendingStats();
@@ -1519,11 +1373,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         CloudVm.Dispose();
         _syncController.Handled -= OnSyncHandled;
         _folderWatchController.Completed -= OnFolderWatchCompleted;
-        _folderWatchController.ConfigChanged -= OnFolderWatchConfigChanged;
         _sheetSyncController.Completed -= OnSheetSyncCompleted;
-        _sheetSyncController.ConfigChanged -= OnSheetSyncConfigChanged;
         _saleworkController.Completed -= OnSaleworkCompleted;
-        _saleworkController.StateChanged -= OnSaleworkStateChanged;
         _fileImportController.Completed -= OnFileImportCompleted;
         PhoneSyncVm.Dispose();
         FolderWatchVm.Dispose();
@@ -1558,6 +1409,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (deletedOrders.Count == 0) return;
 
+        _pendingUndoReceive = null;
         _pendingUndoIsReturnWatch = false;
         _pendingUndoOrderIds = deletedOrders.Select(d => d.OrderId).ToList();
         CanUndoDelete = true;
@@ -1574,6 +1426,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         if (removedOrders.Count == 0) return;
 
+        _pendingUndoReceive = null;
         _pendingUndoIsReturnWatch = true;
         _pendingUndoOrderIds = removedOrders.Select(d => d.OrderId).ToList();
         CanUndoDelete = true;
@@ -1588,6 +1441,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RestartToastTimer();
     }
 
+    /// <summary>Vừa nhận một kiện bằng nút "Nhận vào kho": báo kèm nút Hoàn tác (trả về đúng trạng thái cũ).</summary>
+    public void ShowReceivedUndoToast(ReturnOrderRowViewModel row, string oldStatus)
+    {
+        ShowToast($"Vừa nhận {row.DisplayTracking}", false);
+        _pendingUndoReceive = (row.Source.Id, oldStatus);
+        CanUndoDelete = true;
+    }
+
     public void ShowToast(string message, bool isError)
         => ShowToast(message, isError, isWarning: false);
 
@@ -1596,6 +1457,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(message)) return;
 
         _pendingUndoOrderIds = Array.Empty<string>();
+        _pendingUndoReceive = null;
         CanUndoDelete = false;
         ToastIsError = isError;
         ToastIsWarning = !isError && isWarning;
@@ -1612,7 +1474,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (!CanWrite) return;
         var ids = _pendingUndoOrderIds;
         var isReturnWatch = _pendingUndoIsReturnWatch;
+        var receive = _pendingUndoReceive;
         DismissToast();
+        if (receive is { } rc)
+        {
+            var undone = await _orderEditService.SetFieldAsync(rc.Id, QuanLyHangHoan.Data.EditField.Status, rc.OldStatus, expectedOld: Core.Models.ReceiveStatus.Received);
+            await OrderEditHelper.HandleResultAsync(undone, ReloadAllDataAsync, ShowToast);
+            return;
+        }
         if (ids.Count == 0) return;
 
         int restored = 0;
@@ -1643,6 +1512,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ToastIsWarning = false;
         CanUndoDelete = false;
         _pendingUndoIsReturnWatch = false;
+        _pendingUndoReceive = null;
         _pendingUndoOrderIds = Array.Empty<string>();
     }
 
@@ -1698,24 +1568,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Mở bảng chứa đơn và chọn đúng dòng. Thử bảng dự kiến trước, nếu đơn không nằm ở đó (loại đơn lạ, đơn mới tạo...) thì tìm ở các bảng còn lại.
-    /// Không bảng nào có thì mở cửa sổ chi tiết đơn và báo rõ, để người dùng không bị đưa tới một bảng "trống rỗng".
+    /// Mở màn Hàng hoàn ở đúng tab của đơn và chọn đúng dòng. Không có trong bảng thì mở cửa sổ chi tiết và báo rõ,
+    /// để người dùng không bị đưa tới một bảng "trống rỗng".
     /// </summary>
     private bool RevealInTables(string orderId, string track, string preferredKey, Core.Models.Order? source)
     {
-        var tables = new (string Key, ReturnOrdersViewModel Vm)[]
-        {
-            ("shopee_return", ShopeeReturnVm), ("shopee_cancelled", ShopeeCancelledVm),
-            ("tiktok_return", TikTokReturnVm), ("new_orders", NewCreatedVm), ("off_platform", OffPlatformVm),
-        };
-        foreach (var t in tables.OrderBy(t => t.Key == preferredKey ? 0 : 1))
-        {
-            if (!t.Vm.HasRow(orderId, track)) continue;
-            NavigateByKey(t.Key);
-            if (t.Vm.SelectOrder(orderId, track)) return true;
-        }
-        NavigateByKey(preferredKey);
-        ShowToast($"Không thấy đơn {orderId} trong các bảng — đang mở chi tiết đơn.", false, true);
+        var stage = ReturnsVm.StageFor(orderId, track);
+        ReturnsHub.Open(stage is null or ReturnOrdersViewModel.StageOther ? ReturnOrdersViewModel.StageAll : stage, alt: false);
+        SelectNavigation(_returnsNavItem);
+        if (stage is not null && ReturnsVm.SelectOrder(orderId, track)) return true;
+        ShowToast($"Không thấy đơn {orderId} trong bảng Hàng hoàn — đang mở chi tiết đơn.", false, true);
         if (source is not null) OpenOrderDetail(source);
         return false;
     }
@@ -1729,65 +1591,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void SyncSidebarKpis()
     {
-        _shopeeReturnNavItem.Badge = ShopeeReturnVm.TotalCount.ToString("N0");
-        _shopeeCancelledNavItem.Badge = ShopeeCancelledVm.TotalCount.ToString("N0");
-        _tiktokReturnNavItem.Badge = TikTokReturnVm.TotalCount.ToString("N0");
-        _offPlatformNavItem.Badge = OffPlatformVm.TotalCount.ToString("N0");
-        _returnWatchNavItem.Badge = ReturnWatchVm.TrackingCount.ToString("N0");
-        _newOrdersNavItem.Badge = NewCreatedVm.TotalCount.ToString("N0");
-        _watchlistNavItem.Badge = WatchlistVm.ActiveWatchlistCount.ToString("N0");
-        _complaintsNavItem.Badge = ComplaintsVm.ProcessingCount.ToString("N0");
-        _archiveNavItem.Badge = ArchivedOrdersVm.TotalCount.ToString("N0");
-        _deletedNavItem.Badge = DeletedOrdersVm.TotalCount.ToString("N0");
+        _returnsNavItem.Badge = ReturnsVm.WaitingTotal > 0 ? ReturnsVm.WaitingTotal.ToString("N0") : "";
+        ReturnsHub.RefreshCounts();
+        HomeVm.SetFlow(ReturnsVm.IncomingTotal, ReturnsVm.WaitingTotal, ReturnsVm.RedTotal, ReturnsVm.YellowTotal,
+            ComplaintsVm.ProcessingCount, DefectsVm.TotalCount, WatchlistVm.ActiveWatchlistCount);
 
-        SidebarPendingCount = ShopeeReturnVm.PendingCount + ShopeeCancelledVm.PendingCount + TikTokReturnVm.PendingCount + OffPlatformVm.PendingCount;
-        SidebarRedCount = ShopeeReturnVm.RedAlertCount + ShopeeCancelledVm.RedAlertCount + TikTokReturnVm.RedAlertCount + OffPlatformVm.RedAlertCount;
-        SidebarYellowCount = ShopeeReturnVm.YellowAlertCount + ShopeeCancelledVm.YellowAlertCount + TikTokReturnVm.YellowAlertCount + OffPlatformVm.YellowAlertCount;
-        SidebarReceivedCount = ShopeeReturnVm.ReceivedCount + ShopeeCancelledVm.ReceivedCount + TikTokReturnVm.ReceivedCount + OffPlatformVm.ReceivedCount;
+        SidebarPendingCount = ReturnsVm.IncomingTotal + ReturnsVm.WaitingTotal;
+        SidebarRedCount = ReturnsVm.RedTotal;
+        SidebarYellowCount = ReturnsVm.YellowTotal;
+        SidebarReceivedCount = ReturnsVm.ReceivedTotal;
         _trayService.SetRedAlertState(SidebarRedCount > 0);
 
-        UpdateNavigationVisibilityAndGroupBadges();
-    }
-
-    private void UpdateNavigationVisibilityAndGroupBadges()
-    {
-        var shopeeAlerts = ShopeeReturnVm.RedAlertCount + ShopeeReturnVm.YellowAlertCount
-                           + ShopeeCancelledVm.RedAlertCount + ShopeeCancelledVm.YellowAlertCount;
-        var shopeeTotal = ShopeeReturnVm.TotalCount + ShopeeCancelledVm.TotalCount;
-
-        var tiktokAlerts = TikTokReturnVm.RedAlertCount + TikTokReturnVm.YellowAlertCount + OffPlatformVm.YellowAlertCount;
-        var tiktokTotal = TikTokReturnVm.TotalCount;
-
-        var chungTotal = ReturnWatchVm.TrackingCount + NewCreatedVm.TotalCount + WatchlistVm.ActiveWatchlistCount + ArchivedOrdersVm.TotalCount + DeletedOrdersVm.TotalCount;
-
-        foreach (var item in NavigationItems)
-        {
-            if (string.IsNullOrWhiteSpace(item.Section))
-            {
-                item.IsVisible = true;
-                item.IsGroupCollapsed = false;
-                item.GroupBadge = string.Empty;
-                continue;
-            }
-
-            var collapsed = _collapsedGroups.Contains(item.Section);
-            item.IsGroupCollapsed = collapsed;
-            // Mục đang chọn luôn hiển thị ngay cả khi nhóm chứa nó đang thu gọn
-            item.IsVisible = !collapsed || item.IsSelected;
-
-            if (item.ShowSectionHeader)
-            {
-                item.GroupBadge = item.Section switch
-                {
-                    "SHOPEE" => shopeeAlerts > 0 ? $"⚠ {shopeeAlerts:N0}" : $"{shopeeTotal:N0}",
-                    "TIKTOK" => tiktokAlerts > 0 ? $"⚠ {tiktokAlerts:N0}" : $"{tiktokTotal:N0}",
-                    "NGOÀI SÀN" => OffPlatformVm.RedAlertCount + OffPlatformVm.YellowAlertCount > 0 ? $"⚠ {OffPlatformVm.RedAlertCount + OffPlatformVm.YellowAlertCount:N0}" : $"{OffPlatformVm.TotalCount:N0}",
-                    "NẠP ĐƠN TỰ ĐỘNG" => (_folderWatchController.Enabled || _sheetSyncController.Enabled) ? "Bật" : string.Empty,
-                    "CHUNG" => chungTotal > 0 ? $"{chungTotal:N0}" : string.Empty,
-                    _ => string.Empty
-                };
-            }
-        }
     }
 
     // ---------------- Tìm kiếm toàn cục (T020) ----------------
@@ -1928,7 +1742,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RevealInTables(target.OrderId, tracking, target.TargetNavKey, target.Source);
                 break;
             case "archive":
-                NavigateByKey(target.TargetNavKey);
+                NavigateByKey("archive");
                 ArchivedOrdersVm.SelectOrder(target.OrderId, tracking);
                 break;
             case "deleted":

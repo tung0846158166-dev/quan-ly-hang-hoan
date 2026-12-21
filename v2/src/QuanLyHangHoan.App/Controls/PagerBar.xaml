@@ -7,7 +7,7 @@
         <StackPanel.Resources>
             <Style x:Key="PagerBtn" TargetType="Button">
                 <Setter Property="Foreground" Value="#E2E8F0" />
-                <Setter Property="Background" Value="#1E293B" />
+                <Setter Property="Background" Value="#0B4A3F" />
                 <Setter Property="BorderBrush" Value="#475569" />
                 <Setter Property="BorderThickness" Value="1" />
                 <Setter Property="Padding" Value="9,2" />

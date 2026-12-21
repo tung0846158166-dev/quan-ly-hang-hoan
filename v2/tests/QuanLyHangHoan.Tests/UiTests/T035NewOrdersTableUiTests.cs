@@ -28,27 +28,14 @@ public sealed class T035NewOrdersTableUiTests
     }
 
     [Fact]
-    public void The_table_lists_only_newly_created_orders_and_has_the_create_button()
-    {
-        var r = NewRig();
-        var t = r.Vm.NewCreatedVm;
-        Assert.True(t.ShowCreateButton);
-        Assert.True(t.TotalCount > 0);                                                   // demo có sẵn vài đơn mới
-        Assert.All(t.VisibleOrders, row => Assert.True(NewOrderMarker.IsNewlyCreated(row.Source)));
-        Assert.True(t.TotalCount < r.Vm.ShopeeReturnVm.TotalCount + r.Vm.TikTokReturnVm.TotalCount + r.Vm.ShopeeCancelledVm.TotalCount);
-        Assert.Equal("📥 Bảng đơn mới", t.ScreenTitle);
-        Assert.False(r.Vm.ShopeeReturnVm.ShowCreateButton);                              // chỉ Bảng đơn mới có nút tạo
-        Assert.Equal("Bảng đơn mới", t.SourceTableName);
-    }
-
-    [Fact]
     public async Task Creating_an_order_adds_it_to_the_table_selects_it_and_shows_a_toast()
     {
         var dlg = new FakeNewOrderDialogService { Next = new NewOrderInput("TTVN9990000001", "OD-NEW-1", "TikTok", "", "Áo Polo Test", "Nâu", "L", 2, "khách báo hoàn") };
         var r = NewRig(dlg);
-        var t = r.Vm.NewCreatedVm;
+        var t = r.Vm.ReturnsVm;
+        r.Vm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
         var before = t.TotalCount;
-        await t.CreateNewOrderCommand.ExecuteAsync(null);
+        await t.CreatePlatformOrderCommand.ExecuteAsync(null);
         Assert.Equal(1, dlg.AskCount);
         Assert.Equal(before + 1, t.TotalCount);
         Assert.Equal("TTVN9990000001", t.SelectedRow?.Source.Track);
@@ -56,7 +43,7 @@ public sealed class T035NewOrdersTableUiTests
         Assert.Equal(("Áo Polo Test", "Nâu", "L", 2), (item.Product, item.Color, item.Size, item.Qty));
         Assert.Contains("Đã tạo đơn", r.Vm.ToastMessage);
         // đơn mới cũng nằm ở bảng chính (TikTok), không bị "tách" ra một kho riêng
-        Assert.Contains(r.Vm.TikTokReturnVm.VisibleOrders, row => row.Source.Track == "TTVN9990000001");
+        Assert.Contains(r.Vm.ReturnsVm.VisibleOrders, row => row.Source.Track == "TTVN9990000001");
     }
 
     [Fact]
@@ -64,9 +51,9 @@ public sealed class T035NewOrdersTableUiTests
     {
         var dlg = new FakeNewOrderDialogService { Next = null };
         var r = NewRig(dlg);
-        var before = r.Vm.NewCreatedVm.TotalCount;
-        await r.Vm.NewCreatedVm.CreateNewOrderCommand.ExecuteAsync(null);
-        Assert.Equal(before, r.Vm.NewCreatedVm.TotalCount);
+        var before = r.Vm.ReturnsVm.TotalCount;
+        await r.Vm.ReturnsVm.CreatePlatformOrderCommand.ExecuteAsync(null);
+        Assert.Equal(before, r.Vm.ReturnsVm.TotalCount);
         Assert.Equal(1, dlg.AskCount);
     }
 
@@ -74,34 +61,12 @@ public sealed class T035NewOrdersTableUiTests
     public async Task An_existing_code_is_refused_with_a_clear_warning_and_nothing_is_added()
     {
         var r = NewRig();
-        var existing = r.Vm.NewCreatedVm.VisibleOrders[0].Source.Track;
+        var existing = r.Vm.ReturnsVm.VisibleOrders.First().Source.Track;
         r.Dialog.Next = new NewOrderInput(existing);
-        var before = r.Vm.NewCreatedVm.TotalCount;
-        await r.Vm.NewCreatedVm.CreateNewOrderCommand.ExecuteAsync(null);
-        Assert.Equal(before, r.Vm.NewCreatedVm.TotalCount);
+        var before = r.Vm.ReturnsVm.TotalCount;
+        await r.Vm.ReturnsVm.CreatePlatformOrderCommand.ExecuteAsync(null);
+        Assert.Equal(before, r.Vm.ReturnsVm.TotalCount);
         Assert.Contains("KHÔNG TẠO LẠI", r.Vm.ToastMessage);
-    }
-
-    [Fact]
-    public async Task Rows_of_the_new_orders_table_can_be_marked_received_and_deleted_like_other_tables()
-    {
-        var dlg = new FakeNewOrderDialogService { Next = new NewOrderInput("SPXVN9990000002", Product: "Quần Test") };
-        var r = NewRig(dlg);
-        var t = r.Vm.NewCreatedVm;
-        await t.CreateNewOrderCommand.ExecuteAsync(null);
-        var row = t.SelectedRow!;
-        Assert.NotEqual(ReceiveStatus.Received, row.Source.Status);
-
-        t.UpdateSelectedRows(new[] { row });
-        Assert.True(t.HasAnySelected);
-        // chọn nhiều dòng + Bỏ chọn dùng được ở bảng này
-        t.UpdateSelectedRows(t.VisibleOrders.Take(2).ToList());
-        Assert.True(t.HasMultipleSelected);
-        t.ClearSelectionCommand.Execute(null);
-        Assert.False(t.HasAnySelected);
-        Assert.NotNull(t.OpenDetailCommand);
-        Assert.NotNull(t.BulkMarkReceivedCommand);
-        Assert.NotNull(t.BulkDeleteCommand);
     }
 
     [Fact]
@@ -159,7 +124,7 @@ public sealed class T035NewOrdersTableUiTests
         Assert.True(s.IsGeneralTab); Assert.Null(s.ImportPage);
         s.SelectTabCommand.Execute("khong-co-the-nay");               // khóa lạ: về thẻ Chung, không sập
         Assert.True(s.IsGeneralTab);
-        Assert.Equal(5, s.Tabs.Count);
+        Assert.Equal(7, s.Tabs.Count);
         Assert.Contains("TikTok", s.Tabs.Single(t => t.Key == "file_import").Title);   // Nạp file Excel chỉ dành cho TikTok
     }
 
@@ -231,7 +196,7 @@ public sealed class T035NewOrdersTableUiTests
                     OrderId = "SEL" + i, Track = "TRK" + i, Platform = "Shopee", OrderType = "Đơn hủy", Status = ReceiveStatus.NotReturned,
                     ReturnedAt = Now.AddHours(-(i % 40)).ToString("dd/MM/yyyy HH:mm"),
                 }).ToList();
-                r.Vm.ShopeeCancelledVm.LoadOrders(many, Now);
+                r.Vm.ReturnsVm.LoadOrders(many, Now);
                 WpfTestHost.PumpDispatcher();
                 var grid = FindGrid(window);
                 Assert.Equal(100, grid.Items.Count);                       // chỉ dựng 1 trang 100 dòng
@@ -239,7 +204,7 @@ public sealed class T035NewOrdersTableUiTests
                 foreach (var p in picked) grid.SelectedItems.Add(p);
                 WpfTestHost.PumpDispatcher();
                 Assert.Equal(2, grid.SelectedItems.Count);
-                Assert.Equal(2, r.Vm.ShopeeCancelledVm.SelectedCount);
+                Assert.Equal(2, r.Vm.ReturnsVm.SelectedCount);
                 // Cuộn xuống rồi cuộn lên nhiều lần như người dùng kéo thanh cuộn.
                 foreach (var idx in new[] { 40, 90, 15, 60, 5, 99, 0, grid.Items.Count - 1, 10, 70 })
                 {
@@ -249,7 +214,7 @@ public sealed class T035NewOrdersTableUiTests
                     Assert.Equal(2, grid.SelectedItems.Count);
                     Assert.Contains(picked[0], grid.SelectedItems.Cast<object>());
                     Assert.Contains(picked[1], grid.SelectedItems.Cast<object>());
-                    Assert.Equal(2, r.Vm.ShopeeCancelledVm.SelectedCount);
+                    Assert.Equal(2, r.Vm.ReturnsVm.SelectedCount);
                 }
             }
             finally { window.Close(); WpfTestHost.PumpDispatcher(); }
@@ -266,7 +231,7 @@ public sealed class T035NewOrdersTableUiTests
         => Assert.Equal(expected, QuanLyHangHoan.App.Views.ClickToCopy.ExtractCode(cellText));
 
     [Theory]
-    [InlineData("Mã đơn hàng", true)]
+    [InlineData("Mã đơn", true)]
     [InlineData("Mã đơn", true)]
     [InlineData("Mã vận đơn (Hoàn / Giao)", true)]
     [InlineData("Mã vận đơn hoàn", true)]
@@ -297,7 +262,7 @@ public sealed class T035NewOrdersTableUiTests
                 var row = (QuanLyHangHoan.App.ViewModels.ReturnOrderRowViewModel)grid.Items[2];
                 // Dựng đúng đường đi của chuột: bấm vào ô "Mã đơn hàng" của dòng thứ 3.
                 grid.ScrollIntoView(row); grid.UpdateLayout();
-                var col = grid.Columns.First(c => c.Header?.ToString() == "Mã đơn hàng");
+                var col = grid.Columns.First(c => c.Header?.ToString() == "Mã đơn");
                 var cell = (System.Windows.Controls.DataGridCell)col.GetCellContent(row).Parent;
                 var args = new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, System.Windows.Input.MouseButton.Left)
                 {
@@ -352,8 +317,8 @@ public sealed class T035NewOrdersTableUiTests
                 WpfTestHost.PumpDispatcher();
                 r.Vm.SetTheme(ThemeService.LightTheme);
                 r.Vm.NavigateByKey("shopee_cancelled");
-                r.Vm.ShopeeCancelledVm.LoadOrders(r.Data.GetReturnOrders(2_500), Now);
-                r.Vm.ShopeeCancelledVm.GoToPageNumber(7);
+                r.Vm.ReturnsVm.LoadOrders(r.Data.GetReturnOrders(2_500), Now);
+                r.Vm.ReturnsVm.GoToPageNumber(7);
                 WpfTestHost.PumpDispatcher();
                 WpfTestHost.SaveWindowPng(window, Path.Combine(outDir, "07-pager.png"));
             }
@@ -394,7 +359,7 @@ public sealed class T035NewOrdersTableUiTests
                 r.Vm.HomeVm.OpenUrgentOrderCommand.Execute(item);
                 WpfTestHost.PumpDispatcher();
                 WpfTestHost.SaveWindowPng(window, Path.Combine(outDir, "06-urgent-click-reveal.png"));
-                Assert.Equal(item.OrderId, r.Vm.ShopeeCancelledVm.SelectedRow?.OrderId);
+                Assert.Equal(item.OrderId, r.Vm.ReturnsVm.SelectedRow?.OrderId);
                 var g2 = FindGrid(window);
                 Assert.True(g2.SelectedItem is not null, "bảng không có dòng nào được chọn");
                 var cont = g2.ItemContainerGenerator.ContainerFromItem(g2.SelectedItem);

@@ -191,11 +191,11 @@ public class ReturnOrdersViewModelTests
     {
         var mainVm = new MainViewModel(new FakeDataService(() => FixedNow));
 
-        Assert.Equal(19, mainVm.NavigationItems.Count);   // 4 đường nạp đơn đã chuyển vào Cài đặt; + Khiếu nại (26/11/2026); + Đơn ngoài sàn (27/11/2026)
+        Assert.Equal(7, mainVm.NavigationItems.Count);   // 4 đường nạp đơn đã chuyển vào Cài đặt; + Khiếu nại (26/11/2026); + Đơn ngoài sàn (27/11/2026)
         Assert.IsType<HomeViewModel>(mainVm.CurrentPage);
 
         mainVm.NavigateByKey("return_watch");
-        Assert.IsType<ReturnWatchViewModel>(mainVm.CurrentPage);
+        Assert.IsType<ReturnWatchViewModel>(mainVm.ReturnsHub.Content);
 
         // Bốn đường nạp đơn mở trong Cài đặt, mỗi đường một thẻ
         mainVm.NavigateByKey("file_import");
@@ -212,41 +212,41 @@ public class ReturnOrdersViewModelTests
         Assert.IsType<SaleworkViewModel>(mainVm.SettingsVm.ImportPage);
 
         mainVm.NavigateByKey("scan_receive");
-        Assert.IsType<ScanReceiveViewModel>(mainVm.CurrentPage);
+        Assert.IsType<ScanReceiveViewModel>(mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("phone_sync");
         Assert.IsType<PhoneSyncViewModel>(mainVm.CurrentPage);
 
         mainVm.NavigateByKey("shopee_return");
-        Assert.IsType<ReturnOrdersViewModel>(mainVm.CurrentPage);
+        Assert.Same(mainVm.ReturnsVm, mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("shopee_cancelled");
-        Assert.IsType<ReturnOrdersViewModel>(mainVm.CurrentPage);
+        Assert.Same(mainVm.ReturnsVm, mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("tiktok_return");
-        Assert.IsType<ReturnOrdersViewModel>(mainVm.CurrentPage);
+        Assert.Same(mainVm.ReturnsVm, mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("received_stock");
-        Assert.IsType<ReceivedStockViewModel>(mainVm.CurrentPage);
+        Assert.IsType<ReceivedStockViewModel>(mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("off_platform");
-        Assert.Same(mainVm.OffPlatformVm, mainVm.CurrentPage);
-        Assert.True(mainVm.OffPlatformVm.ShowCreateButton);
+        Assert.Same(mainVm.ReturnsVm, mainVm.ReturnsHub.Content);
+        Assert.True(mainVm.ReturnsVm.ShowCreateButton);
 
         mainVm.NavigateByKey("archive");
-        Assert.IsType<ArchivedOrdersViewModel>(mainVm.CurrentPage);
+        Assert.IsType<ArchivedOrdersViewModel>(mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("new_orders");
-        Assert.Same(mainVm.NewCreatedVm, mainVm.CurrentPage);   // Bảng đơn mới thật = bảng lọc đơn mới tạo (đủ thao tác như các bảng khác)
+        Assert.Same(mainVm.ReturnsVm, mainVm.ReturnsHub.Content);   // Bảng đơn mới thật = bảng lọc đơn mới tạo (đủ thao tác như các bảng khác)
 
         mainVm.NavigateByKey("stats");
         Assert.IsType<StatisticsViewModel>(mainVm.CurrentPage);
 
         mainVm.NavigateByKey("deleted");
-        Assert.IsType<DeletedOrdersViewModel>(mainVm.CurrentPage);
+        Assert.IsType<DeletedOrdersViewModel>(mainVm.SettingsVm.ImportPage);
 
         mainVm.NavigateByKey("complaints");
-        Assert.IsType<ComplaintsViewModel>(mainVm.CurrentPage);
+        Assert.IsType<ComplaintsViewModel>(mainVm.ReturnsHub.Content);
 
         mainVm.NavigateByKey("legacy_import");
         Assert.IsType<LegacyImportViewModel>(mainVm.CurrentPage);

@@ -547,8 +547,8 @@ public sealed class T018OrderDetailUiTests : IDisposable
 
         WpfTestHost.Run(() =>
         {
-            var row = main.ShopeeReturnVm.VisibleOrders.First();
-            main.ShopeeReturnVm.OpenDetailCommand.Execute(row);
+            var row = main.ReturnsVm.VisibleOrders.First();
+            main.ReturnsVm.OpenDetailCommand.Execute(row);
             WpfTestHost.PumpDispatcher();
 
             var detailWin = Application.Current!.Windows.OfType<OrderDetailWindow>().Single();

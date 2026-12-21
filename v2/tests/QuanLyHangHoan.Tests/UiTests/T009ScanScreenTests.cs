@@ -291,7 +291,8 @@ public sealed class T009ScanScreenTests : IDisposable
         var initialReceived = mainVm.SidebarReceivedCount;
         var initialToday = mainVm.HomeVm.OverallKpi.ReceivedTodayCount;
         mainVm.NavigateByKey("scan_receive");
-        Assert.Same(mainVm.ScanReceiveVm, mainVm.CurrentPage);
+        Assert.Same(mainVm.ReturnsHub, mainVm.CurrentPage);
+        Assert.Same(mainVm.ScanReceiveVm, mainVm.ReturnsHub.Content);
 
         mainVm.ScanReceiveVm.ScanInput = "SPX-KIEN-A";
         await mainVm.ScanReceiveVm.SubmitScanCommand.ExecuteAsync(null);

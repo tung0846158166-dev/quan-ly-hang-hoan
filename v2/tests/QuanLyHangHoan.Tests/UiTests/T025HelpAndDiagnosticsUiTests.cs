@@ -34,7 +34,6 @@ public sealed class T025HelpAndDiagnosticsUiTests : IDisposable
         using var vm = NewMain();
         var keys = vm.NavigationItems.Select(n => n.Key).ToList();
         Assert.True(keys.IndexOf("help") > keys.IndexOf("settings"));
-        Assert.Equal("CHUNG", vm.NavigationItems.Single(n => n.Key == "help").Section);
         vm.NavigateByKey("help");
         Assert.IsType<HelpViewModel>(vm.CurrentPage);
         await vm.HelpVm.RefreshAsync();

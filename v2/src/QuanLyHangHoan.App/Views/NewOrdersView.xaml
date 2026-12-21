@@ -230,7 +230,7 @@
         </Grid>
 
         <!-- Footer -->
-        <Border Grid.Row="3" Background="#0F172A" Padding="18,8">
+        <Border Grid.Row="3" Background="#00332B" Padding="18,8">
             <TextBlock Text="{Binding StatusBarText}" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" />
         </Border>
     </Grid>

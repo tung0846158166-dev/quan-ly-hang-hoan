@@ -1,0 +1,73 @@
+<UserControl x:Class="QuanLyHangHoan.App.Views.ReturnsHubView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+    <DockPanel Background="{DynamicResource AppBgBrush}">
+        <DockPanel DockPanel.Dock="Top" Margin="24,18,24,0">
+            <Button DockPanel.Dock="Right" Content="{Binding Table.CreateButtonText}" Command="{Binding Table.CreateNewOrderCommand}"
+                    Style="{StaticResource FilterPillButtonStyle}" Padding="14,8" Margin="0" VerticalAlignment="Center"
+                    ToolTip="{Binding Table.WriteDisabledTooltip, TargetNullValue='Tạo tay đơn không thuộc Shopee / TikTok (Ctrl+N)'}" />
+            <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="Thêm đơn Shopee / TikTok" Command="{Binding Table.CreatePlatformOrderCommand}"
+                    Style="{StaticResource FilterPillButtonStyle}" Padding="14,8" VerticalAlignment="Center"
+                    ToolTip="{Binding Table.WriteDisabledTooltip, TargetNullValue='Tạo tay một đơn Shopee hoặc TikTok'}" />
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Hàng hoàn" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                <Border Background="{DynamicResource DemoBadgeBgBrush}" CornerRadius="6" Padding="8,2" Margin="12,4,0,0" VerticalAlignment="Center"
+                        Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Dữ liệu mẫu" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
+                </Border>
+            </StackPanel>
+        </DockPanel>
+
+        <Border DockPanel.Dock="Top" Margin="24,8,24,0" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1">
+            <DockPanel>
+                <!-- hai kiểu xem của tab Đang về / Đã nhận -->
+                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentGroupStyle}" VerticalAlignment="Center" Margin="0,0,0,6"
+                        Visibility="{Binding HasAltView, Converter={StaticResource BoolToVis}}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Content="Theo đơn" Command="{Binding SetAltViewCommand}" CommandParameter="0">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsAltView}" Value="False"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        </Button>
+                        <Button Content="{Binding AltViewText}" Command="{Binding SetAltViewCommand}" CommandParameter="1">
+                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsAltView}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <ItemsControl ItemsSource="{Binding Tabs}">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Command="{Binding DataContext.OpenTabCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Key}"
+                                    Cursor="Hand" Margin="0,0,24,0" AutomationProperties.Name="{Binding Title}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Line" Background="Transparent" BorderBrush="Transparent" BorderThickness="0,0,0,2" Padding="1,9,1,9">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock x:Name="T" Text="{Binding Title}" FontSize="13.5" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                                <TextBlock x:Name="N" Text="{Binding CountText}" FontSize="13.5" Margin="5,0,0,0" Foreground="{DynamicResource InkMutedBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource BorderBrushStrong}" /></Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource BorderBrushStrong}" /></Trigger>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                <Setter TargetName="Line" Property="BorderBrush" Value="{DynamicResource TabLineBrush}" />
+                                                <Setter TargetName="T" Property="FontWeight" Value="Bold" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsUrgent}" Value="True">
+                                                <Setter TargetName="N" Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" />
+                                                <Setter TargetName="N" Property="FontWeight" Value="Bold" />
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DockPanel>
+        </Border>
+
+        <Grid x:Name="Host" />
+    </DockPanel>
+</UserControl>

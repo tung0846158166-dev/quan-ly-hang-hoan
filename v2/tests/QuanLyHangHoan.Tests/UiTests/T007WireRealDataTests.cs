@@ -118,10 +118,12 @@ public sealed class T007WireRealDataTests : IDisposable
 
         Assert.False(mainVm.IsDemoMode);
         Assert.False(mainVm.HomeVm.IsEmpty);
-        Assert.Equal(2, mainVm.ShopeeReturnVm.TotalCount);    // SHP-RET-1 + SHP-FAIL-2
-        Assert.Equal(1, mainVm.ShopeeCancelledVm.TotalCount); // SHP-CAN-3
-        Assert.Equal(2, mainVm.TikTokReturnVm.TotalCount);    // TT-LOST-4 + TT-RET-5
-        Assert.Equal(active.Count, mainVm.ShopeeReturnVm.TotalCount + mainVm.ShopeeCancelledVm.TotalCount + mainVm.TikTokReturnVm.TotalCount);
+        Assert.Equal(active.Count, mainVm.ReturnsVm.TotalCount);   // một bảng cho mọi sàn
+        mainVm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
+        mainVm.ReturnsVm.PlatformFilter = PlatformNames.TikTok;
+        Assert.Equal(2, mainVm.ReturnsVm.FilteredOrders.Count);    // TT-LOST-4 + TT-RET-5
+        mainVm.ReturnsVm.PlatformFilter = PlatformNames.Shopee;
+        Assert.Equal(3, mainVm.ReturnsVm.FilteredOrders.Count);
         Assert.Equal(2, mainVm.ArchivedOrdersVm.TotalCount);
         Assert.Equal(1, mainVm.DeletedOrdersVm.TotalCount);
         Assert.Equal(0, mainVm.NewOrdersVm.TotalCount);
@@ -140,7 +142,7 @@ public sealed class T007WireRealDataTests : IDisposable
 
         // Ban đầu DB chưa có -> Trang chủ rỗng
         Assert.True(mainVm.HomeVm.IsEmpty);
-        Assert.Equal(0, mainVm.ShopeeReturnVm.TotalCount);
+        Assert.Equal(0, mainVm.ReturnsVm.TotalCount);
         Assert.Equal(0, mainVm.ArchivedOrdersVm.TotalCount);
         Assert.Equal(0, mainVm.DeletedOrdersVm.TotalCount);
 
@@ -167,9 +169,7 @@ public sealed class T007WireRealDataTests : IDisposable
 
         Assert.False(mainVm.HomeVm.IsEmpty);
         Assert.Equal(6, mainVm.HomeVm.TotalOrders);
-        Assert.Equal(3, mainVm.ShopeeReturnVm.TotalCount);    // 2 + 1 bản trùng giữ riêng
-        Assert.Equal(1, mainVm.ShopeeCancelledVm.TotalCount);
-        Assert.Equal(2, mainVm.TikTokReturnVm.TotalCount);
+        Assert.Equal(6, mainVm.ReturnsVm.TotalCount);    // gồm 1 bản trùng giữ riêng
         Assert.Equal(2, mainVm.ArchivedOrdersVm.TotalCount);
         Assert.Equal(1, mainVm.DeletedOrdersVm.TotalCount);
         mainVm.NavigateByKey("stats"); // Thống kê chỉ tính khi mở màn

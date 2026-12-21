@@ -400,20 +400,14 @@ public sealed class T026ReturnWatchUiTests : IDisposable
         var fakeData = new FakeDataService(enableMutableDemoStore: true);
         using var mainVm = new MainViewModel(fakeData);
 
-        var navKeys = mainVm.NavigationItems.Select(n => n.Key).ToList();
-        var rwIdx = navKeys.IndexOf("return_watch");
-        var newOrdersIdx = navKeys.IndexOf("new_orders");
-        Assert.True(rwIdx >= 0);
-        Assert.Equal(newOrdersIdx - 2, rwIdx);   // giữa là "Hàng hoàn sẵn kho" (27/11/2026)
-        Assert.Equal("received_stock", navKeys[rwIdx + 1]);
-        Assert.Equal("CHUNG", mainVm.NavigationItems[rwIdx].Section);
+        mainVm.NavigateByKey("return_watch");   // nay là kiểu xem "Theo chặng" của tab Đang về
+        Assert.Same(mainVm.ReturnWatchVm, mainVm.ReturnsHub.Content);
 
         // Demo mode has all 4 stages
         Assert.True(mainVm.ReturnWatchVm.Stage1Count > 0);
         Assert.True(mainVm.ReturnWatchVm.Stage2Count > 0);
         Assert.True(mainVm.ReturnWatchVm.Stage3Count > 0);
         Assert.True(mainVm.ReturnWatchVm.Stage4Count > 0);
-        Assert.Equal(mainVm.ReturnWatchVm.TrackingCount.ToString("N0"), mainVm.NavigationItems[rwIdx].Badge);
         Assert.Equal(mainVm.ReturnWatchVm.Stage2Count, mainVm.HomeVm.ReturnWatchOnTheWayCount);
     }
 

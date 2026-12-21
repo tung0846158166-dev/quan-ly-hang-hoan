@@ -21,23 +21,17 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Header -->
-        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,10,24,2">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right"
                         Content="🔄 Làm mới"
                         Command="{Binding RefreshDataCommand}"
                         Style="{StaticResource FilterPillButtonStyle}"
-                        Margin="0,46,0,0"
+                        Margin="0,0,0,0"
                         VerticalAlignment="Bottom" />
 
                 <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="🚚 Hàng hoàn về" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                        <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
-                        </Border>
-                    </StackPanel>
+                    
                     <TextBlock Text="Theo dõi 4 chặng kiện hoàn tự động vào bảng từ trạng thái Đã đồng ý (nhấp đúp/Enter xem chi tiết, Del để bỏ khỏi bảng)"
                                FontSize="12"
                                Foreground="{DynamicResource InkMutedBrush}"
@@ -47,7 +41,7 @@
         </Border>
 
         <!-- Row 1: Search & Stage Filter Pills -->
-        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,6">
             <StackPanel>
 
                 <!-- Stage Filter Pills -->
@@ -182,7 +176,7 @@
         </StackPanel>
 
         <!-- Row 3: DataGrid + Empty State -->
-        <Grid Grid.Row="3" Margin="28,6,28,20">
+        <Grid Grid.Row="3" Margin="24,6,24,14">
             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
                 <DataGrid x:Name="ReturnWatchGrid"
                           ItemsSource="{Binding VisibleOrders}"
@@ -446,9 +440,9 @@
         </Grid>
 
         <!-- Row 4: Status Bar -->
-        <Border Grid.Row="4" Background="#0F172A" Padding="18,8">
+        <Border Grid.Row="4" Background="#00332B" Padding="18,8">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,46,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,0">
                     <TextBlock Text="Cảnh báo Đỏ (chặng 3): " Foreground="#FCA5A5" FontSize="12" FontWeight="SemiBold" />
                     <TextBlock Text="{Binding RedAlertCount, StringFormat='{}{0:N0}'}" Foreground="#FECACA" FontSize="12" FontWeight="Bold" Margin="0,0,14,0" />
                     <TextBlock Text="Cảnh báo Vàng (chặng 3): " Foreground="#FCD34D" FontSize="12" FontWeight="SemiBold" />

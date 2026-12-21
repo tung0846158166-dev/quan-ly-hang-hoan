@@ -108,7 +108,8 @@ public sealed class T014FolderWatchUiTests : IDisposable
         Assert.Contains("tiktok_returns_fake.csv", mainVm.FolderWatchVm.LastNote);
         Assert.NotEmpty(mainVm.FolderWatchVm.Logs);
         Assert.Equal("Thành công", mainVm.FolderWatchVm.Logs[0].StatusText);
-        Assert.Contains(mainVm.TikTokReturnVm.VisibleOrders, o => o.Source.Track == "TT-FAKE-TRK-001");
+        mainVm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
+        Assert.Contains(mainVm.ReturnsVm.VisibleOrders, o => o.Source.Track == "TT-FAKE-TRK-001");
     }
 
     [Fact]
@@ -259,50 +260,6 @@ public sealed class T014FolderWatchUiTests : IDisposable
         Assert.Equal("replace", reloaded.ProductMode);
         Assert.False(reloaded.OnlyReturns);
         Assert.True(reloaded.SkipUnshippedCancel);
-    }
-
-    [Fact]
-    public void SidebarGroup_Shopee_CollapsesExpandsAndPersists()
-    {
-        var settingsPath = Path.Combine(_tempRoot, "ui-settings.json");
-        var fakeData = new FakeDataService(() => FixedNow);
-
-        using (var vm1 = new MainViewModel(
-            fakeData,
-            fakeData,
-            fakeData,
-            fakeData,
-            new FakeLegacyImporter(() => FixedNow),
-            isDemoMode: false,
-            uiSettingsStore: new UiSettingsStore(settingsPath, isDemoMode: false),
-            folderWatchController: new FakeFolderWatchController()))
-        {
-            vm1.NavigateByKey("home");
-            var swNav = vm1.NavigationItems.Single(n => n.Key == "shopee_cancelled");
-            Assert.Equal("SHOPEE", swNav.Section);
-            Assert.True(swNav.IsVisible);
-
-            vm1.ToggleNavGroupCommand.Execute("SHOPEE");
-            Assert.True(vm1.IsGroupCollapsed("SHOPEE"));
-            Assert.False(swNav.IsVisible);
-        }
-
-        using var vm2 = new MainViewModel(
-            fakeData,
-            fakeData,
-            fakeData,
-            fakeData,
-            new FakeLegacyImporter(() => FixedNow),
-            isDemoMode: false,
-            uiSettingsStore: new UiSettingsStore(settingsPath, isDemoMode: false),
-            folderWatchController: new FakeFolderWatchController());
-
-        Assert.True(vm2.IsGroupCollapsed("SHOPEE"));
-        Assert.False(vm2.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
-
-        vm2.ToggleNavGroupCommand.Execute("SHOPEE");
-        Assert.False(vm2.IsGroupCollapsed("SHOPEE"));
-        Assert.True(vm2.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
     }
 
     [Fact]

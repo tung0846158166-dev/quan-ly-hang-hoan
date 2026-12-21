@@ -42,7 +42,7 @@ public sealed class RealDataSandboxSmokeTests
                     orderEditService: new SqliteOrderEditService(db), newOrderCreator: new SqliteNewOrderCreator(db));
                 WpfTestHost.RunTask(() => vm.InitializeAsync());
 
-                report.AppendLine($"Shopee hoan: {vm.ShopeeReturnVm.TotalCount} | Shopee huy: {vm.ShopeeCancelledVm.TotalCount} | TikTok: {vm.TikTokReturnVm.TotalCount} | Don moi: {vm.NewCreatedVm.TotalCount} | Luu tru: {vm.ArchivedOrdersVm.TotalCount} | Da xoa: {vm.DeletedOrdersVm.TotalCount}");
+                report.AppendLine($"Shopee hoan: {vm.ReturnsVm.TotalCount} | Shopee huy: {vm.ReturnsVm.TotalCount} | TikTok: {vm.ReturnsVm.TotalCount} | Don moi: {vm.ReturnsVm.TotalCount} | Luu tru: {vm.ArchivedOrdersVm.TotalCount} | Da xoa: {vm.DeletedOrdersVm.TotalCount}");
                 vm.NavigateByKey("stats");
                 report.AppendLine($"Thong ke: {vm.StatisticsVm.TotalOrders} don | {vm.StatisticsVm.ProductRows.Count} san pham | {vm.StatisticsVm.ProductSummaryText}");
                 foreach (var p in vm.StatisticsVm.ProductRows.Take(5)) report.AppendLine($"   #{p.Rank} {p.Units} cai {p.ShareText} | {p.PremiumText} | {p.Name}");

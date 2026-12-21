@@ -13,6 +13,40 @@
              TextOptions.TextFormattingMode="Display">
 
     <Grid Background="{DynamicResource AppBgBrush}">
+        <Grid.Resources>
+            <!-- nhóm nút lọc liền nhau: nút đang chọn nền xanh đậm (ảnh mẫu 18/12/2026) -->
+            <Style x:Key="FilterGroup" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource CardBgBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrushStrong}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Margin" Value="0,0,8,6" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+            <Style x:Key="FilterSeg" TargetType="Button">
+                <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="B" Background="Transparent" CornerRadius="5" Padding="10,6">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SurfaceSubtleBgBrush}" /></Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SurfaceSubtleBgBrush}" /></Trigger>
+                                <Trigger Property="Tag" Value="on">
+                                    <Setter TargetName="B" Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryBtnFgBrush}" />
+                                    <Setter Property="FontWeight" Value="Bold" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -22,132 +56,20 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Row 0: Screen Title & Quick Data Benchmark Controls -->
-        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,46,0,0"
-                            Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                    <Button Content="↺ 40 đơn mẫu"
-                            Command="{Binding LoadSample40Command}"
-                            Style="{StaticResource FilterPillButtonStyle}"
-                            Margin="0,0,8,0"
-                            ToolTip="Nạp lại 40 đơn giả đại diện đủ mọi trạng thái &amp; kiện A/B" />
-                    <Button Content="⚡ Thử 50.000 dòng giả"
-                            Command="{Binding LoadStress50kCommand}"
-                            Style="{StaticResource PrimaryActionButtonStyle}"
-                            Background="{DynamicResource PrimaryBtnBgBrush}"
-                            ToolTip="Kiểm tra hiệu năng virtualization của DataGrid với 50.000 dòng dữ liệu giả" />
-                </StackPanel>
-
-                <!-- Chỉ ở Bảng đơn mới: tạo một đơn mới thẳng vào bảng chính -->
-                <Button DockPanel.Dock="Right" Content="{Binding CreateButtonText}"
-                        Command="{Binding CreateNewOrderCommand}"
-                        Style="{StaticResource PrimaryActionButtonStyle}"
-                        Background="#16A34A"
-                        VerticalAlignment="Center"
-                        Margin="12,0,0,0"
-                        ToolTip="{Binding WriteDisabledTooltip, TargetNullValue='Nhập mã vận đơn và thông tin để tạo đơn mới'}"
-                        AutomationProperties.Name="Tạo đơn mới"
-                        Visibility="{Binding ShowCreateButton, Converter={StaticResource BoolToVis}}" />
-
-                <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                        <Ellipse Width="6" Height="6" Fill="#10B981" VerticalAlignment="Center" Margin="0,0,7,0" />
-                        <TextBlock Text="BẢNG ĐƠN" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource InkMutedBrush}" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ScreenTitle}" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                        <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
-                        </Border>
-                    </StackPanel>
-                    <TextBlock Text="{Binding ScreenSubtitle}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" />
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
-        <!-- Row 1: Search Box, Platform Segmented Filter, Sort -->
-        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9" Visibility="{Binding ShowPlatformFilter, Converter={StaticResource BoolToVis}}">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-
-                <!-- Platform Filter (chỉ hiện ở chế độ All; các bảng đã tách sàn sẽ ẩn) -->
-                <StackPanel Grid.Column="1"
-                            Orientation="Horizontal"
-                            VerticalAlignment="Center"
-                            Margin="0,0,12,0"
-                            Visibility="{Binding ShowPlatformFilter, Converter={StaticResource BoolToVis}}">
-                    <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="all">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsPlatformAll}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding TotalCount, StringFormat='🌐 Cả 2 sàn ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="Shopee">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsPlatformShopee}" Value="True">
-                                        <Setter Property="Background" Value="#EE4D2D" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="#EE4D2D" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding ShopeeCount, StringFormat='🟠 Shopee ({0:N0})'}" />
-                    </Button>
-
-                    <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="TikTok" Margin="0">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding IsPlatformTikTok}" Value="True">
-                                        <Setter Property="Background" Value="{DynamicResource TikTokBadgeBgBrush}" />
-                                        <Setter Property="Foreground" Value="#FFFFFF" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource TikTokBadgeBgBrush}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                        <TextBlock Text="{Binding TikTokCount, StringFormat='⚫ TikTok ({0:N0})'}" />
-                    </Button>
-                </StackPanel>
-
-            </Grid>
-        </Border>
-
-        <!-- Row 2: Pipeline Status, Alert Threshold Pills & OrderType Chips -->
-        <Border Grid.Row="2" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,2,28,6">
+        <Border Grid.Row="2" Padding="24,12,24,4">
             <StackPanel>
                 <DockPanel>
-                    <Button DockPanel.Dock="Right"
-                            Content="Xóa lọc"
-                            Command="{Binding ResetAllFiltersCommand}"
-                            Style="{StaticResource FilterPillButtonStyle}"
-                            VerticalAlignment="Center"
-                            Margin="0" />
-                    <Button DockPanel.Dock="Right"
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Content="{Binding AdvancedFilterButtonText}" Command="{Binding ToggleAdvancedFiltersCommand}"
+                                Style="{StaticResource FilterPillButtonStyle}" ToolTip="Lọc theo sản phẩm, ĐVVC, ảnh, khoảng ngày; chọn cách sắp xếp" />
+                        <Button x:Name="ColumnsButton" Content="Đủ cột" Click="ColumnsButton_Click" Style="{StaticResource FilterPillButtonStyle}"
+                                ToolTip="Hiện thêm ngày giao, ngày hoàn, ĐVVC, giá trị, ảnh, ghi chú..." />
+                        <Button 
                             Content="Xuất file ▾"
                             Click="ExportButton_Click"
                             Style="{StaticResource FilterPillButtonStyle}"
-                            VerticalAlignment="Top"
-                            Margin="0,0,8,0"
+                            
+                            
                             ToolTip="Xuất các dòng đang hiển thị ra Excel hoặc CSV (không có thông tin khách)">
                         <Button.ContextMenu>
                             <ContextMenu>
@@ -163,112 +85,99 @@
                             </ContextMenu>
                         </Button.ContextMenu>
                     </Button>
-                    <Button DockPanel.Dock="Right"
-                            Content="{Binding AdvancedFilterButtonText}"
-                            Command="{Binding ToggleAdvancedFiltersCommand}"
-                            Style="{StaticResource FilterPillButtonStyle}"
-                            VerticalAlignment="Top"
-                            Margin="0,0,8,0"
-                            ToolTip="Lọc theo sản phẩm, ĐVVC, ảnh, khoảng ngày" />
-
-
-
-                    <Border Style="{StaticResource SegmentGroupStyle}" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="all">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusAll}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock Text="Tất cả" />
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="pending">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusPending}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock><Run Text="Chưa nhận" /><Run Text="{Binding PendingCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="received">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusReceived}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock><InlineUIContainer BaselineAlignment="Center"><Ellipse Width="7" Height="7" Fill="#10B981" Margin="0,0,6,1" /></InlineUIContainer><Run Text="Đã nhận" /><Run Text="{Binding ReceivedCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="yellow">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusYellow}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock ToolTip="Quá 12h chưa nhận"><InlineUIContainer BaselineAlignment="Center"><Ellipse Width="7" Height="7" Fill="#F59E0B" Margin="0,0,6,1" /></InlineUIContainer><Run Text="Vàng" /><Run Text="{Binding YellowAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusRed}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock ToolTip="Quá 24h chưa nhận"><InlineUIContainer BaselineAlignment="Center"><Ellipse Width="7" Height="7" Fill="#EF4444" Margin="0,0,6,1" /></InlineUIContainer><Run Text="Đỏ" /><Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="lost">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusLost}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock><Run Text="Bị mất" /><Run Text="{Binding LostCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
-                    </Button>
-
-                    <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="unneeded">
-                        <Button.Style><Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusUnneeded}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
-                        <TextBlock ToolTip="Không cần nhận"><Run Text="Không cần" /><Run Text="{Binding UnneededCount, Mode=OneWay, StringFormat=' {0:N0}'}" Foreground="{DynamicResource InkSubtleBrush}" /></TextBlock>
-                    </Button>
-                </StackPanel>
-                    </Border>
-            </DockPanel>
-
-                <!-- dòng 2: loại đơn (trái) + sắp xếp (phải) -->
-                <DockPanel Margin="0,10,0,0">
-                    <!-- Sắp xếp: gom lên hàng bộ lọc (không còn hàng riêng) -->
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Sắp xếp" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
-                    <ComboBox ItemsSource="{Binding SortOptions}"
-                              SelectedItem="{Binding SelectedSortOption}"
-                              DisplayMemberPath="Label"
-                              Width="200"
-                              Height="32"
-                              VerticalContentAlignment="Center"
-                              FontSize="12" />
-                </StackPanel>
-                <!-- OrderType Filter Chips (TikTok / Shopee Hoàn hàng) -->
-                <StackPanel Orientation="Horizontal"
-                            Margin="0"
-                            Visibility="{Binding ShowOrderTypeFilter, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="Loại đơn"
-                               VerticalAlignment="Center"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource InkSecondaryBrush}"
-                               Margin="0,0,8,0" />
-                    <Border Style="{StaticResource SegmentGroupStyle}">
-                    <ItemsControl ItemsSource="{Binding OrderTypeChips}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel Orientation="Horizontal" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Command="{Binding DataContext.SetOrderTypeFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding Key}">
-                                    <Button.Style>
-                                        <Style TargetType="Button" BasedOn="{StaticResource SegmentButtonStyle}">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                    <Setter Property="Tag" Value="on" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Button.Style>
-                                    <TextBlock Text="{Binding DisplayText}" />
+                        <Button Content="Xóa lọc" Command="{Binding ResetAllFiltersCommand}" Style="{StaticResource FilterPillButtonStyle}" Margin="0" />
+                    </StackPanel>
+                    <WrapPanel>
+                        <Border Style="{StaticResource FilterGroup}">
+                            <StackPanel Orientation="Horizontal">
+                                <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="all">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsPlatformAll}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Mọi sàn" /><Run Text="{Binding PlatformAllCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
                                 </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    </Border>
-                </StackPanel>
-
+                                <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="Shopee">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsPlatformShopee}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Shopee" /><Run Text="{Binding ShopeeCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="TikTok">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsPlatformTikTok}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="TikTok" /><Run Text="{Binding TikTokCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="Ngoài sàn">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsPlatformOff}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Ngoài sàn" /><Run Text="{Binding OffPlatformCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                        <Border Visibility="{Binding ShowAlertFilter, Converter={StaticResource BoolToVis}}">
+                            <Border Style="{StaticResource FilterGroup}"><StackPanel Orientation="Horizontal">
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="all">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusAll}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Mọi mức chờ" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusRed}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Quá 24 giờ" /><Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="yellow">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusYellow}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="12 đến 24 giờ" /><Run Text="{Binding YellowAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                            </StackPanel></Border>
+                        </Border>
+                        <Border Visibility="{Binding ShowFullStatusFilter, Converter={StaticResource BoolToVis}}">
+                            <Border Style="{StaticResource FilterGroup}"><StackPanel Orientation="Horizontal">
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="all">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusAll}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Mọi trạng thái" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="pending">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusPending}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Chưa nhận" /><Run Text="{Binding PendingCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="received">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusReceived}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Đã nhận" /><Run Text="{Binding ReceivedCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusRed}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Quá 24 giờ" /><Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="yellow">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusYellow}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="12 đến 24 giờ" /><Run Text="{Binding YellowAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="lost">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusLost}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Bị mất" /><Run Text="{Binding LostCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="unneeded" ToolTip="Không cần nhận">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusUnneeded}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Không cần" /><Run Text="{Binding UnneededCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                            </StackPanel></Border>
+                        </Border>
+                        <Border Style="{StaticResource FilterGroup}">
+                            <ItemsControl ItemsSource="{Binding OrderTypeChips}">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Command="{Binding DataContext.SetOrderTypeFilterCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Key}"
+                                                Visibility="{Binding IsShown, Converter={StaticResource BoolToVis}}">
+                                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                            <TextBlock><Run Text="{Binding Label, Mode=OneWay}" /><Run Text="{Binding Count, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </WrapPanel>
                 </DockPanel>
 
                 <!-- Bộ lọc nâng cao theo cột -->
                 <WrapPanel Margin="0,8,0,0"
                            Visibility="{Binding ShowAdvancedFilters, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Sắp xếp:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
+                    <ComboBox ItemsSource="{Binding SortOptions}" SelectedItem="{Binding SelectedSortOption}" DisplayMemberPath="Label" Width="190" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,14,0" />
                     <TextBlock Text="Sản phẩm:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
                     <TextBox Text="{Binding ProductFilter, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="190" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,14,0" ToolTip="Gõ một phần tên sản phẩm (không cần dấu)" />
                     <TextBlock Text="ĐVVC:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
@@ -347,79 +256,73 @@
         </Border>
 
         <!-- Row 4: Virtualized DataGrid + Empty State + Loading Overlay -->
-        <Grid Grid.Row="4" Margin="28,6,28,20">
+        <Grid Grid.Row="4" Margin="24,4,24,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="268" />
+                <ColumnDefinition Width="296" />
             </Grid.ColumnDefinitions>
-            <!-- cột phải (02/12/2026, học theo trang Tasks của video 4) -->
-            <ScrollViewer Grid.Column="1" Margin="14,0,0,0" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
-                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,0,12">
-                        <StackPanel Orientation="Horizontal">
-                            <Grid Width="78" Height="78">
-                                <Ellipse Stroke="#E6F4EE" StrokeThickness="7" />
-                                <Ellipse Stroke="#10B981" StrokeThickness="7" StrokeDashCap="Round" RenderTransformOrigin="0.5,0.5">
-                                    <Ellipse.StrokeDashArray>
-                                        <MultiBinding Converter="{StaticResource RingDash}" ConverterParameter="31.8">
-                                            <Binding Path="ReceivedCount" />
-                                            <Binding Path="TotalCount" />
-                                        </MultiBinding>
-                                    </Ellipse.StrokeDashArray>
-                                    <Ellipse.RenderTransform><RotateTransform Angle="-90" /></Ellipse.RenderTransform>
-                                </Ellipse>
-                                <TextBlock FontSize="17" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock.Text>
-                                        <MultiBinding Converter="{StaticResource PercentOf}">
-                                            <Binding Path="ReceivedCount" />
-                                            <Binding Path="TotalCount" />
-                                        </MultiBinding>
-                                    </TextBlock.Text>
+            <!-- khung chi tiết kiện đang chọn (ảnh mẫu 18/12/2026) -->
+            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="8" Margin="14,0,0,0" Background="{DynamicResource CardBgBrush}">
+                <Grid>
+                    <TextBlock Text="Chọn một kiện để xem và xử lý ở đây." TextWrapping="Wrap" TextAlignment="Center" Margin="24" VerticalAlignment="Center" FontSize="13"
+                               Foreground="{DynamicResource InkMutedBrush}" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}, ConverterParameter=Invert}" />
+                    <DockPanel Margin="18,16" Visibility="{Binding HasDetail, Converter={StaticResource BoolToVis}}">
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+                            <Button Content="Nhận vào kho" Padding="0,10" Margin="0,0,0,8" Style="{StaticResource PrimaryActionButtonStyle}" FontSize="13.5"
+                                    Command="{Binding ReceiveRowCommand}" CommandParameter="{Binding SelectedRow}"
+                                    ToolTip="{Binding WriteDisabledTooltip, TargetNullValue='Chỉ nhận đúng kiện này; bấm nhầm thì có nút Hoàn tác'}"
+                                    Visibility="{Binding SelectedCanReceive, Converter={StaticResource BoolToVis}}" />
+                            <Button Content="Xem chi tiết đơn" Command="{Binding OpenDetailCommand}" CommandParameter="{Binding SelectedRow}"
+                                    Style="{StaticResource FilterPillButtonStyle}" Padding="0,8" Margin="0" />
+                        </StackPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,0,-12,0" Padding="0,0,12,0">
+                            <StackPanel DataContext="{Binding SelectedRow}">
+                                <StackPanel.Resources>
+                                    <Style x:Key="L" TargetType="TextBlock"><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource InkSecondaryBrush}" /><Setter Property="Margin" Value="0,0,12,0" /></Style>
+                                    <Style x:Key="V" TargetType="TextBlock"><Setter Property="FontSize" Value="13" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="TextAlignment" Value="Right" /></Style>
+                                    <Style x:Key="Line" TargetType="Border"><Setter Property="BorderBrush" Value="{DynamicResource BorderBrushLight}" /><Setter Property="BorderThickness" Value="0,0,0,1" /><Setter Property="Padding" Value="0,6" /></Style>
+                                    <Style x:Key="Act" TargetType="Button">
+                                        <Setter Property="Cursor" Value="Hand" /><Setter Property="FontSize" Value="13" /><Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+                                        <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                                        <Setter Property="ToolTip" Value="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+                                            <Border x:Name="B" Background="Transparent" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="0,7">
+                                                <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" /><ContentPresenter /></DockPanel>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SurfaceSubtleBgBrush}" /></Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="{DynamicResource SurfaceSubtleBgBrush}" /></Trigger>
+                                                <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5" /></Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate></Setter.Value></Setter>
+                                    </Style>
+                                </StackPanel.Resources>
+                                <TextBlock Text="{Binding DetailHeadline}" FontSize="12.5" FontWeight="Bold">
+                                    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" /><Style.Triggers>
+                                        <DataTrigger Binding="{Binding AlertLevel}" Value="Red"><Setter Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding AlertLevel}" Value="Yellow"><Setter Property="Foreground" Value="{DynamicResource AlertYellowTextBrush}" /></DataTrigger>
+                                    </Style.Triggers></Style></TextBlock.Style>
                                 </TextBlock>
-                            </Grid>
-                            <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="Tiến độ nhận" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                                <TextBlock FontSize="11.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,3,0,0">
-                                    <Run Text="{Binding ReceivedCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" / " /><Run Text="{Binding TotalCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" kiện đã nhận" />
-                                </TextBlock>
+                                <TextBlock Text="{Binding TrackingShort}" ToolTip="{Binding DisplayTracking}" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,2,0,0" />
+                                <TextBlock FontSize="12.5" Foreground="{DynamicResource InkMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,8"><Run Text="{Binding Platform, Mode=OneWay}" /><Run Text=", đơn " /><Run Text="{Binding OrderId, Mode=OneWay}" /></TextBlock>
+                                <Border Style="{StaticResource Line}"><DockPanel><TextBlock Text="Sản phẩm" Style="{StaticResource L}" /><TextBlock Text="{Binding ItemsTooltip}" Style="{StaticResource V}" /></DockPanel></Border>
+                                <Border Style="{StaticResource Line}"><DockPanel><TextBlock Text="Loại" Style="{StaticResource L}" /><TextBlock Text="{Binding OrderType}" Style="{StaticResource V}" /></DockPanel></Border>
+                                <Border Style="{StaticResource Line}"><DockPanel><TextBlock Text="Giá trị" Style="{StaticResource L}" /><TextBlock Text="{Binding PriceFormatted}" Style="{StaticResource V}" /></DockPanel></Border>
+                                <Border Style="{StaticResource Line}"><DockPanel><TextBlock Text="Lý do" Style="{StaticResource L}" /><TextBlock Text="{Binding NoteDisplay}" Style="{StaticResource V}" MaxHeight="72" TextTrimming="CharacterEllipsis" ToolTip="{Binding NoteDisplay}" /></DockPanel></Border>
+                                <Border Style="{StaticResource Line}"><DockPanel><TextBlock Text="Về shop lúc" Style="{StaticResource L}" /><TextBlock Text="{Binding ReturnedAt}" Style="{StaticResource V}" /></DockPanel></Border>
+                                <TextBlock Text="Xử lý khác" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,16,0,2" />
+                                <Button Style="{StaticResource Act}" Content="Khiếu nại" Tag="sang tab Khiếu nại" Command="{Binding DataContext.ComplainRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Hàng bẩn" Tag="tab Bẩn / rách" Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Hàng rách" Tag="tab Bẩn / rách" Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Theo dõi đơn này" Tag="gắn / bỏ sao" Command="{Binding DataContext.ToggleWatchlistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Ghi chú" Command="{Binding DataContext.EditUserNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Đổi trạng thái" Tag="bị mất, không cần" Command="{Binding DataContext.ChangeStatusCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                             </StackPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource DashboardCardStyle}" Margin="0,0,0,12">
-                        <StackPanel>
-                            <TextBlock Text="Theo trạng thái" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,10" />
-                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding PendingCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Ellipse Width="8" Height="8" Fill="#94A3B8" Margin="0,0,8,0" /><TextBlock Text="Chưa nhận" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
-                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding ReceivedCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" /><Ellipse Width="8" Height="8" Fill="#10B981" Margin="0,0,8,0" /><TextBlock Text="Đã nhận" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
-                            <DockPanel Margin="0,0,0,8"><TextBlock DockPanel.Dock="Right" Text="{Binding YellowAlertCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="#D97706" /><Ellipse Width="8" Height="8" Fill="#F59E0B" Margin="0,0,8,0" /><TextBlock Text="Vàng 12–24h" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
-                            <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding RedAlertCount, StringFormat='{}{0:N0}'}" FontWeight="Bold" Foreground="#EF4444" /><Ellipse Width="8" Height="8" Fill="#EF4444" Margin="0,0,8,0" /><TextBlock Text="Đỏ &gt;24h" Foreground="{DynamicResource InkSecondaryBrush}" /></DockPanel>
-                        </StackPanel>
-                    </Border>
-
-                    <Border CornerRadius="20" Padding="18,16" Background="#0F2A5C">
-                        <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="6" Height="6" Fill="#FCA5A5" VerticalAlignment="Center" Margin="0,0,7,0" />
-                                <TextBlock Text="CẦN XỬ LÝ TIẾP" FontSize="10" FontWeight="Bold" Foreground="#A9C4F2" />
-                            </StackPanel>
-                            <TextBlock Margin="0,8,0,4" FontSize="15" FontWeight="Bold" Foreground="White" TextWrapping="Wrap">
-                                <Run Text="{Binding RedAlertCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" kiện quá 24h chưa nhận" />
-                            </TextBlock>
-                            <TextBlock Text="Kiểm tra với bên vận chuyển hoặc tạo khiếu nại" FontSize="11.5" Foreground="#A9C4F2" TextWrapping="Wrap" />
-                            <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="red" Margin="0,14,0,0" Cursor="Hand">
-                                <Button.Template>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border CornerRadius="14" Background="White" Padding="0,8">
-                                            <TextBlock Text="Lọc các kiện đỏ" HorizontalAlignment="Center" FontSize="12.5" FontWeight="SemiBold" Foreground="#0F2A5C" />
-                                        </Border>
-                                    </ControlTemplate>
-                                </Button.Template>
-                            </Button>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
-            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
+            </Border>
+            <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                 <DataGrid x:Name="OrdersGrid"
                           ItemsSource="{Binding VisibleOrders}"
                           SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
@@ -437,7 +340,7 @@
                           HorizontalGridLinesBrush="{DynamicResource DataGridGridLinesBrush}"
                           BorderThickness="0"
                           Background="{DynamicResource CardBgBrush}"
-                          MinRowHeight="42"
+                          MinRowHeight="34"
                           EnableRowVirtualization="True"
                           EnableColumnVirtualization="True"
                           Sorting="OrdersGrid_Sorting"
@@ -523,14 +426,8 @@
                             <Setter Property="BorderThickness" Value="0" />
                             <Setter Property="ContextMenu" Value="{StaticResource RowActionContextMenu}" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding AlertLevel}" Value="Yellow">
-                                    <Setter Property="Background" Value="{DynamicResource AlertYellowRowBrush}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding AlertLevel}" Value="Red">
-                                    <Setter Property="Background" Value="{DynamicResource AlertRedRowBrush}" />
-                                </DataTrigger>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter Property="Background" Value="{DynamicResource DemoBadgeBgBrush}" />
+                                    <Setter Property="Background" Value="{DynamicResource DataGridHoverBgBrush}" />
                                 </Trigger>
                                 <Trigger Property="IsSelected" Value="True">
                                     <Setter Property="Background" Value="{DynamicResource DataGridSelectedBgBrush}" />
@@ -541,19 +438,76 @@
                     </DataGrid.RowStyle>
 
                     <DataGrid.Columns>
-                        <!-- 1. STT -->
-                        <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56">
+                        <!-- 2. Về shop được (12h vàng / 24h đỏ) -->
+                        <DataGridTextColumn x:Name="WaitColumn" Header="Về shop được" Binding="{Binding WaitText}" Width="104" SortMemberPath="ArrivedAtDate">
+                            <DataGridTextColumn.CellStyle>
+                                <Style TargetType="DataGridCell" BasedOn="{StaticResource ModernDataGridCellStyle}">
+                                    <Setter Property="ToolTip" Value="{Binding AlertBadgeText}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding AlertLevel}" Value="Yellow"><Setter Property="Background" Value="{DynamicResource AlertYellowRowBrush}" /><Setter Property="Foreground" Value="{DynamicResource AlertYellowTextBrush}" /></DataTrigger>
+                                        <DataTrigger Binding="{Binding AlertLevel}" Value="Red"><Setter Property="Background" Value="{DynamicResource AlertRedRowBrush}" /><Setter Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" /></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGridTextColumn.CellStyle>
+                        </DataGridTextColumn>
+
+                        <!-- 11. Ngày về kho (đã nhận) -->
+                        <DataGridTextColumn x:Name="RecvColumn" Header="Ngày nhận kho" Binding="{Binding RecvDate}" Width="130" />
+
+                        <!-- 3. Sàn -->
+                        <DataGridTextColumn Header="Sàn" Binding="{Binding Platform}" Width="76" SortMemberPath="Platform">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock"><Setter Property="FontWeight" Value="SemiBold" /><Style.Triggers>
+                                    <DataTrigger Binding="{Binding Platform}" Value="Shopee"><Setter Property="Foreground" Value="{DynamicResource DemoBadgeFgBrush}" /></DataTrigger>
+                                    <DataTrigger Binding="{Binding Platform}" Value="Ngoài sàn"><Setter Property="Foreground" Value="{DynamicResource AlertGreenTextBrush}" /></DataTrigger>
+                                </Style.Triggers></Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <!-- 3b. Loại đơn -->
+                        <DataGridTextColumn Header="Loại" Binding="{Binding OrderType}" Width="146" SortMemberPath="OrderType" />
+
+                        <!-- 4. Mã đơn hàng -->
+                        <DataGridTextColumn Header="Mã đơn" Binding="{Binding OrderId}" Width="130">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="HorizontalAlignment" Value="Center" />
-                                    <Setter Property="FontWeight" Value="SemiBold" />
-                                    <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
+                                    <Setter Property="FontWeight" Value="Normal" />
+                                    <Setter Property="FontSize" Value="12.5" />
+                                    <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
+                        <!-- 5. Mã vận đơn -->
+                        <DataGridTextColumn Header="Mã vận đơn" Binding="{Binding TrackingShort}" Width="142">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontWeight" Value="Normal" />
+                                    <Setter Property="FontSize" Value="12.5" />
+                                    <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="ToolTip" Value="{Binding TrackingTooltip}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasReplacedHint}" Value="True">
+                                            <Setter Property="Foreground" Value="#EA580C" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <!-- 13. Sản phẩm -->
+                        <DataGridTemplateColumn Header="Sản phẩm" Width="*" MinWidth="90" SortMemberPath="ItemsSummary">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <ctl:ItemLinesTextBlock Lines="{Binding ItemLines}" Chip="{Binding PartialChip}" ToolTip="{Binding ItemsTooltip}" Margin="0,1" MaxHeight="31" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
                         <!-- 1b. Nhãn: ⭐ đang theo dõi, ⚖️ đang khiếu nại (rê chuột: lý do / trạng thái) (chủ dự án 26/11/2026) -->
-                        <DataGridTemplateColumn Header="Nhãn" Width="52" SortMemberPath="IsWatchlist">
+                        <DataGridTemplateColumn Header="★" Width="40" SortMemberPath="IsWatchlist">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <TextBlock ToolTip="{Binding WatchTooltip}" FontSize="13.5" HorizontalAlignment="Center" VerticalAlignment="Center" Background="Transparent">
@@ -563,88 +517,13 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
 
-                        <!-- 2. Cảnh báo (Vàng > 12h / Đỏ > 24h) -->
-                        <DataGridTemplateColumn Header="Cảnh báo (12h / 24h)" Width="165" SortMemberPath="AlertPriority">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border Background="{Binding AlertLevel, Converter={StaticResource AlertBadgeBrushConverter}}"
-                                            CornerRadius="5"
-                                            Padding="7,2"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding AlertBadgeText}"
-                                                   Foreground="{Binding AlertLevel, Converter={StaticResource AlertBadgeBrushConverter}, ConverterParameter=Foreground}"
-                                                   FontSize="11.5"
-                                                   FontWeight="Bold" />
-                                    </Border>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-
-                        <!-- 3. Sàn -->
-                        <DataGridTemplateColumn Header="Sàn" Width="96" SortMemberPath="Platform">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border Background="{Binding Platform, Converter={StaticResource PlatformBrushConverter}}"
-                                            CornerRadius="5"
-                                            Padding="7,2"
-                                            HorizontalAlignment="Center">
-                                        <TextBlock Text="{Binding Platform}"
-                                                   Foreground="{Binding Platform, Converter={StaticResource PlatformBrushConverter}, ConverterParameter=Foreground}"
-                                                   FontSize="11"
-                                                   FontWeight="Bold" />
-                                    </Border>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-
-                        <!-- 3b. Loại đơn -->
-                        <DataGridTemplateColumn Header="Loại đơn" Width="155" SortMemberPath="OrderType">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border Background="{DynamicResource SurfaceSubtleBgBrush}"
-                                            BorderBrush="{DynamicResource BorderBrushStrong}"
-                                            BorderThickness="1"
-                                            CornerRadius="5"
-                                            Padding="7,2"
-                                            HorizontalAlignment="Left"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding OrderType}"
-                                                   Foreground="{DynamicResource InkTertiaryBrush}"
-                                                   FontSize="11"
-                                                   FontWeight="SemiBold" />
-                                    </Border>
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
-
-                        <!-- 4. Mã đơn hàng -->
-                        <DataGridTextColumn Header="Mã đơn hàng" Binding="{Binding OrderId}" Width="145">
+                        <!-- 1. STT -->
+                        <DataGridTextColumn Header="STT" Binding="{Binding Stt}" Width="56">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
-                                    <Setter Property="FontFamily" Value="Consolas" />
-                                    <Setter Property="FontWeight" Value="Bold" />
-                                    <Setter Property="FontSize" Value="12.5" />
-                                    <Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
-                                </Style>
-                            </DataGridTextColumn.ElementStyle>
-                        </DataGridTextColumn>
-
-                        <!-- 5. Mã vận đơn -->
-                        <DataGridTextColumn Header="Mã vận đơn (Hoàn / Giao)" Binding="{Binding DisplayTracking}" Width="245">
-                            <DataGridTextColumn.ElementStyle>
-                                <Style TargetType="TextBlock">
-                                    <Setter Property="FontFamily" Value="Consolas" />
+                                    <Setter Property="HorizontalAlignment" Value="Center" />
                                     <Setter Property="FontWeight" Value="SemiBold" />
-                                    <Setter Property="FontSize" Value="12.5" />
-                                    <Setter Property="Foreground" Value="{DynamicResource AlertGreenTextBrush}" />
-                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                                    <Setter Property="ToolTip" Value="{Binding TrackingTooltip}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasReplacedHint}" Value="True">
-                                            <Setter Property="Foreground" Value="#EA580C" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
+                                    <Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
                                 </Style>
                             </DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
@@ -678,20 +557,8 @@
                         <!-- 10. Giờ hàng về -->
                         <DataGridTextColumn Header="Giờ hàng về shop" Binding="{Binding ReturnedAt}" Width="130" SortMemberPath="ArrivedAtDate" />
 
-                        <!-- 11. Ngày về kho (đã nhận) -->
-                        <DataGridTextColumn Header="Ngày nhận kho" Binding="{Binding RecvDate}" Width="130" />
-
                         <!-- 12. ĐVVC -->
                         <DataGridTextColumn Header="ĐVVC" Binding="{Binding Carrier}" Width="105" />
-
-                        <!-- 13. Sản phẩm -->
-                        <DataGridTemplateColumn Header="Sản phẩm &amp; Phân loại" Width="240" SortMemberPath="ItemsSummary">
-                            <DataGridTemplateColumn.CellTemplate>
-                                <DataTemplate>
-                                    <ctl:ItemLinesTextBlock Lines="{Binding ItemLines}" Chip="{Binding PartialChip}" ToolTip="{Binding ItemsTooltip}" Margin="6,0" VerticalAlignment="Center" />
-                                </DataTemplate>
-                            </DataGridTemplateColumn.CellTemplate>
-                        </DataGridTemplateColumn>
 
                         <!-- 14. SL -->
                         <DataGridTextColumn Header="SL" Binding="{Binding TotalQty}" Width="46">
@@ -783,7 +650,7 @@
                                Foreground="{DynamicResource InkPrimaryBrush}"
                                HorizontalAlignment="Center"
                                Margin="0,8,0,4" />
-                    <TextBlock Text="Thử xóa từ khóa tìm kiếm hoặc chuyển sang tab Tất cả / Cả 2 sàn."
+                    <TextBlock Text="Bấm Xóa lọc, hoặc xem ở tab Tất cả."
                                FontSize="12.5"
                                Foreground="{DynamicResource InkMutedBrush}"
                                HorizontalAlignment="Center"
@@ -791,7 +658,7 @@
                     <Button Content="✕ Xóa toàn bộ bộ lọc"
                             Command="{Binding ResetAllFiltersCommand}"
                             Style="{StaticResource PrimaryActionButtonStyle}"
-                            Background="#EE4D2D"
+                            Background="{DynamicResource PrimaryBtnBgBrush}"
                             HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
@@ -808,7 +675,7 @@
         </Grid>
 
         <!-- Row 5: Bottom Status & Performance Dock -->
-        <Border Grid.Row="5" Background="#0F172A" Padding="18,8">
+        <Border Grid.Row="5" Background="#00332B" Padding="18,8">
             <DockPanel>
                 <!-- Chuyển trang: ⏮ ◀ [ô số trang] / tổng ▶ ⏭ (mỗi trang 100 đơn) -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="18,0,0,0"
@@ -816,7 +683,7 @@
                     <StackPanel.Resources>
                         <Style x:Key="PagerBtn" TargetType="Button">
                             <Setter Property="Foreground" Value="#E2E8F0" />
-                            <Setter Property="Background" Value="#1E293B" />
+                            <Setter Property="Background" Value="#0B4A3F" />
                             <Setter Property="BorderBrush" Value="#475569" />
                             <Setter Property="BorderThickness" Value="1" />
                             <Setter Property="Padding" Value="9,2" />

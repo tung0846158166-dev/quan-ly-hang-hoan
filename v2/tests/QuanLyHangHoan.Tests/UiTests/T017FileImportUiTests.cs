@@ -119,10 +119,8 @@ public sealed class T017FileImportUiTests : IDisposable
         Assert.Contains(mainVm.FileImportVm.ResultFiles, r => r.KindLabel == "Shopee" && !r.IsUnknown);
 
         // Các màn hình được tải lại từ DB tạm
-        Assert.Single(mainVm.TikTokReturnVm.VisibleOrders);
-        Assert.Equal("TT-TRK-101", mainVm.TikTokReturnVm.VisibleOrders[0].Source.Track);
-        Assert.Single(mainVm.ShopeeReturnVm.VisibleOrders);
-        Assert.Equal("SP-TRK-202", mainVm.ShopeeReturnVm.VisibleOrders[0].Source.Track);
+        mainVm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
+        Assert.Equal(new[] { "SP-TRK-202", "TT-TRK-101" }, mainVm.ReturnsVm.VisibleOrders.Select(r => r.Source.Track).Order());
         Assert.True(mainVm.IsToastVisible);
         Assert.Contains("thêm 2, cập nhật 0", mainVm.ToastMessage);
 
@@ -232,25 +230,6 @@ public sealed class T017FileImportUiTests : IDisposable
         Assert.True(vm.HasError);
         Assert.Equal("Lỗi ghi cơ sở dữ liệu.", vm.ErrorMessage);
         Assert.False(vm.HasSummary);
-    }
-
-    [Fact]
-    public void Sidebar_HasFileImportFirstInAutoImportGroup()
-    {
-        var fake = new FakeDataService();
-        using var mainVm = new MainViewModel(
-            fake, fake, fake, fake,
-            new FakeLegacyImporter(),
-            isDemoMode: true,
-            deferInitialLoad: true,
-            dispatchToUi: a => a(),
-            uiSettingsStore: new UiSettingsStore(null, isDemoMode: true));
-
-        // Nạp đơn nay nằm trong Cài đặt: thanh bên không còn nhóm "NẠP ĐƠN TỰ ĐỘNG"
-        Assert.DoesNotContain(mainVm.NavigationItems, i => i.Section == "NẠP ĐƠN TỰ ĐỘNG");
-        var tabs = mainVm.SettingsVm.Tabs;
-        Assert.Equal(new[] { "general", "file_import", "folder_watch", "google_sheet", "salework" }, tabs.Select(t => t.Key).ToArray());
-        Assert.Contains("TikTok", tabs.Single(t => t.Key == "file_import").Title);   // Nạp file Excel chỉ dành cho TikTok
     }
 
     [Fact]

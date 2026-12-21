@@ -140,6 +140,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _minimizeToTray = true;
     [ObservableProperty] private bool _notifyAlerts = true;
     [ObservableProperty] private bool _sounds = true;
+    [ObservableProperty] private bool _warehouseFull;
+
+    public void SyncWarehouse(bool full)
+    {
+        _suppress = true;
+        try { WarehouseFull = full; }
+        finally { _suppress = false; }
+    }
+    partial void OnWarehouseFullChanged(bool value) { if (!_suppress) _onBackgroundSettingChanged?.Invoke(nameof(WarehouseFull), value); }
 
     public void SyncBackgroundSettings(bool autoStart, bool minimizeToTray, bool notifyAlerts, bool sounds)
     {

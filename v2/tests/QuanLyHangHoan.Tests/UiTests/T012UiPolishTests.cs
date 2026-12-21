@@ -70,71 +70,6 @@ public sealed class T012UiPolishTests : IDisposable
     }
 
     [Fact]
-    public void SidebarGroups_CollapseAndExpand_PersistAndReload()
-    {
-        var settingsPath = CreateSettingsFile();
-
-        using (var vm1 = CreateMainVm(settingsPath, isDemoMode: false))
-        {
-            Assert.False(vm1.IsGroupCollapsed("SHOPEE"));
-            Assert.True(vm1.NavigationItems.Single(n => n.Key == "shopee_return").IsVisible);
-            Assert.True(vm1.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
-
-            vm1.ToggleNavGroupCommand.Execute("SHOPEE");
-
-            Assert.True(vm1.IsGroupCollapsed("SHOPEE"));
-            Assert.False(vm1.NavigationItems.Single(n => n.Key == "shopee_return").IsVisible);
-            Assert.False(vm1.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
-            Assert.True(vm1.NavigationItems.Single(n => n.Key == "shopee_return").ShowCollapsedGroupBadge);
-            Assert.False(string.IsNullOrWhiteSpace(vm1.NavigationItems.Single(n => n.Key == "shopee_return").GroupBadge));
-        }
-
-        // Nạp lại từ tệp cài đặt
-        using (var vm2 = CreateMainVm(settingsPath, isDemoMode: false))
-        {
-            Assert.True(vm2.IsGroupCollapsed("SHOPEE"));
-            Assert.False(vm2.NavigationItems.Single(n => n.Key == "shopee_return").IsVisible);
-            Assert.False(vm2.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
-
-            // Mở lại nhóm SHOPEE
-            vm2.ToggleNavGroupCommand.Execute("SHOPEE");
-            Assert.False(vm2.IsGroupCollapsed("SHOPEE"));
-            Assert.True(vm2.NavigationItems.Single(n => n.Key == "shopee_return").IsVisible);
-        }
-
-        var reloaded = AppSettings.LoadOrCreate(settingsPath);
-        Assert.DoesNotContain("SHOPEE", reloaded.CollapsedNavGroups);
-    }
-
-    [Fact]
-    public void Sidebar_SelectedItem_RemainsVisibleEvenWhenItsGroupIsCollapsed()
-    {
-        var settingsPath = CreateSettingsFile(
-            collapsedGroups: new List<string> { "CHUNG" },
-            lastPage: "scan_receive");
-
-        using var vm = CreateMainVm(settingsPath, isDemoMode: false);
-
-        Assert.Equal("scan_receive", vm.SelectedNavigationKey);
-        Assert.True(vm.IsGroupCollapsed("CHUNG"));
-
-        // Mục đang chọn ("scan_receive") phải luôn hiển thị dù nhóm CHUNG đang thu gọn
-        Assert.True(vm.NavigationItems.Single(n => n.Key == "scan_receive").IsVisible);
-        // Các mục khác trong nhóm CHUNG vẫn ẩn
-        Assert.False(vm.NavigationItems.Single(n => n.Key == "phone_sync").IsVisible);
-        Assert.False(vm.NavigationItems.Single(n => n.Key == "archive").IsVisible);
-
-        // Nếu đang đứng ở Trang chủ và thu gọn nhóm SHOPEE, rồi chọn shopee_cancelled => shopee_cancelled phải hiện
-        vm.NavigateByKey("home");
-        vm.ToggleNavGroupCommand.Execute("SHOPEE");
-        Assert.False(vm.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
-
-        vm.NavigateByKey("shopee_cancelled");
-        Assert.True(vm.NavigationItems.Single(n => n.Key == "shopee_cancelled").IsVisible);
-        Assert.False(vm.NavigationItems.Single(n => n.Key == "shopee_return").IsVisible);
-    }
-
-    [Fact]
     public void Theme_TogglePersists_AndInvalidThemeFallsBackToLight()
     {
         var settingsPath = CreateSettingsFile(theme: "neon-invalid-theme");
@@ -173,13 +108,13 @@ public sealed class T012UiPolishTests : IDisposable
         using (var vm2 = CreateMainVm(settingsValid, isDemoMode: false))
         {
             vm2.NavigateByKey("tiktok_return");
-            Assert.Equal("tiktok_return", vm2.SelectedNavigationKey);
+            Assert.Equal("returns", vm2.SelectedNavigationKey);
         }
 
         using (var vm3 = CreateMainVm(settingsValid, isDemoMode: false))
         {
-            Assert.Equal("tiktok_return", vm3.SelectedNavigationKey);
-            Assert.Same(vm3.TikTokReturnVm, vm3.CurrentPage);
+            Assert.Equal("returns", vm3.SelectedNavigationKey);
+            Assert.Same(vm3.ReturnsHub, vm3.CurrentPage);
         }
     }
 
@@ -241,7 +176,6 @@ public sealed class T012UiPolishTests : IDisposable
         using (var vm = CreateMainVm(settingsPath, isDemoMode: false))
         {
             vm.ToggleThemeCommand.Execute(null);
-            vm.ToggleNavGroupCommand.Execute("TIKTOK");
             vm.NavigateByKey("stats");
             vm.SaveWindowPlacement(new WindowPlacement { Left = 50, Top = 50, Width = 1200, Height = 750 });
         }
@@ -252,7 +186,6 @@ public sealed class T012UiPolishTests : IDisposable
         Assert.False(after.NtfyEnabled);
         Assert.Equal(expectedBrokers, after.Brokers);
         Assert.Equal("dark", after.Theme);
-        Assert.Contains("TIKTOK", after.CollapsedNavGroups);
         Assert.Equal("stats", after.LastPage);
         Assert.NotNull(after.Window);
         Assert.Equal(1200, after.Window!.Width);
@@ -276,7 +209,6 @@ public sealed class T012UiPolishTests : IDisposable
             uiSettingsStore: demoStore);
 
         vm.ToggleThemeCommand.Execute(null);
-        vm.ToggleNavGroupCommand.Execute("SHOPEE");
         vm.NavigateByKey("shopee_return");
         vm.SaveWindowPlacement(new WindowPlacement { Left = 10, Top = 10, Width = 1200, Height = 700 });
 
@@ -318,8 +250,6 @@ public sealed class T012UiPolishTests : IDisposable
 
                 // 2. Trang chủ tối + sidebar thu gọn nhóm TIKTOK & CHUNG
                 vm.SetTheme(ThemeService.DarkTheme);
-                if (!vm.IsGroupCollapsed("TIKTOK")) vm.ToggleNavGroupCommand.Execute("TIKTOK");
-                if (!vm.IsGroupCollapsed("CHUNG")) vm.ToggleNavGroupCommand.Execute("CHUNG");
                 WpfTestHost.PumpDispatcher();
                 WpfTestHost.SaveWindowPng(window, Path.Combine(outDir, "02-home-dark-collapsed-sidebar.png"));
 

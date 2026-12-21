@@ -39,7 +39,6 @@ public sealed class T022SettingsAndBackupUiTests : IDisposable
     {
         using var vm = NewMain(new FakeBackupController(), new UiSettingsStore(null, true), new FakeAutoStartService());
         var item = Assert.Single(vm.NavigationItems.Where(n => n.Key == "settings"));
-        Assert.Equal("CHUNG", item.Section);
         Assert.Equal("⚙️", item.Icon);
         vm.NavigateByKey("settings");
         Assert.IsType<SettingsViewModel>(vm.CurrentPage);

@@ -20,7 +20,7 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: Screen Title -->
-        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,10,24,2">
             <DockPanel LastChildFill="True">
                 <CheckBox DockPanel.Dock="Right"
                           Content="Gồm cả kho lưu trữ"
@@ -30,16 +30,10 @@
                           FontWeight="SemiBold"
                           Foreground="{DynamicResource InkPrimaryBrush}"
                           Cursor="Hand"
-                          ToolTip="Hiển thị thêm các đơn đang theo dõi đã dời vào Kho lưu trữ"  Margin="0,46,0,0"/>
+                          ToolTip="Hiển thị thêm các đơn đang theo dõi đã dời vào Kho lưu trữ"  Margin="0,0,0,0"/>
 
                 <StackPanel VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="⭐ Đang theo dõi" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
-                        <Border Background="{DynamicResource DemoBadgeBgBrush}" BorderBrush="{DynamicResource DemoBadgeBorderBrush}" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center"
-                                Visibility="{Binding IsDemoMode, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="DỮ LIỆU GIẢ" FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource DemoBadgeFgBrush}" />
-                        </Border>
-                    </StackPanel>
+                    
                     <TextBlock Text="Danh sách các kiện được đánh dấu theo dõi từ bảng chính &amp; đơn hủy (nhấp đúp hoặc Enter để xem chi tiết)"
                                FontSize="12"
                                Foreground="{DynamicResource InkMutedBrush}"
@@ -49,7 +43,7 @@
         </Border>
 
         <!-- Row 1: Quick Search + Platform Filter -->
-        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,6">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -134,7 +128,7 @@
         </Border>
 
         <!-- Row 2: DataGrid + Empty State -->
-        <Grid Grid.Row="2" Margin="28,6,28,20">
+        <Grid Grid.Row="2" Margin="24,6,24,14">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="268" />
@@ -183,7 +177,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border CornerRadius="20" Padding="18,16" Background="#0F2A5C">
+                    <Border CornerRadius="20" Padding="18,16" Background="#00463C">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <Ellipse Width="6" Height="6" Fill="#FCA5A5" VerticalAlignment="Center" Margin="0,0,7,0" />
@@ -422,7 +416,7 @@
         </Grid>
 
         <!-- Row 3: Bottom Status Bar -->
-        <Border Grid.Row="3" Background="#0F172A" Padding="18,8">
+        <Border Grid.Row="3" Background="#00332B" Padding="18,8">
             <DockPanel><ctl:PagerBar DockPanel.Dock="Right" DataContext="{Binding Pager}" Margin="18,0,0,0" /><TextBlock Text="{Binding StatusBarText}" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" /></DockPanel>
         </Border>
     </Grid>

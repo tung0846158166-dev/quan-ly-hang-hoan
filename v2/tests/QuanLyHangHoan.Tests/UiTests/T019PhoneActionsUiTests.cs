@@ -141,11 +141,12 @@ public sealed class T019PhoneActionsUiTests : IDisposable
 
         await vm.ReloadAllDataAsync();
         var loadsBefore = countingProvider.AsyncLoadCount;
-        Assert.Single(vm.ShopeeReturnVm.VisibleOrders);
+        vm.ReturnsHub.Open(ReturnOrdersViewModel.StageAll, false);
+        var rowsBefore = vm.ReturnsVm.TotalCount;
 
         // Giữ dòng đang chọn qua lần tải lại
-        vm.ShopeeReturnVm.SelectedRow = vm.ShopeeReturnVm.VisibleOrders[0];
-        var selectedId = vm.ShopeeReturnVm.SelectedRow.Source.Id;
+        vm.ReturnsVm.SelectedRow = vm.ReturnsVm.VisibleOrders[0];
+        var selectedId = vm.ReturnsVm.SelectedRow.Source.Id;
 
         InsertFakeNewOrderIntoTempDb(dbPath, "SPXVN061234567890", "Shopee");
         sync.Emit(new SyncHandled("req-new-1", "SPXVN061234567890", "success", "ĐÃ TẠO ĐƠN MỚI Ở BẢNG CHÍNH (Shopee)", FixedNow, "scan", "new_order"));
@@ -153,9 +154,9 @@ public sealed class T019PhoneActionsUiTests : IDisposable
         await Task.Delay(150);
 
         Assert.Equal(loadsBefore + 1, countingProvider.AsyncLoadCount);
-        Assert.Equal(2, vm.ShopeeReturnVm.VisibleOrders.Count);
-        Assert.Contains(vm.ShopeeReturnVm.VisibleOrders, r => r.DisplayTracking == "SPXVN061234567890");
-        Assert.Equal(selectedId, vm.ShopeeReturnVm.SelectedRow?.Source.Id);
+        Assert.Equal(rowsBefore + 1, vm.ReturnsVm.TotalCount);
+        Assert.Contains(vm.ReturnsVm.VisibleOrders, r => r.DisplayTracking == "SPXVN061234567890");
+        Assert.Equal(selectedId, vm.ReturnsVm.SelectedRow?.Source.Id);
 
         Assert.True(vm.IsToastVisible);
         Assert.False(vm.ToastIsError);
@@ -384,7 +385,7 @@ public sealed class T019PhoneActionsUiTests : IDisposable
                 dispatchToUi: a => a(),
                 syncReloadDebounce: TimeSpan.Zero);
 
-            mainVm.ShopeeReturnVm.LoadOrders(provider.GetReturnOrders(), FixedNow);
+            mainVm.ReturnsVm.LoadOrders(provider.GetReturnOrders(), FixedNow);
 
             sync.Emit(new SyncHandled("s-err", "SPX-CANCEL", "error", "v2 không có chức năng tạo đơn hủy từ điện thoại", FixedNow.AddSeconds(1), "scan"));
             sync.Emit(new SyncHandled("s-photo", "SPX-T019-001", "success", "Đã lưu ảnh chụp", FixedNow.AddSeconds(2), "photo"));

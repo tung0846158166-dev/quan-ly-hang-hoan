@@ -289,11 +289,11 @@ public sealed class T027NotificationCenterUiTests : IDisposable
     public void Clear_all_only_clears_notifications_and_leaves_order_data_alone()
     {
         var clock = new Clock(); var rig = NewRig(clock);
-        var before = rig.Vm.ShopeeReturnVm.TotalCount + rig.Vm.TikTokReturnVm.TotalCount + rig.Vm.ArchivedOrdersVm.TotalCount;
+        var before = rig.Vm.ReturnsVm.TotalCount + rig.Vm.ReturnsVm.TotalCount + rig.Vm.ArchivedOrdersVm.TotalCount;
         rig.Center.Add(NotificationLevel.Info, "a", "T", "d");
         rig.Vm.NotificationsVm.ClearAllCommand.Execute(null);
         Assert.True(rig.Vm.NotificationsVm.IsEmpty);
-        Assert.Equal(before, rig.Vm.ShopeeReturnVm.TotalCount + rig.Vm.TikTokReturnVm.TotalCount + rig.Vm.ArchivedOrdersVm.TotalCount);
+        Assert.Equal(before, rig.Vm.ReturnsVm.TotalCount + rig.Vm.ReturnsVm.TotalCount + rig.Vm.ArchivedOrdersVm.TotalCount);
     }
 
     // ---------------- demo không chạm đĩa ----------------

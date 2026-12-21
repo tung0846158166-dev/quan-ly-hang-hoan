@@ -47,6 +47,8 @@ public sealed class AppSettings
     public bool NotifyAlerts { get; set; } = true;
     /// <summary>Phát âm thanh khi quét/nhận đơn từ điện thoại.</summary>
     public bool Sounds { get; set; } = true;
+    /// <summary>Hiện đầy đủ tính năng kho (tồn, nhập, bao, trừ kho). Mặc định ẩn: chỉ còn hàng hoàn vào kệ.</summary>
+    public bool WarehouseFull { get; set; }
     public bool BackupEnabled { get; set; } = true;
     public int BackupEveryHours { get; set; } = 2;
     public int BackupKeepDays { get; set; } = 7;

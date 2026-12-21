@@ -90,25 +90,4 @@ public partial class MainWindow
             st.ScaleX = st.ScaleY = s;
         }
     }
-
-    // (3) mở rộng: chữ hiện dần lần lượt từ trên xuống
-    private void PlayExpandStagger()
-    {
-        var order = new List<FrameworkElement> { SbHeaderText };
-        foreach (var (_, cp) in NavButtons())
-            if (cp.ContentTemplate?.FindName("NavTitle", cp) is FrameworkElement t) order.Add(t);
-        order.Add(SbCardText);
-        order.Add(SbProfileText);
-        var i = 0;
-        foreach (var el in order)
-        {
-            var begin = TimeSpan.FromMilliseconds(90 + i * 22);
-            var dur = new Duration(TimeSpan.FromMilliseconds(260));
-            if (el.RenderTransform is not TranslateTransform tt || tt.IsFrozen) { tt = new TranslateTransform(); el.RenderTransform = tt; }
-            el.Opacity = 0;
-            el.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { BeginTime = begin });
-            tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-10, 0, dur) { BeginTime = begin, EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } });
-            i++;
-        }
-    }
 }

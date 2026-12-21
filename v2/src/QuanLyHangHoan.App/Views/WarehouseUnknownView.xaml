@@ -1,0 +1,27 @@
+<UserControl x:Class="QuanLyHangHoan.App.Views.WarehouseUnknownView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xml:lang="vi-VN" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock Text="Phân loại Shopee chưa biết là mã phụ nào. Chọn một dòng, chọn mã, bấm Gắn mã. App nhớ cho các đơn sau." FontSize="14" TextWrapping="Wrap" Foreground="{DynamicResource InkPrimaryBrush}" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="Mã phụ" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource InkMutedBrush}" />
+                <ComboBox ItemsSource="{Binding UnknownChoices}" Text="{Binding ChosenSub, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" Width="260" Height="34" MaxDropDownHeight="340" AutomationProperties.Name="Mã phụ" />
+                <Button Content="Gắn mã" Command="{Binding AssignSubCommand}" Style="{StaticResource PrimaryActionButtonStyle}" Padding="16,8" Margin="8,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+        <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+            <DataGrid ItemsSource="{Binding UnknownRows}" SelectedItem="{Binding SelectedUnknown, Mode=TwoWay}" AutomationProperties.Name="Phân loại chưa nhận ra mã" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserResizeRows="False" HeadersVisibility="Column"
+                      GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0" Background="Transparent" MinRowHeight="42" SelectionMode="Single"
+                      RowStyle="{StaticResource ThemeDataGridRowStyle}" ColumnHeaderStyle="{StaticResource ModernDataGridHeaderStyle}" CellStyle="{StaticResource ModernDataGridCellStyle}">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Tên trên Shopee" Binding="{Binding Product}" Width="2.4*"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="VerticalAlignment" Value="Center" /></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                    <DataGridTextColumn Header="Phân loại" Binding="{Binding Label}" Width="1.2*"><DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="VerticalAlignment" Value="Center" /></Style></DataGridTextColumn.ElementStyle></DataGridTextColumn>
+                    <DataGridTextColumn Header="Chờ gửi" Binding="{Binding ToPick}" Width="80" />
+                    <DataGridTextColumn Header="Bán 30 ngày" Binding="{Binding Sold30}" Width="100" />
+                </DataGrid.Columns>
+            </DataGrid>
+        </Border>
+    </DockPanel>
+</UserControl>

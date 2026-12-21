@@ -274,7 +274,8 @@ public sealed class T020SearchAndWatchlistUiTests : IDisposable
 
         // Go to table
         vm.GoToGlobalSearchTableCommand.Execute(vm.GlobalSearchResults[0]);
-        Assert.Equal("archive", vm.SelectedNavigationKey);
+        Assert.Equal("returns", vm.SelectedNavigationKey);
+        Assert.Same(vm.ArchivedOrdersVm, vm.ReturnsHub.Content);
         Assert.False(vm.IsGlobalSearchOpen);
         Assert.Equal("arc_99", vm.ArchivedOrdersVm.SelectedRow?.Source.Id);
     }
@@ -310,13 +311,6 @@ public sealed class T020SearchAndWatchlistUiTests : IDisposable
                 dispatchToUi: a => a(),
                 searchDebounce: TimeSpan.Zero);
 
-            // Sidebar item placed right after "Bảng đơn mới" in "CHUNG"
-            var navKeys = mainVm.NavigationItems.Select(n => n.Key).ToList();
-            var newOrdersIdx = navKeys.IndexOf("new_orders");
-            var watchlistIdx = navKeys.IndexOf("watchlist");
-            Assert.True(newOrdersIdx >= 0);
-            Assert.Equal(newOrdersIdx + 1, watchlistIdx);
-            Assert.Equal("2", mainVm.NavigationItems[watchlistIdx].Badge);
 
             // Default excludes archived & deleted
             Assert.Equal(2, mainVm.WatchlistVm.VisibleOrders.Count);
@@ -342,7 +336,6 @@ public sealed class T020SearchAndWatchlistUiTests : IDisposable
             // Unfollow -> disappears from list and DB updated
             await mainVm.WatchlistVm.RemoveFromWatchlistCommand.ExecuteAsync(rowAfterEdit);
             Assert.Single(mainVm.WatchlistVm.VisibleOrders);
-            Assert.Equal("1", mainVm.NavigationItems[watchlistIdx].Badge);
             var afterUnfollow = OrderRepository.Load(dbPath).First(s => s.Order.Id == "wl_1").Order;
             Assert.False(afterUnfollow.IsWatchlist);
         }

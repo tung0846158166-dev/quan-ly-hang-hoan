@@ -19,17 +19,17 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,12">
+        <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,10,24,2">
             <StackPanel>
-                <TextBlock Text="🧺 Hàng hoàn sẵn kho" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
+                
                 <TextBlock Text="Sản phẩm của các kiện hoàn ĐÃ NHẬN tại kho. Có đơn mới trùng sản phẩm thì gõ tên ở đây (kèm màu/size cũng được), lấy luôn hàng hoàn để đóng đơn, khỏi cất lên kệ. Nhấp đúp để xem chi tiết kiện."
                            FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="28,9">
+        <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,6">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,46,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Bottom" Margin="0,0,0,0">
                     <TextBlock Text="Nhận trong:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="12,0,8,0" />
                     <Button Command="{Binding SetRangeCommand}" CommandParameter="today" Content="Hôm nay">
                         <Button.Style>
@@ -85,7 +85,7 @@
             </DockPanel>
         </Border>
 
-        <Grid Grid.Row="2" Margin="28,6,28,20">
+        <Grid Grid.Row="2" Margin="24,6,24,14">
             <Border Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="20" ClipToBounds="True">
                 <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow, Mode=TwoWay}" MouseDoubleClick="Grid_MouseDoubleClick"
                           AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False"

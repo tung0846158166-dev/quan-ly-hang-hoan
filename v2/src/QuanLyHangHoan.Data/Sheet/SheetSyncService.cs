@@ -307,6 +307,22 @@ public sealed class SheetSyncService : IDisposable
         catch (Exception ex) when (ex is not OperationCanceledException) { return null; }
     }
 
+    /// <summary>Tải nguyên một tab (CSV) cho sổ kho. Lỗi báo bằng lời, không lộ địa chỉ/token; không đụng dữ liệu hàng hoàn.</summary>
+    public async Task<string> FetchTabAsync(string tab, CancellationToken ct = default)
+    {
+        var (url, token) = ReadSecret();
+        if (url is null || token is null || !IsAllowedUrl(url, out _)) throw new InvalidOperationException("Máy này chưa nối với Google Sheet.");
+        try
+        {
+            var text = await _fetch(BuildUrl(url, token, _clock(), tab), ct).ConfigureAwait(false);
+            var head = text.TrimStart();
+            if (head.StartsWith("{\"error", StringComparison.Ordinal)) throw new InvalidOperationException(ExtractError(head));
+            if (head.StartsWith('<')) throw new InvalidOperationException("Google trả về trang web thay vì dữ liệu.");
+            return text;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { throw new InvalidOperationException($"Tab \"{tab}\": {Scrub(ex.Message)}"); }
+    }
+
     private static string ExtractError(string head)
     {
         try { using var d = JsonDocument.Parse(head); if (d.RootElement.TryGetProperty("error", out var e)) return e.ToString(); }

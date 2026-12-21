@@ -159,6 +159,28 @@ public sealed class ReturnOrderRowViewModel
     public string ElapsedText { get; }
     public string AlertBadgeText { get; }
 
+    /// <summary>Mã vận đơn không kèm chú thích (Hoàn/Giao) cho cột gọn; rê chuột vẫn xem đủ.</summary>
+    public string TrackingShort => DisplayTracking.Split(" (")[0].Trim();
+
+    /// <summary>Cột "Về shop được" của màn Hàng hoàn: thời gian chờ ghi đủ chữ, hoặc trạng thái khi không còn chờ.</summary>
+    public string WaitText => AlertLevel is AlertLevel.Red or AlertLevel.Yellow or AlertLevel.Safe && ArrivedAtDate is not null
+        ? WaitWords(TimeSpan.FromHours(ElapsedHours))
+        : AlertThresholds.IsOrderPending(Status) ? "Chưa về" : Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase) ? "Đã nhận" : Status;
+
+    private static string WaitWords(TimeSpan t) =>
+        t.TotalDays >= 1 ? (t.Hours == 0 ? $"{(int)t.TotalDays} ngày" : $"{(int)t.TotalDays} ngày {t.Hours} giờ")
+        : t.TotalHours >= 1 ? $"{(int)t.TotalHours} giờ"
+        : t.TotalMinutes >= 1 ? $"{(int)t.TotalMinutes} phút" : "Vừa về";
+
+    /// <summary>Dòng đầu khung chi tiết: vì sao kiện này đáng chú ý.</summary>
+    public string DetailHeadline => AlertLevel switch
+    {
+        AlertLevel.Red => $"Quá {AlertThresholds.RedHours:0} giờ chưa nhận",
+        AlertLevel.Yellow => $"Quá {AlertThresholds.YellowHours:0} giờ chưa nhận",
+        AlertLevel.Safe => "Đã về shop, chờ nhận",
+        _ => AlertThresholds.IsOrderPending(Status) ? "Đang trên đường về" : Status
+    };
+
     /// <summary>Chuỗi đã bỏ dấu tiếng Việt & viết thường để tìm kiếm siêu nhanh.</summary>
     public string SearchBlob { get; }
 

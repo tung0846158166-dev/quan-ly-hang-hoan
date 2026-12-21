@@ -11,7 +11,7 @@ namespace QuanLyHangHoan.App;
 /// <summary>
 /// Khối trắng chỉ báo mục menu đang chọn (01/12/2026, theo chuyển động của mẫu "Glassy Sidebar" chủ dự án gửi):
 /// đổi mục thì khối TRƯỢT tới mục mới theo 2 pha kiểu giọt nước — kéo giãn về phía mục mới rồi co lại, có nảy nhẹ.
-/// Thu gọn: hình tròn; mở rộng: "lưỡi" trắng nối liền cột trắng bên phải (có 2 góc lượn vào).
+/// 18/12/2026: ô xanh chanh bo góc 8 (ảnh mẫu kho), cả khi thu gọn lẫn mở rộng.
 /// Chỉ dùng dịch chuyển / kích thước / độ mờ (card đồ họa vẽ), không tốn CPU.
 /// </summary>
 public partial class MainWindow
@@ -23,7 +23,7 @@ public partial class MainWindow
     private void InitNavIndicator()
     {
         // tấm nội dung: bo góc thật (cắt cả phần con vẽ tràn góc)
-        ContentPanel.SizeChanged += (_, _) => ContentPanel.Clip = new RectangleGeometry(new Rect(0, 0, ContentPanel.ActualWidth, ContentPanel.ActualHeight), 24, 24);
+        ContentPanel.SizeChanged += (_, _) => ContentPanel.Clip = new RectangleGeometry(new Rect(0, 0, ContentPanel.ActualWidth, ContentPanel.ActualHeight));
         DataContextChanged += (_, _) => AttachNavIndicator();
         Loaded += (_, _) => { AttachNavIndicator(); QueueNavIndicator(animate: false); };
         NavList.SizeChanged += (_, _) => QueueNavIndicator(animate: false);
@@ -36,6 +36,10 @@ public partial class MainWindow
         if (_navVm is not null) _navVm.PropertyChanged -= OnNavVmChanged;
         _navVm = DataContext as MainViewModel;
         if (_navVm is not null) _navVm.PropertyChanged += OnNavVmChanged;
+        // đặt đúng độ rộng ngay lúc mở app (không chạy chuyển động)
+        var open = _navVm?.IsSidebarExpanded == true;
+        SidebarShell.Width = open ? SidebarExpandedW : SidebarCollapsedW;
+        ContentPanel.Margin = new Thickness(open ? SidebarExpandedW - SidebarCollapsedW : 0, 0, 0, 0);
     }
 
     private void OnNavVmChanged(object? sender, PropertyChangedEventArgs e)
@@ -50,7 +54,7 @@ public partial class MainWindow
 
     // Mở/thu thanh menu KHÔNG giật: trong lúc chuyển động tấm nội dung chỉ TRƯỢT (card đồ họa vẽ), không tính lại bố cục mỗi khung;
     // tới nơi mới đặt lề thật một lần.
-    private const double SidebarCollapsedW = 76, SidebarExpandedW = 244;
+    private const double SidebarCollapsedW = 76, SidebarExpandedW = 204;
     private void AnimateSidebar(bool expanded)
     {
         var dx = SidebarExpandedW - SidebarCollapsedW;
@@ -65,13 +69,13 @@ public partial class MainWindow
             {
                 if (_navVm?.IsSidebarExpanded != true) return;
                 tt.BeginAnimation(TranslateTransform.XProperty, null); tt.X = 0;
-                ContentPanel.Margin = new Thickness(dx, 10, 10, 10);   // tính lại bố cục MỘT lần
+                ContentPanel.Margin = new Thickness(dx, 0, 0, 0);   // tính lại bố cục MỘT lần
             };
             tt.BeginAnimation(TranslateTransform.XProperty, slide);
         }
         else
         {
-            ContentPanel.Margin = new Thickness(0, 10, 10, 10);       // tính lại bố cục MỘT lần, rồi trượt về
+            ContentPanel.Margin = new Thickness(0);       // tính lại bố cục MỘT lần, rồi trượt về
             tt.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(dx, 0, dur) { EasingFunction = ease });
         }
         SidebarShell.BeginAnimation(WidthProperty, shellAnim);
@@ -103,25 +107,21 @@ public partial class MainWindow
         if (expanded)
         {
             left = p.X;
-            width = Math.Max(0, NavIndicatorCanvas.ActualWidth - p.X);
-            top = p.Y - 2;
-            height = btn.ActualHeight + 4;
-            NavIndicatorBody.CornerRadius = new CornerRadius(20, 0, 0, 20);
+            width = btn.ActualWidth;
+            top = p.Y;
+            height = btn.ActualHeight;
+            NavIndicatorBody.CornerRadius = new CornerRadius(6);
         }
         else
         {
-            // thu gọn (ảnh 38): vẫn là "lưỡi" nối vào tấm nội dung, đầu trái bo tròn quanh biểu tượng
+            // thu gọn: ô vuông bo góc quanh biểu tượng
             var size = Math.Min(44, Math.Max(btn.ActualHeight + 4, 36));
             left = p.X + (btn.ActualWidth - size) / 2;
-            width = Math.Max(0, NavIndicatorCanvas.ActualWidth - left);
+            width = size;
             top = p.Y + (btn.ActualHeight - size) / 2;
             height = size;
-            NavIndicatorBody.CornerRadius = new CornerRadius(size / 2, 0, 0, size / 2);
+            NavIndicatorBody.CornerRadius = new CornerRadius(6);
         }
-        NavFilletTop.Visibility = NavFilletBottom.Visibility = Visibility.Visible;
-        // ảnh 39: lưỡi nằm sát mép trên tấm nội dung thì góc lượn phía trên đè vào góc bo của tấm -> lộ mẩu thừa; khi đó bỏ góc lượn trên
-        var yInPanel = NavIndicatorCanvas.TranslatePoint(new Point(0, top), ContentPanel).Y;
-        if (yInPanel - 12 < 26) NavFilletTop.Visibility = Visibility.Collapsed;
         NavIndicator.BeginAnimation(Canvas.LeftProperty, null);
         NavIndicator.BeginAnimation(WidthProperty, null);
         Canvas.SetLeft(NavIndicator, left);

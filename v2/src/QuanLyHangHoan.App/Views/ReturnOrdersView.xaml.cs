@@ -18,6 +18,25 @@ public partial class ReturnOrdersView : UserControl
         ClickToCopy.Attach(OrdersGrid);
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) => TryReveal();
+        ApplyColumns();
+    }
+
+    /// <summary>Cột hiện ra: mặc định gọn (các cột chính), bấm "Đủ cột" thì thêm các cột còn lại. Tab Đã nhận đổi cột chờ thành ngày nhận.</summary>
+    private void ApplyColumns()
+    {
+        const int mainColumns = 8;
+        var all = ColumnsButton.Tag is not null;
+        for (var i = mainColumns; i < OrdersGrid.Columns.Count; i++) OrdersGrid.Columns[i].Visibility = all ? Visibility.Visible : Visibility.Collapsed;
+        var received = (DataContext as ReturnOrdersViewModel)?.Stage == ReturnOrdersViewModel.StageReceived;
+        RecvColumn.Visibility = received || all ? Visibility.Visible : Visibility.Collapsed;
+        WaitColumn.Visibility = received ? Visibility.Collapsed : Visibility.Visible;
+        ColumnsButton.Content = all ? "Ít cột" : "Đủ cột";
+    }
+
+    private void ColumnsButton_Click(object sender, RoutedEventArgs e)
+    {
+        ColumnsButton.Tag = ColumnsButton.Tag is null ? "all" : null;
+        ApplyColumns();
     }
 
     private void OnRevealRequested(ReturnOrderRowViewModel row)
@@ -42,6 +61,7 @@ public partial class ReturnOrdersView : UserControl
         {
             newVm.ClearSelectionRequested += OnClearSelectionRequested;
             newVm.RevealRequested += OnRevealRequested;
+            ApplyColumns();
             if (newVm.PendingReveal is not null) Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(TryReveal));
         }
 
@@ -71,6 +91,7 @@ public partial class ReturnOrdersView : UserControl
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(ReturnOrdersViewModel.Stage)) ApplyColumns();
         if (e.PropertyName == nameof(ReturnOrdersViewModel.VisibleOrders) && _savedScrollOffset is double offset && offset > 0)
         {
             _savedScrollOffset = null;

@@ -252,7 +252,7 @@
         </ScrollViewer>
 
         <!-- Footer -->
-        <Border Grid.Row="2" Background="#0F172A" Padding="18,9">
+        <Border Grid.Row="2" Background="#00332B" Padding="18,9">
             <TextBlock Text="{Binding StatusMessage}" Foreground="#E2E8F0" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
         </Border>
     </Grid>

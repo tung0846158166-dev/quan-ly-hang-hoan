@@ -9,70 +9,71 @@
 
     <!-- Sidebar (kính mờ: chuyển sắc xanh sáng ở trên -> navy đậm ở dưới) -->
     <SolidColorBrush x:Key="SidebarBgBrush" Color="Transparent" />
-    <SolidColorBrush x:Key="SidebarBorderBrush" Color="#405B85C7" />
+    <SolidColorBrush x:Key="SidebarBorderBrush" Color="#405FA893" />
     <LinearGradientBrush x:Key="SidebarCardBgBrush" StartPoint="0,0" EndPoint="0,1">
         <GradientStop Color="#40FFFFFF" Offset="0" />
         <GradientStop Color="#1AFFFFFF" Offset="1" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="SidebarHoverBrush" Color="#2EFFFFFF" />
-    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#0E1A35" />
-    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="SidebarTextBrush" Color="#E6EDF9" />
-    <SolidColorBrush x:Key="SidebarMutedBrush" Color="#9FB3D6" />
-    <SolidColorBrush x:Key="SidebarSectionBrush" Color="#8FA6CC" />
-    <SolidColorBrush x:Key="SidebarBadgeBgBrush" Color="#F59E0B" />
-    <SolidColorBrush x:Key="SidebarBadgeFgBrush" Color="#1A1203" />
+    <SolidColorBrush x:Key="SidebarActiveBrush" Color="#E6F5C8" />
+    <SolidColorBrush x:Key="TabLineBrush" Color="#E6F5C8" />
+    <SolidColorBrush x:Key="SidebarActiveFgBrush" Color="#00463C" />
+    <SolidColorBrush x:Key="SidebarTextBrush" Color="#EDF7F1" />
+    <SolidColorBrush x:Key="SidebarMutedBrush" Color="#B5D3C7" />
+    <SolidColorBrush x:Key="SidebarSectionBrush" Color="#A6C9BB" />
+    <SolidColorBrush x:Key="SidebarBadgeBgBrush" Color="#E6F5C8" />
+    <SolidColorBrush x:Key="SidebarBadgeFgBrush" Color="#00463C" />
 
     <LinearGradientBrush x:Key="FrameBgBrush" StartPoint="0,0" EndPoint="0.35,1">
-        <GradientStop Color="#FF2E5BAF" Offset="0" />
-        <GradientStop Color="#FF173468" Offset="0.35" />
-        <GradientStop Color="#FF0B1630" Offset="0.7" />
-        <GradientStop Color="#FF070B17" Offset="1" />
+        <GradientStop Color="#FF06352D" Offset="0" />
+        <GradientStop Color="#FF06352D" Offset="0.35" />
+        <GradientStop Color="#FF06352D" Offset="0.7" />
+        <GradientStop Color="#FF06352D" Offset="1" />
     </LinearGradientBrush>
 
     <!-- App & Surfaces (nền chuyển sắc đêm; thẻ bán trong suốt để thấy nền phía sau) -->
-    <SolidColorBrush x:Key="AppBgBrush" Color="#0E1A35" />
-    <SolidColorBrush x:Key="CardBgBrush" Color="#D9152446" />
-    <SolidColorBrush x:Key="SurfaceMutedBgBrush" Color="#CC1B2D55" />
-    <SolidColorBrush x:Key="SurfaceSubtleBgBrush" Color="#CC213663" />
-    <SolidColorBrush x:Key="BorderBrushLight" Color="#3D5B85C7" />
-    <SolidColorBrush x:Key="BorderBrushStrong" Color="#6683A6DB" />
+    <SolidColorBrush x:Key="AppBgBrush" Color="#0C1F1A" />
+    <SolidColorBrush x:Key="CardBgBrush" Color="#D9142E27" />
+    <SolidColorBrush x:Key="SurfaceMutedBgBrush" Color="#CC1A3830" />
+    <SolidColorBrush x:Key="SurfaceSubtleBgBrush" Color="#CC20443A" />
+    <SolidColorBrush x:Key="BorderBrushLight" Color="#3D5FA893" />
+    <SolidColorBrush x:Key="BorderBrushStrong" Color="#6685C2AF" />
 
     <!-- Text / Ink -->
-    <SolidColorBrush x:Key="InkPrimaryBrush" Color="#F4F7FD" />
-    <SolidColorBrush x:Key="InkSecondaryBrush" Color="#CDD9EE" />
-    <SolidColorBrush x:Key="InkTertiaryBrush" Color="#E3EAF7" />
-    <SolidColorBrush x:Key="InkMutedBrush" Color="#9FB3D6" />
-    <SolidColorBrush x:Key="InkSubtleBrush" Color="#7088B3" />
+    <SolidColorBrush x:Key="InkPrimaryBrush" Color="#F2F8F5" />
+    <SolidColorBrush x:Key="InkSecondaryBrush" Color="#CFE0D8" />
+    <SolidColorBrush x:Key="InkTertiaryBrush" Color="#E2EEE8" />
+    <SolidColorBrush x:Key="InkMutedBrush" Color="#A3BDB2" />
+    <SolidColorBrush x:Key="InkSubtleBrush" Color="#7F9C90" />
     <SolidColorBrush x:Key="AccentOrangeBrush" Color="#F59E0B" />
     <!-- Đơn hoàn MỘT PHẦN: sản phẩm đã hoàn (nhấn) và sản phẩm không hoàn (xám, vẫn đọc được) -->
     <SolidColorBrush x:Key="ItemReturnedBrush" Color="#FDBA74" />
     <SolidColorBrush x:Key="ItemReturnedBgBrush" Color="#5A3413" />
     <SolidColorBrush x:Key="ItemNotReturnedBrush" Color="#8C9DBD" />
-    <SolidColorBrush x:Key="AccentBlueBrush" Color="#60A5FA" />
-    <SolidColorBrush x:Key="AccentBarBlueBrush" Color="#7DB5FF" />
+    <SolidColorBrush x:Key="AccentBlueBrush" Color="#7FD3B8" />
+    <SolidColorBrush x:Key="AccentBarBlueBrush" Color="#8EDCC3" />
 
     <!-- Inputs & Buttons (viên thuốc kính mờ) -->
-    <SolidColorBrush x:Key="InputBgBrush" Color="#B30E1A36" />
-    <SolidColorBrush x:Key="InputBorderBrush" Color="#4D6E97D1" />
-    <SolidColorBrush x:Key="SearchBoxBgBrush" Color="#990E1A36" />
-    <SolidColorBrush x:Key="SearchBoxBorderBrush" Color="#665B85C7" />
-    <SolidColorBrush x:Key="SearchBoxPlaceholderBrush" Color="#9FB3D6" />
-    <SolidColorBrush x:Key="PillBgBrush" Color="#4D213663" />
-    <SolidColorBrush x:Key="PillFgBrush" Color="#E3EAF7" />
-    <SolidColorBrush x:Key="PillBorderBrush" Color="#4D6E97D1" />
-    <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#3B76E8" />
+    <SolidColorBrush x:Key="InputBgBrush" Color="#B30B1D18" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#4D72B5A1" />
+    <SolidColorBrush x:Key="SearchBoxBgBrush" Color="#990B1D18" />
+    <SolidColorBrush x:Key="SearchBoxBorderBrush" Color="#665FA893" />
+    <SolidColorBrush x:Key="SearchBoxPlaceholderBrush" Color="#A3BDB2" />
+    <SolidColorBrush x:Key="PillBgBrush" Color="#4D20443A" />
+    <SolidColorBrush x:Key="PillFgBrush" Color="#E2EEE8" />
+    <SolidColorBrush x:Key="PillBorderBrush" Color="#4D72B5A1" />
+    <SolidColorBrush x:Key="PrimaryBtnBgBrush" Color="#1B7F69" />
     <SolidColorBrush x:Key="PrimaryBtnFgBrush" Color="#FFFFFF" />
 
     <!-- DataGrid -->
-    <SolidColorBrush x:Key="DataGridBgBrush" Color="#B3111D3A" />
-    <SolidColorBrush x:Key="DataGridRowBgBrush" Color="#111D3A" />
-    <SolidColorBrush x:Key="DataGridAltRowBgBrush" Color="#142243" />
-    <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#0C1631" />
-    <SolidColorBrush x:Key="DataGridHeaderFgBrush" Color="#E3EAF7" />
-    <SolidColorBrush x:Key="DataGridHeaderBorderBrush" Color="#2A4170" />
-    <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#1E3159" />
-    <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#2F5AA6" />
+    <SolidColorBrush x:Key="DataGridBgBrush" Color="#B310261F" />
+    <SolidColorBrush x:Key="DataGridRowBgBrush" Color="#10261F" />
+    <SolidColorBrush x:Key="DataGridAltRowBgBrush" Color="#132C25" />
+    <SolidColorBrush x:Key="DataGridHeaderBgBrush" Color="#0B1D18" />
+    <SolidColorBrush x:Key="DataGridHeaderFgBrush" Color="#E2EEE8" />
+    <SolidColorBrush x:Key="DataGridHeaderBorderBrush" Color="#2C5347" />
+    <SolidColorBrush x:Key="DataGridGridLinesBrush" Color="#1E3F35" />
+    <SolidColorBrush x:Key="DataGridSelectedBgBrush" Color="#1F6B58" />
     <SolidColorBrush x:Key="DataGridSelectedFgBrush" Color="#FFFFFF" />
 
     <!-- Alerts & Status (giữ ý nghĩa đỏ/vàng/xanh; đọc rõ trên nền navy) -->
@@ -120,9 +121,9 @@
     <SolidColorBrush x:Key="TikTokBadgeBgBrush" Color="#2A4170" />
     <SolidColorBrush x:Key="TikTokBadgeFgBrush" Color="#F4F7FD" />
 
-    <SolidColorBrush x:Key="NeutralBadgeBgBrush" Color="#4D213663" />
-    <SolidColorBrush x:Key="NeutralBadgeBorderBrush" Color="#4D6E97D1" />
-    <SolidColorBrush x:Key="NeutralBadgeFgBrush" Color="#CDD9EE" />
+    <SolidColorBrush x:Key="NeutralBadgeBgBrush" Color="#4D20443A" />
+    <SolidColorBrush x:Key="NeutralBadgeBorderBrush" Color="#4D72B5A1" />
+    <SolidColorBrush x:Key="NeutralBadgeFgBrush" Color="#CFE0D8" />
     <SolidColorBrush x:Key="SafeBadgeBgBrush" Color="#1A3D66" />
     <SolidColorBrush x:Key="SafeBadgeFgBrush" Color="#93D3FF" />
 
@@ -141,5 +142,5 @@
         <GradientStop Color="#66A9C4F2" Offset="0" />
         <GradientStop Color="#1A5B85C7" Offset="1" />
     </LinearGradientBrush>
-    <SolidColorBrush x:Key="DataGridHoverBgBrush" Color="#1F3A6B" />
+    <SolidColorBrush x:Key="DataGridHoverBgBrush" Color="#1D463A" />
 </ResourceDictionary>

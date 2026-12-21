@@ -42,9 +42,9 @@ public class T038SmokeBigDataTests
                 window.Show();
                 WpfTestHost.PumpDispatcher();
                 var big = d.GetReturnOrders(4_700);       // cỡ dữ liệu thật của chủ dự án (≈4.700 đơn)
-                vm.ShopeeReturnVm.LoadOrders(big, Now);
-                vm.ShopeeCancelledVm.LoadOrders(big, Now);
-                vm.TikTokReturnVm.LoadOrders(big, Now);
+                vm.ReturnsVm.LoadOrders(big, Now);
+                vm.ReturnsVm.LoadOrders(big, Now);
+                vm.ReturnsVm.LoadOrders(big, Now);
                 vm.ArchivedOrdersVm.LoadOrders(big.Take(1500).ToList());
                 vm.DeletedOrdersVm.LoadOrders(big.Take(400).Select((o, i) => new DeletedOrderRecord
                     { OrderId = o.OrderId, Track = o.Track, Platform = o.Platform, DeletedFrom = i % 2 == 0 ? "Bảng chính" : "Kho lưu trữ", DeletedAt = "20/11/2026 09:00" }).ToList());

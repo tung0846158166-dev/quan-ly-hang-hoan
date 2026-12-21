@@ -12,6 +12,9 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var summary = DashboardSummary()
+    // tính ở nền khi danh sách đơn đổi: trước đây duyệt cả nghìn đơn mỗi lần màn hình vẽ lại
+    @State private var recentComplaints: [OrderRow] = []
+    @State private var processingComplaints = 0
     @State private var productStats = ProductStatsSummary()
     @State private var productDateRange: ProductDateRange = .all
     @State private var productFilteredRows: [OrderRow] = []
@@ -46,6 +49,12 @@ struct HomeView: View {
         }.value
         guard !Task.isCancelled else { return }
         summary = next
+        let complaints = await Task.detached(priority: .userInitiated) {
+            (CloudOps.recentComplaints(rowsSnapshot, limit: 3), rowsSnapshot.filter { $0.kn == "Đang xử lý" }.count)
+        }.value
+        guard !Task.isCancelled else { return }
+        recentComplaints = complaints.0
+        processingComplaints = complaints.1
         let result = await Task.detached(priority: .userInitiated) { () -> (DashboardSummary, ProductStatsSummary, [OrderRow], Bool) in
             let datesAvailable = ProductMetrics.hasAnyDate(rows: rowsSnapshot)
             let activeRange: ProductDateRange = datesAvailable ? selectedRange : .all
@@ -628,8 +637,8 @@ struct HomeView: View {
 
     // MARK: - Khiếu nại gần nhất (chủ dự án 27/11/2026): 3 đơn mới nhất, bấm để xem chi tiết; nút mở bảng Khiếu nại
     private var complaintsCard: some View {
-        let recent = CloudOps.recentComplaints(store.rows, limit: 3)
-        let processing = store.rows.filter { $0.kn == "Đang xử lý" }.count
+        let recent = recentComplaints
+        let processing = processingComplaints
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 SectionTitleRow(

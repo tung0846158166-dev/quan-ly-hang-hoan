@@ -1,0 +1,447 @@
+{
+  "description": "Bộ ca thử chung nhận mã phụ, do C# sinh (GoldenMatchVectorsTests). Dữ liệu giả.",
+  "orderId": "DEMO-1",
+  "catalog": [
+    {
+      "main": "ALFA",
+      "sub": "ALFA_Nau_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Len Demo/ ALFA Nam Nữ"
+    },
+    {
+      "main": "ALFA",
+      "sub": "ALFA_Nauthuong_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Len Demo/ ALFA Nam Nữ"
+    },
+    {
+      "main": "BETA",
+      "sub": "BETA_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Hoodie Demo/ BETA"
+    },
+    {
+      "main": "URBAN",
+      "sub": "URBAN_Nau_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ URBAN"
+    },
+    {
+      "main": "URBAN",
+      "sub": "URBAN_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ URBAN"
+    },
+    {
+      "main": "STRIPES",
+      "sub": "Stripes_Nau_L",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ STRIPES"
+    },
+    {
+      "main": "STRIPES",
+      "sub": "Stripes_Xam_M",
+      "color": "sắc: Xám",
+      "size": "M",
+      "name": "Áo Polo Demo/ STRIPES"
+    },
+    {
+      "main": "STRIPES",
+      "sub": "Stripes_Xam_L",
+      "color": "Xám",
+      "size": "L",
+      "name": "Áo Polo Demo/ STRIPES"
+    },
+    {
+      "main": "MORI",
+      "sub": "MORI_NauMori_L",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ MORI"
+    },
+    {
+      "main": "Altic",
+      "sub": "Altic_M",
+      "color": "",
+      "size": "",
+      "name": "Quần Demo/ ALTIC"
+    },
+    {
+      "main": "Altic",
+      "sub": "Altic_L",
+      "color": "",
+      "size": "",
+      "name": "Quần Demo/ ALTIC"
+    },
+    {
+      "main": "PLAIN",
+      "sub": "PLAIN_M_Trang",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ PLAIN"
+    },
+    {
+      "main": "PLAIN",
+      "sub": "PLAIN_M_XanhThan",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ PLAIN"
+    },
+    {
+      "main": "SET",
+      "sub": "SET_BeKem_duoi58kg",
+      "color": "",
+      "size": "",
+      "name": "Áo Set Demo/ SET"
+    },
+    {
+      "main": "DOI",
+      "sub": "DOI_Do_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Sweater Demo/ DOI"
+    },
+    {
+      "main": "DOI2",
+      "sub": "DOI2_Do_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Sweater Demo/ DOI"
+    }
+  ],
+  "cases": [
+    {
+      "item": {
+        "product": "[ DEAL ] Áo Polo Len Demo/ ALFA Nam Nữ",
+        "color": "Nâu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nauthuong_M",
+      "key": "aopololendemoalfanamnu|nau|m|",
+      "alias": "aopololendemoalfanamnu|nau|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Len Demo/ ALFA Nam Nữ",
+        "color": "Nâu - Premium Cao Cấp",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nau_M",
+      "key": "aopololendemoalfanamnu|nau|m|p",
+      "alias": "aopololendemoalfanamnu|nau|m|p"
+    },
+    {
+      "item": {
+        "product": "ALFA",
+        "color": "Nâu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nauthuong_M",
+      "key": "alfa|nau|m|",
+      "alias": "alfa|nau|m|"
+    },
+    {
+      "item": {
+        "product": "alfa",
+        "color": "nâu",
+        "size": "m",
+        "sku": ""
+      },
+      "sub": "ALFA_Nauthuong_M",
+      "key": "alfa|nau|m|",
+      "alias": "alfa|nau|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Len Demo/ ALFA Nam Nữ",
+        "color": "Đỏ",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aopololendemoalfanamnu|do|m|",
+      "alias": "aopololendemoalfanamnu|do|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Len Demo/ ALFA Nam Nữ",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aopololendemoalfanamnu|||",
+      "alias": "DEMO-1|aopololendemoalfanamnu|||"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Len Demo/ ALFA Nam Nữ - Premium Cao Cấp",
+        "color": "Nâu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nau_M",
+      "key": "aopololendemoalfanamnu|nau|m|p",
+      "alias": "aopololendemoalfanamnu|nau|m|p"
+    },
+    {
+      "item": {
+        "product": "\uD835\uDC0B\uD835\uDC1A\uD835\uDC2F\uD835\uDC22 Áo Hoodie Demo/ BETA",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "laviaohoodiedemobeta|den|m|",
+      "alias": "laviaohoodiedemobeta|den|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo/ BETA",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aopolodemobeta|den|m|",
+      "alias": "aopolodemobeta|den|m|"
+    },
+    {
+      "item": {
+        "product": "tên lạ",
+        "color": "màu lạ",
+        "size": "M",
+        "sku": "beta_den_m"
+      },
+      "sub": "BETA_Den_M",
+      "key": "tenla|maula|m|",
+      "alias": "tenla|maula|m|"
+    },
+    {
+      "item": {
+        "product": "tên lạ",
+        "color": "",
+        "size": "",
+        "sku": "KHONG_CO"
+      },
+      "sub": null,
+      "key": "tenla|||",
+      "alias": "tenla|||"
+    },
+    {
+      "item": {
+        "product": "URBAN",
+        "color": "Nâu Urban",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "URBAN_Nau_M",
+      "key": "urban|nauurban|m|",
+      "alias": "urban|nauurban|m|"
+    },
+    {
+      "item": {
+        "product": "URBAN",
+        "color": "Đen Urban",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "URBAN_Den_M",
+      "key": "urban|denurban|m|",
+      "alias": "urban|denurban|m|"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Nâu Mori",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": "MORI_NauMori_L",
+      "key": "stripes|naumori|l|",
+      "alias": "stripes|naumori|l|"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Nâu",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": "Stripes_Nau_L",
+      "key": "stripes|nau|l|",
+      "alias": "stripes|nau|l|"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Xám",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_M",
+      "key": "stripes|xam|m|",
+      "alias": "stripes|xam|m|"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Xám Đậm",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "stripes|xamdam|m|",
+      "alias": "stripes|xamdam|m|"
+    },
+    {
+      "item": {
+        "product": "ALTIC",
+        "color": "Be",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "Altic_M",
+      "key": "altic|be|m|",
+      "alias": "altic|be|m|"
+    },
+    {
+      "item": {
+        "product": "Quần Demo/ ALTIC",
+        "color": "Trắng kem",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": "Altic_L",
+      "key": "quandemoaltic|trangkem|l|",
+      "alias": "quandemoaltic|trangkem|l|"
+    },
+    {
+      "item": {
+        "product": "ALTIC",
+        "color": "Be",
+        "size": "XXL",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "altic|be|xxl|",
+      "alias": "altic|be|xxl|"
+    },
+    {
+      "item": {
+        "product": "PLAIN",
+        "color": "Trắng",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "PLAIN_M_Trang",
+      "key": "plain|trang|m|",
+      "alias": "plain|trang|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo/ PLAIN",
+        "color": "Xanh Than",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "PLAIN_M_XanhThan",
+      "key": "aopolodemoplain|xanhthan|m|",
+      "alias": "aopolodemoplain|xanhthan|m|"
+    },
+    {
+      "item": {
+        "product": "SET",
+        "color": "Be Kem",
+        "size": "dưới58kg",
+        "sku": ""
+      },
+      "sub": "SET_BeKem_duoi58kg",
+      "key": "set|bekem|duoi58kg|",
+      "alias": "set|bekem|duoi58kg|"
+    },
+    {
+      "item": {
+        "product": "Áo Sweater Demo/ DOI",
+        "color": "Đỏ",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aosweaterdemodoi|do|m|",
+      "alias": "aosweaterdemodoi|do|m|"
+    },
+    {
+      "item": {
+        "product": "DOI",
+        "color": "Đỏ",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "DOI_Do_M",
+      "key": "doi|do|m|",
+      "alias": "doi|do|m|"
+    },
+    {
+      "item": {
+        "product": "Sản phẩm không liên quan",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "sanphamkhonglienquan|den|m|",
+      "alias": "sanphamkhonglienquan|den|m|"
+    }
+  ],
+  "aliases": {
+    "stripes|xamdam|m|": "Stripes_Xam_M"
+  },
+  "siblings": [
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Xám Đậm",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_L"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Xám Đậm",
+        "size": "XL",
+        "sku": ""
+      },
+      "sub": null
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Nâu",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": null
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Xám Đậm - Premium",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": null
+    }
+  ]
+}

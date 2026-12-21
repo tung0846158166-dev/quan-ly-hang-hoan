@@ -79,6 +79,9 @@ struct ScanView: View {
                     VStack(spacing: Theme.cardSpacing) {
                         topHeader
                         cameraSection(height: camHeight)
+                        if let card = engine.returnCard {
+                            ReturnShelfCard(view: card)
+                        }
                         if let n = engine.scanProducts {
                             ScanProductCard(notice: n) { engine.scanProducts = nil }
                         }

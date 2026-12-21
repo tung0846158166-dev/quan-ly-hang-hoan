@@ -6,6 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
 import { resolve } from "../../core/src/tracking";
 import { Db, SCHEMA, type Row } from "./db";
+import { StockError, StockLedger } from "./stock";
 import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, DEFECTS, parseParcel, sha256Hex, type Parcel } from "./parcel";
 import { returnWatchEligible } from "./returnwatch";
 import { applyImport, type MOrder, type OtherEntry } from "../../core/src/merge";
@@ -17,7 +18,7 @@ import type { Env } from "./index";
 const DAY_MS = 86_400_000;
 const LIMITS = { requests: 100_000, rowsWritten: 100_000, rowsRead: 5_000_000 };
 /** Đổi khi SCHEMA/nâng cấp lược đồ đổi: lần khởi động sau sẽ chạy lại migrate(). */
-const SCHEMA_VERSION = "2026-11-26.5";
+const SCHEMA_VERSION = "2026-11-26.5-stock";
 
 /** Lỗi Cloudflare khi hết lượt ghi Durable Object (gói miễn phí). */
 export function isWriteQuotaError(e: unknown): boolean {
@@ -148,6 +149,8 @@ export class ShopDO extends DurableObject<Env> {
       if (m === "POST" && path === "/import/sheet") return this.importSheet(await this.body(req));
       if (m === "GET" && path === "/import/issues") return this.importIssues();
     }
+    // đơn bán để trừ kho: script Sheet (khóa nhập) hoặc thiết bị đã ghép
+    if (m === "POST" && path === "/stock/sales") { this.authImport(req); return this.stockWrite(await this.body(req), (ledger, body) => ledger.sales(body, Date.now())); }
     if (m === "GET" && path === "/ws") return this.upgradeWs(req, url);
 
     // ---- cần token thiết bị
@@ -157,6 +160,15 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/devices") return this.listDevices(dev);
     if (m === "DELETE" && path.startsWith("/devices/")) return this.revokeDevice(dev, decodeURIComponent(path.slice("/devices/".length)));
     if (m === "GET" && path === "/sync") return this.sync(url);
+    if (m === "GET" && path === "/stock") return json(new StockLedger(this.db).snapshot());
+    if (m === "GET" && path === "/stock/skus") return json(new StockLedger(this.db).skus());
+    if (m === "GET" && path === "/stock/decisions") return json(new StockLedger(this.db).decisions(Number(url.searchParams.get("since")) || 0));
+    if (m === "GET" && path === "/stock/return") {
+      try { return json(new StockLedger(this.db).returnOf(url.searchParams.get("parcelId") ?? "")); }
+      catch (e) { if (e instanceof StockError) return fail(422, "invalid", e.message); throw e; }
+    }
+    if (m === "PUT" && path === "/stock/catalog") { this.requireOwner(dev); return this.stockWrite(await this.body(req), (ledger, body) => ledger.setCatalog(body, Date.now())); }
+    if (m === "POST" && path === "/stock/ops") return this.stockOps(await this.body(req), dev);
     if (m === "POST" && path === "/ops") return this.ops(await this.body(req), dev);
     if (m === "GET" && path === "/quota") return json(this.quotaSnapshot(true));
     if (m === "GET" && path === "/import/log") return this.importLog();
@@ -178,6 +190,37 @@ export class ShopDO extends DurableObject<Env> {
     const ph = /^\/parcels\/([^/]+)\/history$/.exec(path);
     if (m === "GET" && ph) return this.parcelHistory(decodeURIComponent(ph[1] as string));
     return fail(404, "not_found", "Không có đường dẫn này.");
+  }
+
+  /** Một thay đổi sổ kho: trọn vẹn hoặc không gì cả. */
+  private stockWrite(body: Record<string, unknown>, work: (ledger: StockLedger, body: Record<string, unknown>) => unknown): Response {
+    try { return json(this.ctx.storage.transactionSync(() => work(new StockLedger(this.db), body))); }
+    catch (e) { if (e instanceof StockError) return fail(422, "invalid", e.message); throw e; }
+  }
+
+  /** Thao tác kho từ điện thoại / máy tính. Gửi lại cùng opId trả đúng kết quả cũ, không làm lần hai; thao tác bị từ chối không ghi gì. */
+  private stockOps(body: Record<string, unknown>, dev: Device): Response {
+    const ops = body.ops;
+    if (!Array.isArray(ops) || ops.length === 0 || ops.length > 50) return fail(422, "invalid", "Cần từ 1 đến 50 thao tác.");
+    const ledger = new StockLedger(this.db);
+    const results = ops.map((raw: unknown) => {
+      const op = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+      const opId = typeof op.opId === "string" ? op.opId : "";
+      if (opId.length < 8 || opId.length > 80) return { opId, ok: false, message: "Thiếu opId." };
+      const done = this.db.first<Row>("SELECT result FROM ops_done WHERE op_id = ?", "stock:" + opId);
+      if (done) return JSON.parse(String(done.result));
+      try {
+        return this.ctx.storage.transactionSync(() => {
+          const result = { opId, ok: true, ...ledger.apply(op, dev.deviceId + ":" + opId, Date.now()) };
+          this.db.run("INSERT INTO ops_done(op_id, result, at) VALUES (?, ?, ?)", "stock:" + opId, JSON.stringify(result), Date.now());
+          return result;
+        });
+      } catch (e) {
+        if (e instanceof StockError) return { opId, ok: false, message: e.message };
+        throw e;
+      }
+    });
+    return json({ results });
   }
 
   private async body(req: Request): Promise<Record<string, unknown>> {

@@ -171,6 +171,11 @@ public final class CloudAPI {
         return obj
     }
 
+    /// GET trả đối tượng JSON (phần mở rộng trong module, vd. sổ kho).
+    func getJSON(_ path: String) async throws -> [String: Any] {
+        try await json("GET", path)
+    }
+
     /// POST JSON, trả đối tượng JSON (dùng cho các phần mở rộng trong module, vd. nạp Salework).
     func postJSON(_ path: String, body: [String: Any]) async throws -> [String: Any] {
         try await json("POST", path, body: body)

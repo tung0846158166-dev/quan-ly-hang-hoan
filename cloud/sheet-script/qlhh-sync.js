@@ -22,6 +22,7 @@ function qlhhProps_() {
     tabs: p.getProperty("QLHH_TABS") || "",
     maxDays: p.getProperty("QLHH_MAX_DAYS") || "",
     skipTypes: p.getProperty("QLHH_SKIP_TYPES"),
+    stock: p.getProperty("QLHH_STOCK") === "true",
     onlyReturns: (p.getProperty("QLHH_ONLY_RETURNS") || "true") !== "false",
     sheetId: qlhhSheetId_(p.getProperty("QLHH_SHEET_ID") || ""),
   };
@@ -152,7 +153,7 @@ function qlhhSheets_(ss, cfg) {
   var wanted = cfg.tabs ? cfg.tabs.split(/[,;]/).map(function (s) { return QLHH.key(s); }).filter(function (s) { return s; }) : null;
   return all.filter(function (sh) {
     var n = sh.getName();
-    if (n === QLHH_STATE_SHEET) return false;
+    if (n === QLHH_STATE_SHEET || n === QLHH_STOCK_STATE) return false;
     if (QLHH.key(n) === QLHH.key(QLHH.TRACK_TAB_NAME)) return true;   // tab ẩn "Vận đơn huỷ" luôn đọc nếu có
     return wanted ? wanted.indexOf(QLHH.key(n)) >= 0 : n.charAt(0) !== "_";
   });
@@ -263,12 +264,82 @@ function qlhhSyncToCloud(full) {
   }
 }
 
+// ---- Trừ kho: gửi các dòng tab "Đơn hàng" lên sổ kho. Chỉ lấy mã đơn, trạng thái, số lượng, mã sản phẩm / phân loại, ngày đặt.
+var QLHH_STOCK_STATE = "_qlhh_stock";
+var QLHH_STOCK_BATCH = 500;
+
+/** "2026-11-23 10:05", "23/11/2026" hoặc "10:05 23/11/2026" (giờ Việt Nam) -> mili-giây thật; không đọc được thì null. */
+function qlhhOrderTime_(v) {
+  var s = String(v || "").trim(), d = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/), y, mo, day;
+  if (d) { y = +d[1]; mo = +d[2]; day = +d[3]; }
+  else { d = s.match(/(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})/); if (!d) return null; day = +d[1]; mo = +d[2]; y = +d[3]; }
+  var t = s.match(/(\d{1,2}):(\d{2})/);
+  return Date.UTC(y, mo - 1, day, t ? +t[1] : 0, t ? +t[2] : 0) - 7 * 3600000;
+}
+
+function qlhhSaleLines_(values) {
+  var matrix = values.map(qlhhTrimRow_), lines = {};
+  for (var h = 0; h < matrix.length; h++) {
+    var keys = matrix[h].map(qlhhNormHeader_);
+    var at = {};
+    ["madon", "trangthai", "sl", "masp", "maphanloai", "ngaydat"].forEach(function (k) { at[k] = keys.indexOf(k); });
+    if (at.madon < 0 || at.trangthai < 0 || at.sl < 0 || at.masp < 0) continue;
+    for (var r = h + 1; r < matrix.length; r++) {
+      var get = function (k) { return at[k] >= 0 && at[k] < matrix[r].length ? String(matrix[r][at[k]]).trim() : ""; };
+      var order = get("madon"), item = get("masp"), qty = Number(get("sl").replace(/[.,](?=\d{3}\b)/g, ""));
+      if (!order || !item || !(qty > 0) || Math.floor(qty) !== qty) continue;
+      var variant = item + ":" + (get("maphanloai") || "0"), k = order + "|" + variant;
+      if (lines[k]) lines[k].qty += qty;
+      else lines[k] = { orderId: order, variantId: variant, qty: qty, status: get("trangthai"), createdAt: qlhhOrderTime_(get("ngaydat")) };
+    }
+    break;
+  }
+  return lines;
+}
+
+/** Gửi các dòng đơn đã đổi. Cloud chưa có bảng mã kho thì báo lỗi và không lưu dấu, lần sau gửi lại. */
+function qlhhSyncStock() {
+  var cfg = qlhhProps_();
+  if (!cfg.url || !cfg.key) return "chưa cấu hình";
+  if (!cfg.stock) return "trừ kho đang tắt";   // bật bằng thuộc tính tập lệnh QLHH_STOCK = true
+  var src = qlhhSources_(cfg);
+  var tab = src.source.getSheets().filter(function (s) { return qlhhNormHeader_(s.getName()) === "donhang"; })[0];
+  if (!tab) return "không có tab Đơn hàng";
+  var sheet = src.stateBook.getSheetByName(QLHH_STOCK_STATE);
+  if (!sheet) { sheet = src.stateBook.insertSheet(QLHH_STOCK_STATE); sheet.hideSheet(); }
+  var state = qlhhLoadState_(sheet), lines = qlhhSaleLines_(tab.getDataRange().getDisplayValues());
+  var changed = Object.keys(lines).map(function (k) { return { k: k, h: qlhhHash_(lines[k]), line: lines[k] }; })
+    .filter(function (x) { return state[x.k] !== x.h; });
+  var sent = 0, deducted = 0, unknown = [];
+  for (var i = 0; i < changed.length; i += QLHH_STOCK_BATCH) {
+    var batch = changed.slice(i, i + QLHH_STOCK_BATCH);
+    var res = UrlFetchApp.fetch(cfg.url + "/v1/stock/sales", {
+      method: "post", contentType: "application/json; charset=utf-8", muteHttpExceptions: true,
+      headers: { "X-Import-Key": cfg.key }, payload: JSON.stringify({ lines: batch.map(function (x) { return x.line; }) }),
+    });
+    if (res.getResponseCode() !== 200) { console.log("QLHH kho: dừng, cloud báo lỗi " + res.getResponseCode()); break; }
+    var r = JSON.parse(res.getContentText());
+    deducted += r.deducted || 0;
+    (r.unknownStatus || []).forEach(function (s) { if (unknown.indexOf(s) < 0) unknown.push(s); });
+    batch.forEach(function (x) { state[x.k] = x.h; });
+    sent += batch.length;
+  }
+  Object.keys(state).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(lines, k)) delete state[k]; });
+  qlhhSaveState_(sheet, state);
+  var note = "QLHH kho: gửi " + sent + "/" + changed.length + " dòng đơn đổi, trừ " + deducted + " cái" +
+    (unknown.length ? "; trạng thái lạ (không trừ): " + unknown.join(", ") : "") + ".";
+  console.log(note);
+  return note;
+}
+
 /** Trigger mỗi 5 phút. Ban đêm (0h-7h giờ VN) chỉ chạy mỗi 30 phút để đỡ tốn hạn mức. */
 function qlhhTimerSync() {
   var h = Number(Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "H"));
   var m = Number(Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "m"));
   if (h < 7 && m % 30 >= 5) return;
   qlhhSyncToCloud(false);
+  // phần kho lỗi thì không được làm hỏng việc đồng bộ hàng hoàn ở trên
+  try { qlhhSyncStock(); } catch (e) { console.log("QLHH kho: " + e.message); }
 }
 
 /** Trigger mỗi đêm: đối soát đầy đủ (gửi lại mọi kiện; cloud chỉ ghi kiện thật sự đổi). */

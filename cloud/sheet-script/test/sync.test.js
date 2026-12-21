@@ -27,13 +27,13 @@ function fakeSheet(name, values) {
   return s;
 }
 
-function env(tabValues) {
+function env(tabValues, props = {}) {
   const sheets = Object.entries(tabValues).map(([n, v]) => fakeSheet(n, v));
   const logs = [], posts = [];
   let respond = () => ({ code: 200, body: { added: 0, updated: 0, ambiguous: [], skippedDeleted: 0 } });
   const ctx = {
     console: { log: (m) => logs.push(String(m)) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ QLHH_CLOUD_URL: "https://x.example/v1/", QLHH_IMPORT_KEY: KEY })[k] || null }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => ({ QLHH_CLOUD_URL: "https://x.example/v1/", QLHH_IMPORT_KEY: KEY, ...props })[k] || null }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ({
       getSheets: () => sheets, getSheetByName: (n) => sheets.find((s) => s.name === n) || null,
       insertSheet: (n) => { const s = fakeSheet(n, []); sheets.push(s); return s; },
@@ -76,6 +76,28 @@ t("gửi mọi kiện lần đầu, đúng địa chỉ + khóa ở header, khô
   assert.ok(!e.logs.join("\n").includes(KEY), "khóa lộ trong nhật ký");
   const st = e.sheets.find((s) => s.name === "_qlhh_state");
   assert.ok(st && st.hidden && st.values.length === 121);
+});
+
+t("trừ kho: chỉ gửi cột cần thiết của tab Đơn hàng, chỉ dòng đã đổi; cloud báo lỗi thì lần sau gửi lại", () => {
+  const head = ["Mã đơn", "Trạng thái", "SL", "Mã SP", "Mã phân loại", "Ngày đặt", "Tên người nhận"];
+  const e = env({ "Đơn hàng": [head, ["SP1", "Đang giao", "2", "11", "22", "2026-11-23 10:00", "Nguyễn Văn Giả"], ["SP1", "Đang giao", "1", "11", "22", "2026-11-23 10:00", "x"], ["SP2", "Chờ lấy hàng", "1", "11", "", "23/11/2026", "x"]] }, { QLHH_STOCK: "true" });
+  const off = env({ "Đơn hàng": [head, ["SP1", "Đang giao", "1", "11", "22", "2026-11-23 10:00", "x"]] });
+  off.ctx.qlhhSyncStock();
+  assert.strictEqual(off.posts.length, 0, "chưa bật thì không gửi đơn bán");
+  e.setRespond(() => ({ code: 422, body: {} }));
+  e.ctx.qlhhSyncStock();
+  e.setRespond(() => ({ code: 200, body: { deducted: 3, unknownStatus: [] } }));
+  e.posts.length = 0;
+  e.ctx.qlhhSyncStock();
+  assert.strictEqual(e.posts[0].url, "https://x.example/v1/stock/sales");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(e.posts[0].body.lines)), [
+    { orderId: "SP1", variantId: "11:22", qty: 3, status: "Đang giao", createdAt: Date.UTC(2026, 10, 23, 3, 0) },
+    { orderId: "SP2", variantId: "11:0", qty: 1, status: "Chờ lấy hàng", createdAt: Date.UTC(2026, 10, 22, 17, 0) },
+  ]);
+  assert.ok(!JSON.stringify(e.posts).includes("Giả"), "lọt dữ liệu cá nhân");
+  e.posts.length = 0;
+  e.ctx.qlhhSyncStock();
+  assert.strictEqual(e.posts.length, 0);
 });
 
 t("lần sau chỉ gửi kiện đổi; đối soát đêm gửi lại tất cả", () => {

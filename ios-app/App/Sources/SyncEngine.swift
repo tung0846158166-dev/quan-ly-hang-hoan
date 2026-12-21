@@ -65,6 +65,9 @@ final class SyncEngine: ObservableObject {
     @Published var banner: Banner?
     /// Sản phẩm của lượt quét vừa xong (nhận / quét trùng); giữ tới lượt quét sau hoặc khi người dùng đóng.
     @Published var scanProducts: ScanProductNotice?
+    /// hàng hoàn vừa quét còn chờ cho vào kệ
+    @Published var returnCard: CloudReturnView?
+    private var returnCodeList: [CloudSku] = []
     /// Gợi ý AI mới nhất từ cloud (hiện ở đầu tab Thông báo).
     @Published var aiDigest: CloudAIDigest?
     var digestCheckedAt = Date.distantPast
@@ -1451,6 +1454,43 @@ extension SyncEngine {
 
     // MARK: quét qua cloud
 
+    // ---- hàng hoàn vào kệ (tách khỏi luồng quét: lỗi ở đây không ảnh hưởng việc nhận hàng)
+    private func loadReturnCard(parcelId: String, requestId: String) async {
+        guard let api = cloud.currentAPI, let view = try? await api.stockReturn(parcelId: parcelId) else { return }
+        // đã quét mã khác trong lúc chờ thì thôi
+        guard items.first(where: { $0.kind == .returnScan })?.requestId == requestId else { return }
+        returnCard = view.needsAttention ? view : nil
+    }
+
+    func decideReturn(sub: String, outcome: String) async {
+        guard let api = cloud.currentAPI, let card = returnCard else { return }
+        do {
+            try await api.stockOp(["type": "returnIn", "parcelId": card.parcelId, "sub": sub, "outcome": outcome])
+            let view = try await api.stockReturn(parcelId: card.parcelId)
+            if returnCard?.parcelId == card.parcelId { returnCard = view }
+            ScanFeedback.play(.success)
+        } catch {
+            banner = Banner(code: sub, text: (error as? CloudAPIError)?.message ?? "Chưa ghi được, thử lại", color: Theme.danger)
+            ScanFeedback.play(.error)
+        }
+    }
+
+    func chooseReturnCode(index: Int, sub: String) async {
+        guard let api = cloud.currentAPI, let card = returnCard else { return }
+        do {
+            try await api.stockOp(["type": "setAlias", "parcelId": card.parcelId, "index": index, "sub": sub])
+            let view = try await api.stockReturn(parcelId: card.parcelId)
+            if returnCard?.parcelId == card.parcelId { returnCard = view }
+        } catch {
+            banner = Banner(code: sub, text: (error as? CloudAPIError)?.message ?? "Chưa đổi được mã, thử lại", color: Theme.danger)
+        }
+    }
+
+    func returnCodes() async -> [CloudSku] {
+        if returnCodeList.isEmpty, let api = cloud.currentAPI { returnCodeList = (try? await api.stockSkus()) ?? [] }
+        return returnCodeList
+    }
+
     fileprivate func submitCloud(code: String, kind: ScanKind, photo: Data?, useSnapshot: Bool) -> Bool {
         guard cloud.canWrite else {
             banner = Banner(code: code, text: "MẤT KẾT NỐI CLOUD: chưa quét được", color: Theme.danger,
@@ -1488,6 +1528,7 @@ extension SyncEngine {
             if kind == .returnScan { early = .error }
         }
         scanProducts = nil
+        returnCard = nil
         if let e = early { ScanFeedback.play(e) } else { ScanFeedback.tick() }
         let earlySound = early
         if kind != .returnScan {
@@ -1527,6 +1568,9 @@ extension SyncEngine {
             self.scanProducts = ScanProductSummary.make(r).map { ScanProductNotice(code: code, duplicate: r.outcome == .alreadyReceived, summary: $0) }
             let finalSound: ScanFeedback.Kind = v.tone == .success ? .success : (v.tone == .danger ? .error : .warning)
             if finalSound != earlySound { ScanFeedback.play(finalSound) }   // đã kêu đúng từ trước thì thôi
+            if let p = r.parcel, r.outcome == .received || r.outcome == .alreadyReceived {
+                Task { @MainActor [weak self] in await self?.loadReturnCard(parcelId: p.id, requestId: rid) }
+            }
             // ảnh chỉ lên cloud khi cloud xác nhận đúng MỘT kiện (quy tắc 6)
             if CloudPhotoRules.shouldUpload(r), let data = fullPhoto, !data.isEmpty, let parcel = r.parcel,
                data.count <= CloudPhotoRules.hardMaxBytes {

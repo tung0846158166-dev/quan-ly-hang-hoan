@@ -1,0 +1,124 @@
+import SwiftUI
+import ScannerCore
+
+/// Thẻ sau khi quét hàng hoàn: cho vào kệ / hàng hỏng / đổi mã. Nằm dưới camera, không chặn lượt quét tiếp theo.
+struct ReturnShelfCard: View {
+    let view: CloudReturnView
+    @EnvironmentObject var engine: SyncEngine
+    @State private var choosing: Target?
+    @State private var busy = false
+
+    private struct Target: Identifiable {
+        let id: Int        // vị trí món trên đơn
+        let title: String
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Cho vào kệ").font(Theme.Typography.sectionTitle)
+                Spacer()
+                Button("Để sau") { engine.returnCard = nil }
+                    .font(Theme.Typography.captionBold)
+            }
+            if view.damaged {
+                Text("Đơn này đã được đánh dấu hàng bẩn / rách: kiểm tra kỹ trước khi cho vào kệ.")
+                    .font(Theme.Typography.caption)
+                    .foregroundColor(Theme.warning)
+            }
+            ForEach(view.lines, id: \.sub) { line in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(line.sub).font(Theme.Typography.code)
+                        Spacer()
+                        Text("x\(line.qty)").font(Theme.Typography.secondaryBold)
+                    }
+                    if line.done.isEmpty {
+                        if !line.shelf.isEmpty {
+                            Text("Kệ \(line.shelf)").font(Theme.Typography.captionBold).foregroundColor(Theme.accent)
+                        }
+                        HStack(spacing: 8) {
+                            Button("Sạch đẹp, vào kệ") { run { await engine.decideReturn(sub: line.sub, outcome: "clean") } }
+                                .buttonStyle(.borderedProminent)
+                                .tint(Theme.success)
+                            Button("Hàng hỏng") { run { await engine.decideReturn(sub: line.sub, outcome: "dirty") } }
+                                .buttonStyle(.bordered)
+                                .tint(Theme.danger)
+                            if let index = line.indexes.first {
+                                Button("Đổi mã") { choosing = Target(id: index, title: line.sub) }
+                                    .buttonStyle(.bordered)
+                            }
+                        }
+                        .font(Theme.Typography.captionBold)
+                        .disabled(busy)
+                    } else {
+                        Text(line.done == "clean" ? "Đã vào kệ \(line.shelf)" : "Đã ghi hàng hỏng")
+                            .font(Theme.Typography.captionBold)
+                            .foregroundColor(line.done == "clean" ? Theme.success : Theme.danger)
+                    }
+                }
+            }
+            ForEach(view.unknown, id: \.index) { item in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("\(item.product) \(item.color) \(item.size) x\(item.qty)")
+                        .font(Theme.Typography.caption)
+                        .lineLimit(2)
+                    Button("Chưa nhận ra mã: chọn") { choosing = Target(id: item.index, title: "\(item.color) \(item.size)") }
+                        .buttonStyle(.bordered)
+                        .font(Theme.Typography.captionBold)
+                        .disabled(busy)
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .sheet(item: $choosing) { target in
+            SkuPicker(title: target.title) { sub in
+                choosing = nil
+                run { await engine.chooseReturnCode(index: target.id, sub: sub) }
+            }
+        }
+    }
+
+    private func run(_ work: @escaping () async -> Void) {
+        Haptics.tap()
+        busy = true
+        Task { @MainActor in
+            await work()
+            busy = false
+        }
+    }
+}
+
+/// Chọn mã phụ trong bảng mã (gõ mã, màu hoặc tên để tìm).
+private struct SkuPicker: View {
+    let title: String
+    let pick: (String) -> Void
+    @EnvironmentObject var engine: SyncEngine
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var skus: [CloudSku] = []
+
+    var body: some View {
+        NavigationStack {
+            List(skus.filter { $0.matches(query) }.prefix(200)) { sku in
+                Button {
+                    pick(sku.sub)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(sku.sub).font(Theme.Typography.code)
+                        Text(sku.name).font(Theme.Typography.micro).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Mã, màu, size, tên")
+            .navigationTitle("Chọn mã \(title)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("Đóng") { dismiss() } }
+            }
+            .task { skus = await engine.returnCodes() }
+        }
+    }
+}

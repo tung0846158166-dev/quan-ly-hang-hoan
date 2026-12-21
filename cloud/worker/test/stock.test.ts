@@ -1,0 +1,119 @@
+/// <reference types="@cloudflare/vitest-pool-workers/types" />
+import { env, runInDurableObject, SELF } from "cloudflare:test";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { Env } from "../src/index";
+import type { ShopDO } from "../src/shop";
+import { stage } from "../src/stock";
+
+const E = env as unknown as Env;
+
+async function call(method: string, path: string, body?: unknown, token?: string, extra: Record<string, string> = {}) {
+  const headers: Record<string, string> = { ...extra };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await SELF.fetch("https://w.example/v1" + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: res.status, data: (await res.json()) as any };
+}
+
+let owner: string;
+const skus = [{ sub: "ALFA_Nau_M", main: "ALFA", color: "Nâu", size: "M", name: "Áo Demo/ ALFA" }, { sub: "BETA_Den_M", main: "BETA", color: "Đen", size: "M", name: "Áo Demo/ BETA" }];
+const catalog = (map = [{ variantId: "1:1", sub: "ALFA_Nau_M" }]) => call("PUT", "/stock/catalog", { skus, map }, owner);
+const op = (body: Record<string, unknown>, opId: string = crypto.randomUUID()) =>
+  call("POST", "/stock/ops", { ops: [{ opId, ...body }] }, owner).then((r) => r.data.results[0]);
+const sales = (lines: unknown[]) => call("POST", "/stock/sales", { lines }, undefined, { "X-Import-Key": "test-import-key" });
+const sku = async (sub = "ALFA_Nau_M") => (await call("GET", "/stock", undefined, owner)).data.skus.find((s: any) => s.sub === sub);
+const line = (orderId: string, qty: number, status: string, over: Record<string, unknown> = {}) =>
+  ({ orderId, variantId: "1:1", qty, status, createdAt: Date.now() + 60_000, ...over });
+
+beforeEach(async () => {
+  const s = E.SHOP.get(E.SHOP.idFromName("main"));
+  await runInDurableObject(s, (_i: ShopDO, state: DurableObjectState) => {
+    for (const t of ["devices", "pair_codes", "ops_done", "quota", "stock_skus", "stock_map", "stock_moves", "stock_sales", "stock_shelves", "stock_bags", "stock_returns", "stock_aliases", "parcels", "parcel_codes", "audit_log", "scans", "return_watch"])
+      state.storage.sql.exec(`DELETE FROM ${t}`);
+    state.storage.sql.exec("DELETE FROM meta WHERE k LIKE 'stock_%'");
+  });
+  owner = (await call("POST", "/pair/bootstrap", { bootstrapKey: "test-bootstrap-key", deviceName: "Máy chủ", kind: "pc" })).data.token;
+});
+
+describe("sổ kho trên cloud", () => {
+  it("trạng thái đơn giống máy tính", () => {
+    expect(["Chờ lấy hàng", "Đang giao", "Đã hủy", "Lạ lắm"].map(stage)).toEqual(["warehouse", "left", "cancelled", "unknown"]);
+  });
+
+  it("nhập bao, chuyển lên kệ, đếm lại; gửi lại cùng thao tác không làm hai lần", async () => {
+    await catalog();
+    const first = await op({ type: "receiveBag", location: "góc trái", lines: [{ sub: "ALFA_Nau_M", qty: 40 }] }, "bag-op-0001");
+    const again = await op({ type: "receiveBag", location: "góc trái", lines: [{ sub: "ALFA_Nau_M", qty: 40 }] }, "bag-op-0001");
+    expect([first.bag, again.bag]).toEqual([1, 1]);
+    expect((await op({ type: "bagToShelf", bag: 1, sub: "ALFA_Nau_M", qty: 15 })).shelf).toBe("K-01");
+    expect((await op({ type: "bagToShelf", bag: 1, sub: "ALFA_Nau_M", qty: 99 })).ok).toBe(false);
+    expect(await sku()).toMatchObject({ shelf: 15, bagged: 25, shelfCode: "K-01" });
+    expect((await op({ type: "shelfCount", sub: "ALFA_Nau_M", qty: 12 })).difference).toBe(-3);
+    expect((await op({ type: "shelfRemove", sub: "ALFA_Nau_M", qty: 20 })).ok).toBe(false);
+    await op({ type: "shelfRemove", sub: "ALFA_Nau_M", qty: 2 });
+    expect(await sku()).toMatchObject({ shelf: 10, bagged: 25 });
+  });
+
+  it("đơn bán trừ kệ trước, một lần duy nhất; đơn cũ và đơn chưa gửi không trừ", async () => {
+    await catalog();
+    await op({ type: "receiveBag", lines: [{ sub: "ALFA_Nau_M", qty: 5 }] });
+    await op({ type: "shelfAdd", sub: "ALFA_Nau_M", qty: 3 });
+    await sales([line("A", 2, "Chờ lấy hàng")]);
+    expect(await sku()).toMatchObject({ shelf: 3, bagged: 5, toPick: 2 });
+
+    const sent = [line("A", 2, "Đang giao"), line("CU", 4, "Hoàn thành", { createdAt: 1000 }), line("HUY", 1, "Đã hủy"), line("B", 2, "Đang giao")];
+    expect((await sales(sent)).data.deducted).toBe(4);
+    expect((await sales(sent)).data.deducted).toBe(0);
+    expect(await sku()).toMatchObject({ shelf: 0, bagged: 4, toPick: 0 }); // 3 từ kệ, 1 từ bao
+  });
+
+  it("đơn chưa nhận ra mã được cộng vào đúng mã sau khi máy tính gửi ghép mã", async () => {
+    await catalog();
+    await sales([line("C", 2, "Đang giao", { variantId: "9:9" })]);
+    expect((await sku("BETA_Den_M")).loose).toBe(0);
+    await catalog([{ variantId: "1:1", sub: "ALFA_Nau_M" }, { variantId: "9:9", sub: "BETA_Den_M" }]);
+    expect((await sku("BETA_Den_M")).loose).toBe(-2);
+  });
+
+  it("quét kiện khi máy tính tắt: cloud nhận mã, vào kệ một lần, hàng hỏng không lên kệ", async () => {
+    await catalog();
+    const parcel = (id: string, items: unknown[]) => ({ id, orderId: "O-" + id, track: "TRK" + id, platform: "TikTok", orderType: "Trả hàng", status: "Chưa trả", price: 1, items });
+    await call("POST", "/import", { source: "sheet", signature: "s1", parcels: [
+      parcel("P1", [{ product: "Áo Demo/ ALFA", color: "Nâu", size: "M", qty: 2, returnedQty: 0 }]),
+      parcel("P2", [{ product: "Tên Lạ", color: "Xanh", size: "M", qty: 1, returnedQty: 0 }]),
+    ] }, undefined, { "X-Import-Key": "test-import-key" });
+    const view = (id: string) => call("GET", "/stock/return?parcelId=" + id, undefined, owner).then((r) => r.data);
+    expect((await view("P1")).ready).toBe(false);
+    expect((await op({ type: "returnIn", parcelId: "P1", sub: "ALFA_Nau_M" })).ok).toBe(false);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "TRKP1" }, { opId: crypto.randomUUID(), type: "scan", code: "TRKP2" }] }, owner);
+
+    expect(await view("P1")).toMatchObject({ ready: true, lines: [{ sub: "ALFA_Nau_M", qty: 2, done: "" }], unknown: [] });
+    expect((await op({ type: "returnIn", parcelId: "P1", sub: "ALFA_Nau_M" })).shelf).toBe("K-01");
+    expect((await op({ type: "returnIn", parcelId: "P1", sub: "ALFA_Nau_M" })).already).toBe(true);
+    expect(await sku()).toMatchObject({ shelf: 2 });
+
+    const unknown = (await view("P2")).unknown;
+    expect(unknown).toHaveLength(1);
+    await op({ type: "setAlias", parcelId: "P2", index: unknown[0].index, sub: "BETA_Den_M" });
+    expect((await view("P2")).lines).toEqual([{ sub: "BETA_Den_M", qty: 1, indexes: [0], shelf: "", done: "" }]);
+    expect((await call("GET", "/stock/skus", undefined, owner)).data.skus.length).toBeGreaterThan(1);
+    await op({ type: "returnIn", parcelId: "P2", sub: "BETA_Den_M", outcome: "dirty" });
+    expect(await sku("BETA_Den_M")).toMatchObject({ shelf: 0, damaged: 1 });
+
+    const d = (await call("GET", "/stock/decisions?since=0", undefined, owner)).data;
+    expect(d.returns.map((r: any) => [r.parcelId, r.outcome, r.qty])).toEqual([["P1", "clean", 2], ["P2", "dirty", 1]]);
+    expect(d.aliases).toHaveLength(1);
+
+    await op({ type: "returnRepair", parcelId: "P2", sub: "BETA_Den_M" });
+    expect(await sku("BETA_Den_M")).toMatchObject({ shelf: 1, damaged: 0 });
+    await op({ type: "returnUndo", parcelId: "P2", sub: "BETA_Den_M" });
+    expect(await sku("BETA_Den_M")).toMatchObject({ shelf: 0, damaged: 0 });
+  });
+
+  it("từ chối mã lạ, chưa ghép thiết bị, chưa có bảng mã", async () => {
+    expect((await sales([line("A", 1, "Đang giao")])).status).toBe(422);
+    expect((await call("GET", "/stock")).status).toBe(401);
+    await catalog();
+    expect((await op({ type: "shelfAdd", sub: "KHONG_CO", qty: 1 })).ok).toBe(false);
+  });
+});

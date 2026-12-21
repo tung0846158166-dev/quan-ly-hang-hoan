@@ -20,7 +20,7 @@ final class CloudReturnTests: XCTestCase {
                 ? #"{"results":[{"ok":true,"shelf":"K-07"}]}"#
                 : #"{"parcelId":"P 1","ready":true,"damaged":false,"lines":[{"sub":"ALFA_Nau_M","qty":2,"shelf":"","done":"","indexes":[0]}],"unknown":[]}"#
         }
-        let api = CloudAPI(baseURL: "https://x.example", token: "t", transport: t)
+        let api = try CloudAPI(baseURL: "https://x.example", token: "t", transport: t)
         let view = try await api.stockReturn(parcelId: "P 1")
         XCTAssertEqual(view.lines, [CloudReturnView.Line(sub: "ALFA_Nau_M", qty: 2, shelf: "", done: "", indexes: [0])])
         XCTAssertTrue(view.needsAttention)
@@ -33,7 +33,7 @@ final class CloudReturnTests: XCTestCase {
     }
 
     func testRefusalThrowsAndDoneReturnNeedsNothing() async throws {
-        let api = CloudAPI(baseURL: "https://x.example", token: "t", transport: Transport { _ in #"{"results":[{"ok":false,"message":"Kiện chưa nhận."}]}"# })
+        let api = try CloudAPI(baseURL: "https://x.example", token: "t", transport: Transport { _ in #"{"results":[{"ok":false,"message":"Kiện chưa nhận."}]}"# })
         do { try await api.stockOp(["type": "returnIn"]); XCTFail("phải báo lỗi") }
         catch let e as CloudAPIError { XCTAssertEqual(e.message, "Kiện chưa nhận.") }
         XCTAssertFalse(CloudReturnView(json: ["ready": true, "lines": [["sub": "A", "qty": 1, "done": "clean"]]]).needsAttention)

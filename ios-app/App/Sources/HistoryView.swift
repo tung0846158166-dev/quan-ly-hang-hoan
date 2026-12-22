@@ -67,6 +67,7 @@ private struct HistoryCSVFile: Transferable {
 struct HistoryView: View {
     @EnvironmentObject var engine: SyncEngine
     @EnvironmentObject var photoManager: OrderPhotoManager
+    @Environment(\.dismiss) private var dismiss
     @State private var kind: ScanKind = .returnScan
     @State private var filter: HistoryFilter = .all
     @State private var timeFilter: ScanTimeFilter = .all
@@ -222,13 +223,15 @@ struct HistoryView: View {
         let staleSummary = engine.stalePendingTempPhotoSummary
         return NavigationStack {
             VStack(spacing: 6) {
-                Picker("Loại", selection: $kind) {
-                    Text("Quét hoàn kho").tag(ScanKind.returnScan)
-                    Text("Đơn mới").tag(ScanKind.newOrder)
+                if engine.items.contains(where: { $0.kind == .newOrder }) {   // chỉ hiện khi còn lịch sử quét tạo đơn cũ
+                    Picker("Loại", selection: $kind) {
+                        Text("Quét hoàn kho").tag(ScanKind.returnScan)
+                        Text("Đơn mới").tag(ScanKind.newOrder)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal, Theme.screenPadding)
+                    .padding(.top, 4)
                 }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, Theme.screenPadding)
-                .padding(.top, 4)
 
                 // Duy nhất một hàng chip có số đếm (đồng nhất một nguồn số).
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -355,6 +358,9 @@ struct HistoryView: View {
             .navigationTitle("Lịch sử")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Đóng") { dismiss() }
+                }
                 ToolbarItem(placement: .navigationBarLeading) {
                     ShareLink(
                         item: HistoryCSVFile(items: exportItems, kind: kind),

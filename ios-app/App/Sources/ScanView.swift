@@ -19,6 +19,7 @@ struct ScanView: View {
     @State private var orderRow: OrderRow?
     @EnvironmentObject var store: SnapshotStore
     @State private var showBannerCard = false
+    @State private var showHistory = false
     @State private var isVisible = false
 
     private var connectionStatus: (text: String, color: Color) {
@@ -106,6 +107,15 @@ struct ScanView: View {
             .navigationTitle("Quét")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        Haptics.tap()
+                        showHistory = true
+                    } label: {
+                        Label("Lịch sử", systemImage: "clock.arrow.circlepath")
+                    }
+                    .accessibilityLabel("Lịch sử quét hàng hoàn")
+                }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     HStack(spacing: 5) {
                         Circle()
@@ -123,6 +133,7 @@ struct ScanView: View {
             }
         }
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
+        .sheet(isPresented: $showHistory) { HistoryView() }
         .sheet(item: $orderRow) { DetailView(row: $0) }
         .onAppear {
             if engine.mode != .returnScan { engine.mode = .returnScan }

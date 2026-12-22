@@ -149,7 +149,18 @@ function qlhhReadTab_(sheet) {
 
 /** Tab tra phân loại: Shopee tab Trả hàng chỉ ghi mã phân loại, tên (màu, size) lấy ở đây. */
 var QLHH_VARIANT_TABS = ["Sản phẩm & tồn", "Đơn hàng"];
-var QLHH_VARIANT_MAX_ROWS = 8000;
+var QLHH_VARIANT_MAX_ROWS = 12000;
+var QLHH_TAB_COLS = 20;
+var QLHH_VALUES_CACHE = {};   // mỗi lần chạy chỉ đọc một lần mỗi tab tra cứu (tab Đơn hàng dùng cho cả tra phân loại lẫn đơn giao thất bại)
+
+function qlhhTabValues_(sh) {
+  var k = sh.getName();
+  if (!Object.prototype.hasOwnProperty.call(QLHH_VALUES_CACHE, k)) {
+    var rows = Math.min(sh.getLastRow(), QLHH_VARIANT_MAX_ROWS), cols = Math.min(sh.getLastColumn(), QLHH_TAB_COLS);
+    QLHH_VALUES_CACHE[k] = rows < 2 || cols < 1 ? [] : sh.getRange(1, 1, rows, cols).getDisplayValues();
+  }
+  return QLHH_VALUES_CACHE[k];
+}
 
 /** Chỉ giữ 2 cột (mã phân loại, phân loại), không đọc cột cá nhân. Dòng tiêu đề: có cả "Mã phân loại" và "Phân loại". */
 function qlhhVariantTable_(values) {
@@ -173,9 +184,9 @@ function qlhhLookupTabs_(ss, pickedNames) {
     try {
       var sh = ss.getSheetByName(name);
       if (!sh || pickedNames.indexOf(sh.getName()) >= 0) return;
-      var rows = Math.min(sh.getLastRow(), QLHH_VARIANT_MAX_ROWS), cols = Math.min(sh.getLastColumn(), 26);
-      if (rows < 2 || cols < 1) return;
-      out.push(qlhhVariantTable_(sh.getRange(1, 1, rows, cols).getDisplayValues()));
+      var values = qlhhTabValues_(sh);
+      if (values.length < 2) return;
+      out.push(qlhhVariantTable_(values));
     } catch (e) { console.log("QLHH: bỏ qua tab tra phân loại [" + name + "]: " + e.message); }
   });
   return out;
@@ -187,7 +198,6 @@ function qlhhLookupTabs_(ss, pickedNames) {
  * Tắt bằng thuộc tính QLHH_FAILED_DELIVERY = false. Lỗi ở đây KHÔNG làm hỏng đồng bộ.
  */
 var QLHH_FAILED_TAB = "Đơn hàng";
-var QLHH_FAILED_MAX_ROWS = 12000;
 
 function qlhhFailedDeliveryRows_(values) {
   for (var h = 0; h < Math.min(values.length, 6); h++) {
@@ -214,9 +224,9 @@ function qlhhFailedDeliveryTabs_(ss, pickedNames) {
     if (PropertiesService.getScriptProperties().getProperty("QLHH_FAILED_DELIVERY") === "false") return [];
     var sh = ss.getSheetByName(QLHH_FAILED_TAB);
     if (!sh || pickedNames.indexOf(sh.getName()) >= 0) return [];
-    var rows = Math.min(sh.getLastRow(), QLHH_FAILED_MAX_ROWS), cols = Math.min(sh.getLastColumn(), 26);
-    if (rows < 2 || cols < 1) return [];
-    var out = qlhhFailedDeliveryRows_(sh.getRange(1, 1, rows, cols).getDisplayValues());
+    var values = qlhhTabValues_(sh);
+    if (values.length < 2) return [];
+    var out = qlhhFailedDeliveryRows_(values);
     return out.length ? [out] : [];
   } catch (e) { console.log("QLHH: bỏ qua đơn giao thất bại từ tab Đơn hàng: " + e.message); return []; }
 }
@@ -293,6 +303,7 @@ function qlhhSyncToCloud(full) {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(5000)) { console.log("QLHH: lần chạy trước chưa xong, bỏ qua."); return "busy"; }
   try {
+    QLHH_VALUES_CACHE = {};
     var cfg = qlhhProps_();
     if (!cfg.url || !cfg.key) throw new Error("Chưa đặt QLHH_CLOUD_URL hoặc QLHH_IMPORT_KEY trong Thuộc tính tập lệnh.");
     var src = qlhhSources_(cfg);
@@ -438,6 +449,7 @@ function qlhhInstallTriggers() {
  * tab nào được đọc, và bao nhiêu kiện có mã đơn / mã yêu cầu / mã vận đơn.
  */
 function qlhhDiagnose() {
+  QLHH_VALUES_CACHE = {};
   var cfg = qlhhProps_();
   var src = qlhhSources_(cfg);
   var picked = qlhhSheets_(src.source, cfg).map(function (s) { return s.getName(); });

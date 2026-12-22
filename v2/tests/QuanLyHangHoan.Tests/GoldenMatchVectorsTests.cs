@@ -29,6 +29,8 @@ public sealed class GoldenMatchVectorsTests
         C("Altic", "Altic_M", "Quần Demo/ ALTIC"), C("Altic", "Altic_L", "Quần Demo/ ALTIC"),
         C("PLAIN", "PLAIN_M_Trang", "Áo Polo Demo/ PLAIN"), C("PLAIN", "PLAIN_M_XanhThan", "Áo Polo Demo/ PLAIN"),
         C("SET", "SET_BeKem_duoi58kg", "Áo Set Demo/ SET"),
+        C("LEM", "LEM_KemNau_S", "Áo Polo Demo/ LEM"), C("LEM", "LEM_XanhNau_S", "Áo Polo Demo/ LEM"),
+        C("TWIN", "TWIN_NauKem_S", "Áo Polo Demo/ TWIN"), C("TWIN", "TWIN_KemNau_S", "Áo Polo Demo/ TWIN"),
         C("DOI", "DOI_Do_M", "Áo Sweater Demo/ DOI"), C("DOI2", "DOI2_Do_M", "Áo Sweater Demo/ DOI"),
     ];
 
@@ -43,6 +45,7 @@ public sealed class GoldenMatchVectorsTests
         I("URBAN", "Nâu Urban", "M"), I("URBAN", "Đen Urban", "M"), I("STRIPES", "Nâu Mori", "L"), I("STRIPES", "Nâu", "L"), I("STRIPES", "Xám", "M"), I("STRIPES", "Xám Đậm", "M"),
         I("ALTIC", "Be", "M"), I("Quần Demo/ ALTIC", "Trắng kem", "L"), I("ALTIC", "Be", "XXL"),
         I("PLAIN", "Trắng", "M"), I("Áo Polo Demo/ PLAIN", "Xanh Than", "M"), I("SET", "Be Kem", "dưới58kg"),
+        I("LEM", "Nâu Kem", "S"), I("LEM", "Nâu Xanh", "S"), I("LEM", "Kem Nâu", "S"), I("TWIN", "Nâu Kem", "S"), I("TWIN", "Kem Nâu", "S"), I("LEM", "Nâu Đỏ", "S"),
         I("Áo Sweater Demo/ DOI", "Đỏ", "M"), I("DOI", "Đỏ", "M"), I("Sản phẩm không liên quan", "Đen", "M"),
     ];
 

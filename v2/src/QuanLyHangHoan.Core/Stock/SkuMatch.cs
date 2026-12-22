@@ -181,11 +181,26 @@ public static class SkuMatch
 
     private static List<SkuCode> Find(IEnumerable<SkuCode> codes, string color, string size)
     {
-        var c = LegacyText.Key(color);
+        var list = codes as IReadOnlyList<SkuCode> ?? codes.ToList();
+        var hits = FindExact(list, LegacyText.Key(color), size);
+        if (hits.Count > 0) return hits;
+        // sàn ghi "Nâu Kem", Salework ghi "KemNâu": chỉ khi đúng một mã khớp với thứ tự chữ đảo
+        var words = color.Split([' ', '-', ','], StringSplitOptions.RemoveEmptyEntries).Select(LegacyText.Key).Where(w => w.Length > 0).ToList();
+        if (words.Count is < 2 or > 3) return hits;
+        var forms = Orders(words).Select(o => string.Concat(o)).Distinct().ToList();
+        foreach (var form in forms) hits.AddRange(FindExact(list, form, size));
+        return hits.DistinctBy(x => x.Sub).ToList();
+    }
+
+    private static List<SkuCode> FindExact(IReadOnlyList<SkuCode> codes, string c, string size)
+    {
         var s = LegacyText.Key(size);
         string[] wanted = [c + s, s + c, c + "thuong" + s, s + c + "thuong"];
         return codes.Where(x => x.Sub.StartsWith(x.Main, StringComparison.OrdinalIgnoreCase) && wanted.Contains(LegacyText.Key(x.Sub[x.Main.Length..]))).ToList();
     }
+
+    private static IEnumerable<List<string>> Orders(List<string> words) =>
+        words.Count == 1 ? [words] : words.SelectMany((w, i) => Orders(words.Where((_, j) => j != i).ToList()).Select(rest => new[] { w }.Concat(rest).ToList()));
 
     // Salework ghi bản thường bằng đuôi "thuong" ở màu: "Nâuthuong"
     private static bool IsRegular(SkuCode c) => LegacyText.Key(c.Sub).Contains("thuong", StringComparison.Ordinal);

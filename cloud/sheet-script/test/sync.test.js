@@ -17,8 +17,10 @@ function fakeSheet(name, values) {
     getName: () => s.name,
     getDataRange: () => ({ getDisplayValues: () => s.values.map((r) => r.map(String)) }),
     getLastRow: () => s.values.length,
+    getLastColumn: () => s.values.reduce((m, r) => Math.max(m, r.length), 0),
     getRange: (r, c, nr, nc) => ({
       getValues: () => s.values.slice(r - 1, r - 1 + nr).map((row) => row.slice(c - 1, c - 1 + nc)),
+      getDisplayValues: () => s.values.slice(r - 1, r - 1 + nr).map((row) => Array.from({ length: nc }, (_, i) => String(row[c - 1 + i] ?? ""))),
       setValues: (v) => { for (let i = 0; i < v.length; i++) s.values[r - 1 + i] = v[i].slice(); },
     }),
     clearContents: () => { s.values = []; },
@@ -224,4 +226,39 @@ t("đọc tab tra mã: chỉ nhận dòng tiêu đề có CẢ 'Mã đơn' và '
   assert.strictEqual(e.ctx.qlhhTrackTable_([["Mã đơn", "Ghi chú"], ["A1", "x"]]).length, 0);
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/11 đạt`);
+const returnsHead = ["Ngày yêu cầu", "Mã trả hàng", "Mã đơn", "Trạng thái", "Lý do", "Khách ghi", "SKU", "Tên sản phẩm", "SL", "Hoàn tiền", "Mã SP", "Mã phân loại", "Mã vận đơn"];
+const returnRow = (n, vid) => ["20/11/2026", "RT" + n, "SP" + n, "Đang xử lý", "Sai mô tả", "", "", "Áo Polo / STRIPES", "1", "100000", "555", vid, "SPXVN" + (200000000 + n)];
+const productTab = [["Sản phẩm & tồn", "", "", "ghi chú"], ["SKU", "Tên sản phẩm", "Phân loại", "Tồn", "Mã SP", "Mã phân loại"],
+  ["", "Áo Polo / STRIPES", "Xám đậm,M", "3", "555", "111111111111"], ["", "Áo Polo / STRIPES", "Nâu,XL", "2", "555", "222222222222"]];
+const postedItems = (e) => JSON.parse(JSON.stringify(e.posts.flatMap((p) => p.body.parcels))).map((p) => p.items.map((i) => [i.color, i.size]));
+
+t("tab Trả hàng chỉ có mã phân loại: điền màu/size từ tab Sản phẩm & tồn; mã lạ để trống, không đoán", () => {
+  const e = env({ "Trả hàng": [returnsHead, returnRow(1, "111111111111"), returnRow(2, "222222222222"), returnRow(3, "999999999999")], "Sản phẩm & tồn": productTab },
+    { QLHH_TABS: "Trả hàng" });
+  e.ctx.qlhhSyncToCloud(false);
+  const byOrder = {};
+  e.posts.flatMap((p) => p.body.parcels).forEach((p) => { byOrder[p.orderId] = p.items[0]; });
+  assert.deepStrictEqual([byOrder.SP1.color, byOrder.SP1.size], ["Xám đậm", "M"]);
+  assert.deepStrictEqual([byOrder.SP2.color, byOrder.SP2.size], ["Nâu", "XL"]);
+  assert.deepStrictEqual([byOrder.SP3.color, byOrder.SP3.size], ["", ""], "mã không có trong bảng tra: để trống");
+  assert.ok(!e.posts.some((p) => p.body.parcels.some((x) => x.orderId === "Sản phẩm & tồn")), "tab tra cứu không được gửi như đơn");
+});
+
+t("tab tra phân loại lỗi hoặc không có: đồng bộ vẫn chạy, dữ liệu khác vẫn gửi", () => {
+  const none = env({ "Trả hàng": [returnsHead, returnRow(1, "111111111111")] }, { QLHH_TABS: "Trả hàng" });
+  none.ctx.qlhhSyncToCloud(false);
+  assert.strictEqual(none.posts.reduce((s, p) => s + p.body.parcels.length, 0), 1);
+  const broken = env({ "Trả hàng": [returnsHead, returnRow(1, "111111111111")], "Sản phẩm & tồn": productTab }, { QLHH_TABS: "Trả hàng" });
+  broken.sheets.find((s) => s.name === "Sản phẩm & tồn").getRange = () => { throw new Error("hỏng"); };
+  broken.ctx.qlhhSyncToCloud(false);
+  assert.strictEqual(broken.posts.reduce((s, p) => s + p.body.parcels.length, 0), 1);
+  assert.ok(broken.logs.some((l) => l.includes("bỏ qua tab tra phân loại")));
+});
+
+t("không tra khi dòng đã có phân loại (tab Hàng hoàn giữ nguyên)", () => {
+  const e = env({ "Hàng hoàn": [header, row(1)], "Sản phẩm & tồn": productTab }, { QLHH_TABS: "Hàng hoàn" });
+  e.ctx.qlhhSyncToCloud(false);
+  assert.deepStrictEqual(postedItems(e), [[["Đen", "M"]]]);
+});
+
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/15 đạt`);

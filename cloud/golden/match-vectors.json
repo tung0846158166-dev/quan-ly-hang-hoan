@@ -101,6 +101,34 @@
       "name": "Áo Set Demo/ SET"
     },
     {
+      "main": "LEM",
+      "sub": "LEM_KemNau_S",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ LEM"
+    },
+    {
+      "main": "LEM",
+      "sub": "LEM_XanhNau_S",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ LEM"
+    },
+    {
+      "main": "TWIN",
+      "sub": "TWIN_NauKem_S",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ TWIN"
+    },
+    {
+      "main": "TWIN",
+      "sub": "TWIN_KemNau_S",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo/ TWIN"
+    },
+    {
       "main": "DOI",
       "sub": "DOI_Do_M",
       "color": "",
@@ -368,6 +396,72 @@
       "sub": "SET_BeKem_duoi58kg",
       "key": "set|bekem|duoi58kg|",
       "alias": "set|bekem|duoi58kg|"
+    },
+    {
+      "item": {
+        "product": "LEM",
+        "color": "Nâu Kem",
+        "size": "S",
+        "sku": ""
+      },
+      "sub": "LEM_KemNau_S",
+      "key": "lem|naukem|s|",
+      "alias": "lem|naukem|s|"
+    },
+    {
+      "item": {
+        "product": "LEM",
+        "color": "Nâu Xanh",
+        "size": "S",
+        "sku": ""
+      },
+      "sub": "LEM_XanhNau_S",
+      "key": "lem|nauxanh|s|",
+      "alias": "lem|nauxanh|s|"
+    },
+    {
+      "item": {
+        "product": "LEM",
+        "color": "Kem Nâu",
+        "size": "S",
+        "sku": ""
+      },
+      "sub": "LEM_KemNau_S",
+      "key": "lem|kemnau|s|",
+      "alias": "lem|kemnau|s|"
+    },
+    {
+      "item": {
+        "product": "TWIN",
+        "color": "Nâu Kem",
+        "size": "S",
+        "sku": ""
+      },
+      "sub": "TWIN_NauKem_S",
+      "key": "twin|naukem|s|",
+      "alias": "twin|naukem|s|"
+    },
+    {
+      "item": {
+        "product": "TWIN",
+        "color": "Kem Nâu",
+        "size": "S",
+        "sku": ""
+      },
+      "sub": "TWIN_KemNau_S",
+      "key": "twin|kemnau|s|",
+      "alias": "twin|kemnau|s|"
+    },
+    {
+      "item": {
+        "product": "LEM",
+        "color": "Nâu Đỏ",
+        "size": "S",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "lem|naudo|s|",
+      "alias": "lem|naudo|s|"
     },
     {
       "item": {

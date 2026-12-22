@@ -147,6 +147,40 @@ function qlhhReadTab_(sheet) {
   return QLHH.key(sheet.getName()) === QLHH.key(QLHH.TRACK_TAB_NAME) ? qlhhTrackTable_(values) : qlhhTable_(values);
 }
 
+/** Tab tra phân loại: Shopee tab Trả hàng chỉ ghi mã phân loại, tên (màu, size) lấy ở đây. */
+var QLHH_VARIANT_TABS = ["Sản phẩm & tồn", "Đơn hàng"];
+var QLHH_VARIANT_MAX_ROWS = 8000;
+
+/** Chỉ giữ 2 cột (mã phân loại, phân loại), không đọc cột cá nhân. Dòng tiêu đề: có cả "Mã phân loại" và "Phân loại". */
+function qlhhVariantTable_(values) {
+  for (var h = 0; h < Math.min(values.length, 6); h++) {
+    var keys = values[h].map(qlhhNormHeader_), a = keys.indexOf("maphanloai"), b = keys.indexOf("phanloai");
+    if (a < 0 || b < 0) continue;
+    var rows = [];
+    for (var r = h + 1; r < values.length; r++) {
+      var vid = String(values[r][a] == null ? "" : values[r][a]).trim(), name = String(values[r][b] == null ? "" : values[r][b]).trim();
+      if (vid && name) rows.push({ "Mã phân loại": vid, "Phân loại": name });
+    }
+    return rows;
+  }
+  return [];
+}
+
+/** Đọc các tab tra phân loại chưa nằm trong danh sách tab đọc. Lỗi ở đây KHÔNG được làm hỏng lần đồng bộ: bỏ qua và ghi nhật ký. */
+function qlhhLookupTabs_(ss, pickedNames) {
+  var out = [];
+  QLHH_VARIANT_TABS.forEach(function (name) {
+    try {
+      var sh = ss.getSheetByName(name);
+      if (!sh || pickedNames.indexOf(sh.getName()) >= 0) return;
+      var rows = Math.min(sh.getLastRow(), QLHH_VARIANT_MAX_ROWS), cols = Math.min(sh.getLastColumn(), 26);
+      if (rows < 2 || cols < 1) return;
+      out.push(qlhhVariantTable_(sh.getRange(1, 1, rows, cols).getDisplayValues()));
+    } catch (e) { console.log("QLHH: bỏ qua tab tra phân loại [" + name + "]: " + e.message); }
+  });
+  return out;
+}
+
 function qlhhSheets_(ss, cfg) {
   var all = ss.getSheets();
   // tên tab cách nhau dấu phẩy hoặc chấm phẩy (như ô "Tab" trên máy tính); so không phân biệt dấu/hoa thường/khoảng trắng
@@ -222,9 +256,11 @@ function qlhhSyncToCloud(full) {
     var cfg = qlhhProps_();
     if (!cfg.url || !cfg.key) throw new Error("Chưa đặt QLHH_CLOUD_URL hoặc QLHH_IMPORT_KEY trong Thuộc tính tập lệnh.");
     var src = qlhhSources_(cfg);
-    var tabs = qlhhSheets_(src.source, cfg).map(qlhhReadTab_);
+    var picked = qlhhSheets_(src.source, cfg);
+    var tabs = picked.map(qlhhReadTab_);
+    var lookups = qlhhLookupTabs_(src.source, picked.map(function (s) { return s.getName(); }));
     var now = qlhhNowLocal_();
-    var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year });
+    var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups });
 
     var stateSheet = qlhhStateSheet_(src.stateBook);
     var state = full === true ? {} : qlhhLoadState_(stateSheet);
@@ -256,7 +292,7 @@ function qlhhSyncToCloud(full) {
     qlhhSaveState_(stateSheet, state);
 
     var note = "QLHH: " + out.parcels.length + " kiện trên Sheet, gửi " + sent + "/" + changed.length + " kiện đổi (thêm " + added + ", cập nhật " + updated +
-      (ambiguous ? ", " + ambiguous + " nhập nhằng cần kiểm tra trên app" : "") + (skippedDeleted ? ", " + skippedDeleted + " đã xóa nên bỏ qua" : "") + ").";
+      (ambiguous ? ", " + ambiguous + " nhập nhằng cần kiểm tra trên app" : "") + (out.build.variantsFilled ? ", điền phân loại cho " + out.build.variantsFilled + " dòng từ mã phân loại" : "") + (skippedDeleted ? ", " + skippedDeleted + " đã xóa nên bỏ qua" : "") + ").";
     console.log(note);
     return note;
   } finally {
@@ -370,13 +406,15 @@ function qlhhDiagnose() {
     console.log("TAB [" + sh.getName() + "]" + (sh.isSheetHidden() ? " (ẩn)" : "") + (picked.indexOf(sh.getName()) >= 0 ? " ĐƯỢC ĐỌC" : " bỏ qua") +
       " | " + lastRow + " dòng | tiêu đề: " + header.map(function (h) { return "«" + h + "»"; }).join(" "));
   });
-  var tabs = qlhhSheets_(src.source, cfg).map(qlhhReadTab_);
+  var pickedSheets = qlhhSheets_(src.source, cfg);
+  var tabs = pickedSheets.map(qlhhReadTab_);
+  var lookups = qlhhLookupTabs_(src.source, pickedSheets.map(function (s) { return s.getName(); }));
   var now = qlhhNowLocal_();
-  var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year });
+  var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups });
   var ps = out.parcels;
   var c = function (f) { return ps.filter(function (p) { return p[f]; }).length; };
   console.log("KẾT QUẢ: " + ps.length + " kiện | có mã đơn " + c("orderId") + " | có mã yêu cầu " + c("returnOrderId") + " | có mã vận đơn " + c("track") +
-    " | dòng sau gộp " + out.build.rows.length + " | bỏ do quá cũ " + out.build.tooOld + " | bỏ theo loại " + out.build.skippedCancelTypes);
+    " | dòng sau gộp " + out.build.rows.length + " | điền phân loại từ mã " + out.build.variantsFilled + " | bỏ do quá cũ " + out.build.tooOld + " | bỏ theo loại " + out.build.skippedCancelTypes);
 }
 
 /** Chạy thử bằng tay (xem kết quả ở Nhật ký thực thi). */

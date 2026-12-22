@@ -44,10 +44,28 @@ const colorWithout = (color: string, main: string) => {
   return s && s[1] === key(main) ? s[0] : color;
 };
 
-function find(codes: SkuCode[], color: string, size: string): SkuCode[] {
-  const c = key(color), s = key(size);
+function findExact(codes: SkuCode[], c: string, size: string): SkuCode[] {
+  const s = key(size);
   const wanted = [c + s, s + c, c + "thuong" + s, s + c + "thuong"];
   return codes.filter((x) => startsWithMain(x) && wanted.includes(key(x.sub.slice(x.main.length))));
+}
+
+function orders(words: string[]): string[][] {
+  if (words.length === 1) return [words];
+  return words.flatMap((w, i) => orders(words.filter((_, j) => j !== i)).map((rest) => [w, ...rest]));
+}
+
+function find(codes: SkuCode[], color: string, size: string): SkuCode[] {
+  const hits = findExact(codes, key(color), size);
+  if (hits.length > 0) return hits;
+  // sàn ghi "Nâu Kem", Salework ghi "KemNâu": chỉ khi đúng một mã khớp với thứ tự chữ đảo
+  const words = color.split(/[ \-,]+/).map(key).filter((w) => w.length > 0);
+  if (words.length < 2 || words.length > 3) return hits;
+  const seen = new Set<string>();
+  for (const form of new Set(orders(words).map((o) => o.join("")))) {
+    for (const x of findExact(codes, form, size)) if (!seen.has(x.sub)) { seen.add(x.sub); hits.push(x); }
+  }
+  return hits;
 }
 
 function group<T>(items: T[], by: (t: T) => string): Map<string, T[]> {

@@ -438,6 +438,27 @@ var QLHH = (function () {
     return n;
   }
 
+  /** Mã phân loại -> tên phân loại ("Đen,L"), từ tab có cả hai cột (Sản phẩm & tồn, Đơn hàng). Mã đã có thì giữ, tab đứng trước thắng. */
+  function variantMapOf(rows, into) {
+    rows.forEach(function (r) {
+      var vid = "", name = "";
+      Object.keys(r).forEach(function (k) { var kk = key(k); if (kk === "maphanloai") vid = trim(r[k]); else if (kk === "phanloai") name = trim(r[k]); });
+      if (vid && name && /^[0-9]{5,}$/.test(vid) && !Object.prototype.hasOwnProperty.call(into, vid)) into[vid] = name;
+    });
+    return into;
+  }
+
+  /** Dòng chỉ có mã phân loại (tab Trả hàng) thì điền tên phân loại từ bảng tra. Không có trong bảng thì để trống, không đoán. */
+  function applyVariantMap(parcels, map) {
+    var n = 0;
+    parcels.forEach(function (p) {
+      p.items.forEach(function (it) {
+        if (!it.variation && it.vid && Object.prototype.hasOwnProperty.call(map, it.vid)) { it.variation = map[it.vid]; n++; }
+      });
+    });
+    return n;
+  }
+
   function skipTypes(configured) {
     if (configured == null) return DEFAULT_SKIP_TYPES.slice();
     return String(configured).split(/[;\n]/).map(function (t) { return removeTones(t.trim()); }).filter(function (t) { return t.length > 0; });
@@ -479,7 +500,7 @@ var QLHH = (function () {
       else {
         var mq = /^\s*-?\d+/.exec(G(r, "sl"));
         var q = mq ? parseInt(mq[0], 10) : 0;
-        p.items.push({ name: G(r, "tensanpham", "sanpham"), variation: "", qty: q !== 0 && isFinite(q) && Math.abs(q) <= 2147483647 ? q : 1 });
+        p.items.push({ name: G(r, "tensanpham", "sanpham"), variation: "", vid: G(r, "maphanloai"), qty: q !== 0 && isFinite(q) && Math.abs(q) <= 2147483647 ? q : 1 });
       }
     });
     return { parcels: order.map(function (k) { return map[k]; }), skipped: skipped };
@@ -558,9 +579,9 @@ var QLHH = (function () {
     return rows;
   }
 
-  function buildSheet(tabs, skipTypesConfig, maxDays, now) {
+  function buildSheet(tabs, skipTypesConfig, maxDays, now, lookups) {
     setNow(now);
-    var res = { rows: [], parcels: [], oldRequestsDropped: 0, skippedCancelTypes: 0, trackLookupTabs: 0, tracksFilled: 0, tooOld: 0, skippedTabs: [], otherRows: [] };
+    var res = { rows: [], parcels: [], variantsFilled: 0, oldRequestsDropped: 0, skippedCancelTypes: 0, trackLookupTabs: 0, tracksFilled: 0, tooOld: 0, skippedTabs: [], otherRows: [] };
     var lists = [], other = [], tmap = {};
     tabs.forEach(function (tab) {
       if (tab.length === 0) { res.skippedTabs.push("tab"); return; }
@@ -574,6 +595,9 @@ var QLHH = (function () {
     if (lists.length > 0) {
       var merged = mergeSheetParcels(lists);
       res.tracksFilled = applyTrackMap(merged, tmap);
+      var vmap = {};
+      (lookups || []).concat(tabs).forEach(function (t) { variantMapOf(t, vmap); });
+      res.variantsFilled = applyVariantMap(merged, vmap);
       var f = filterByDays(merged, maxDays, now);
       res.tooOld = f.dropped;
       Array.prototype.push.apply(res.parcels, f.parcels);
@@ -958,7 +982,7 @@ var QLHH = (function () {
    * Trả { parcels: kiện nhập (ImportedParcel), build: số liệu gộp tab }.
    */
   function sheetToParcels(tabs, opts) {
-    var build = buildSheet(tabs, opts.skipTypes == null ? null : opts.skipTypes, opts.maxDays || "", opts.now);
+    var build = buildSheet(tabs, opts.skipTypes == null ? null : opts.skipTypes, opts.maxDays || "", opts.now, opts.lookups);
     var mapped = mapShopee(build.rows, { onlyReturns: opts.onlyReturns !== false, year: opts.year });
     return { parcels: mapped.parcels, build: build, skippedSuccess: mapped.skippedSuccess };
   }
@@ -967,7 +991,7 @@ var QLHH = (function () {
     removeTones: removeTones, key: key, cleanTrackingCode: cleanTrackingCode, normalizeScientificOrderId: normalizeScientificOrderId,
     parseQuantity: parseQuantity, parseMoney: parseMoney, extractDate: extractDate, normalizeShortDate: normalizeShortDate, parseFullDate: parseFullDate,
     makeDate: makeDate, detectCarrierByTrackingCode: detectCarrierByTrackingCode, parseProductAndVariation: parseProductAndVariation,
-    parseItemsCell: parseItemsCell, keepLatestRequestPerOrder: keepLatestRequestPerOrder, tabKind: tabKind, trackMap: trackMap,
+    parseItemsCell: parseItemsCell, keepLatestRequestPerOrder: keepLatestRequestPerOrder, tabKind: tabKind, trackMap: trackMap, variantMapOf: variantMapOf, applyVariantMap: applyVariantMap,
     buildSheet: buildSheet, toRows: toRows, mapShopee: mapShopee, sheetToParcels: sheetToParcels, TRACK_TAB_NAME: TRACK_TAB_NAME,
   };
 })();

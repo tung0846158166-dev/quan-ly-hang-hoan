@@ -125,6 +125,7 @@ struct ScanView: View {
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
         .sheet(item: $orderRow) { DetailView(row: $0) }
         .onAppear {
+            if engine.mode != .returnScan { engine.mode = .returnScan }
             ScanFeedback.prepare()   // tạo sẵn tiếng bíp + cho rung khi camera chạy
             isVisible = true
             syncCameraLifecycle()
@@ -172,8 +173,6 @@ struct ScanView: View {
     // MARK: - Thanh chế độ quét + số đã quét hôm nay
     private var topHeader: some View {
         VStack(spacing: 6) {
-            ModePicker(mode: $engine.mode)
-
             HStack(spacing: 8) {
                 // kết quả lượt quét: dòng gọn trên camera, bên trái "Hôm nay" (chỗ chủ dự án vạch ở ảnh 21), không che camera
                 if let b = statusBanner {

@@ -1,5 +1,4 @@
-Bản 2.6.0:
-- Menu gọn hơn: các mục hàng hoàn gộp vào một màn "Hàng hoàn" có các tab (Đang về, Chờ nhận, Đã nhận, Khiếu nại, Bẩn/rách, Theo dõi, Lưu trữ, Tất cả, Quét nhận).
-- Mục mới "Kho hàng": kệ hàng, hàng hoàn chờ xác nhận cho vào kệ, lịch sử. Bấm "Nhập bảng mã SKU" một lần để bắt đầu.
-- Các tính năng tồn kho / bao / trừ kho đang ẩn; bật trong Cài đặt khi cần.
-- Dữ liệu đơn hàng giữ nguyên.
+Bản 2.6.1:
+- Ghép mã SKU chính xác hơn: màu ghi đảo chữ (Nâu Kem / Kem Nâu) vẫn khớp mã.
+- Gộp dòng sản phẩm: chữ Premium ở tên, màu hay size không còn làm một món thành hai dòng.
+- Đơn nhiều sản phẩm: dữ liệu giữ đúng món nào khách hoàn.

@@ -15,10 +15,14 @@ public struct ScanProductSummary: Equatable, Sendable {
     public let lines: [Line]
     /// true: số hoàn do sàn ghi; false: sàn không ghi, đang báo số trong kiện.
     public let knownReturned: Bool
+    /// true: Sheet/sàn ghi đây là hoàn MỘT PHẦN nhưng không ghi món nào hoàn: danh sách chỉ là các món trong kiện.
+    public let partialUnknown: Bool
     public var total: Int { lines.reduce(0) { $0 + $1.qty } }
 
     public var title: String {
-        knownReturned ? "Hoàn về: \(total) sản phẩm" : "Trong kiện: \(total) sản phẩm"
+        if knownReturned { return "Hoàn về: \(total) sản phẩm" }
+        if partialUnknown { return "Hoàn một phần, chưa rõ món nào · kiện có \(total) sản phẩm" }
+        return "Trong kiện: \(total) sản phẩm"
     }
 
     /// nil khi kết quả không phải nhận / quét trùng, hoặc kiện không có sản phẩm.
@@ -41,6 +45,6 @@ public struct ScanProductSummary: Equatable, Sendable {
                 out.append(Line(name: shown, variant: variant, qty: qty))
             }
         }
-        return out.isEmpty ? nil : ScanProductSummary(lines: out, knownReturned: known)
+        return out.isEmpty ? nil : ScanProductSummary(lines: out, knownReturned: known, partialUnknown: !known && p.isPartialReturn)
     }
 }

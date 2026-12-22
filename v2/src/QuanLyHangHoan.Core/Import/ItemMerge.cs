@@ -31,6 +31,8 @@ public static class ItemMerge
         public string Sku { get; init; } = "";
         public int Qty { get; set; }
         public bool HasVariant => Color.Length > 0 || Size.Length > 0;
+        /// <summary>Chữ "Premium" có thể nằm ở tên, màu hoặc size tùy nguồn: so sánh sau khi bỏ chữ đó, kèm cờ Premium (bản thường và bản Premium vẫn là hai dòng).</summary>
+        public bool Premium { get; init; }
     }
 
     public static OrderItem Copy(OrderItem i) => new()
@@ -42,12 +44,16 @@ public static class ItemMerge
     public static List<OrderItem> Dedupe(List<OrderItem> items)
     {
         if (items.Count < 2) return items;
-        var info = items.Select(it => new Info { It = it, Name = Nm(it.Product), Color = Nm(it.Color), Size = Nm(it.Size), Sku = SkuOf(it) }).ToList();
+        var info = items.Select(it => new Info
+        {
+            It = it, Name = Nm(Stock.StockRules.StripPremium(it.Product)), Color = Nm(Stock.StockRules.StripPremium(it.Color)), Size = Nm(Stock.StockRules.StripPremium(it.Size)), Sku = SkuOf(it),
+            Premium = Stock.StockRules.IsPremium(it.Product) || Stock.StockRules.IsPremium(it.Color) || Stock.StockRules.IsPremium(it.Size),
+        }).ToList();
         var output = new List<Info>();
         // 30/11/2026: dòng CÓ SKU và dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (2 nguồn nạp cùng đơn) — trước đây thành 2 dòng, đếm thừa.
         // Cả hai cùng có SKU thì vẫn so SKU (khách mua 2 mẫu khác SKU giữ 2 dòng).
         bool Same(Info a, Info b) => (a.Sku.Length > 0 && b.Sku.Length > 0) ? a.Sku == b.Sku
-            : (a.Color == b.Color && a.Size == b.Size && Compat(a.Name, b.Name));
+            : (a.Premium == b.Premium && a.Color == b.Color && a.Size == b.Size && Compat(a.Name, b.Name));
 
         foreach (var x in info.Where(i => i.HasVariant).Concat(info.Where(i => !i.HasVariant)))
         {
@@ -69,7 +75,7 @@ public static class ItemMerge
                     continue;
                 }
             }
-            output.Add(new Info { It = Copy(x.It), Name = x.Name, Color = x.Color, Size = x.Size, Sku = x.Sku, Qty = qty });
+            output.Add(new Info { It = Copy(x.It), Name = x.Name, Color = x.Color, Size = x.Size, Sku = x.Sku, Qty = qty, Premium = x.Premium });
         }
 
         var res = output.Select(y => { y.It.Qty = y.Qty; return y.It; }).ToList();

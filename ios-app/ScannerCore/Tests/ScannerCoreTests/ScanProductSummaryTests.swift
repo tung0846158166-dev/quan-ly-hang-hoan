@@ -23,6 +23,15 @@ final class ScanProductSummaryTests: XCTestCase {
         XCTAssertEqual(s?.title, "Trong kiện: 3 sản phẩm")
     }
 
+    func testPartialReturnWithoutMarksDoesNotClaimWholeParcelReturned() {
+        let json = #"{"id":"a1","isPartialReturn":true,"items":[{"product":"Áo A","size":"M","qty":1},{"product":"Quần B","qty":1}]}"#
+        let parcel = try! JSONDecoder().decode(CloudParcel.self, from: Data(json.utf8))
+        let s = ScanProductSummary.make(CloudScanResult(outcome: .received, ack: true, message: "", parcel: parcel, receivedBy: nil, receivedAt: nil))
+        XCTAssertEqual(s?.knownReturned, false)
+        XCTAssertEqual(s?.partialUnknown, true)
+        XCTAssertEqual(s?.title, "Hoàn một phần, chưa rõ món nào · kiện có 2 sản phẩm")
+    }
+
     func testSameVariantIsSummed() {
         let s = ScanProductSummary.make(result(.received, #"[{"product":"Áo A","size":"M","qty":1,"returnedQty":1},{"product":"Áo A","size":"M","qty":1,"returnedQty":1}]"#))
         XCTAssertEqual(s?.lines.count, 1)

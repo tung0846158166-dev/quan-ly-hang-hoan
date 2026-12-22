@@ -602,7 +602,7 @@ private struct ScanProductCard: View {
                 lineRow(pair.element)
             }
             if !notice.summary.knownReturned {
-                Text("Sàn không ghi số hoàn từng sản phẩm, đây là số trong kiện.")
+                Text(notice.summary.partialUnknown ? "Đơn này hoàn một phần nhưng sàn không ghi món nào, hãy xem hàng thực tế." : "Sàn không ghi số hoàn từng sản phẩm, đây là số trong kiện.")
                     .font(Theme.Typography.micro).foregroundStyle(.secondary)
             }
         }

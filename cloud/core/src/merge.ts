@@ -206,17 +206,23 @@ const nm = (v: string | null | undefined) => removeTones(v ?? "").replace(/[^a-z
 const compat = (a: string, b: string) => !a || !b || a === b || a.includes(b) || b.includes(a);
 export const skuOf = (it: MItem) => ((it.sku ? it.sku : it.skuId) ?? "").trim();
 
-interface Info { it: MItem; name: string; color: string; size: string; sku: string; qty: number; hasVariant: boolean }
+interface Info { it: MItem; name: string; color: string; size: string; sku: string; qty: number; hasVariant: boolean; premium: boolean }
+
+// Chữ "Premium" có thể nằm ở tên, màu hoặc size tùy nguồn (= StockRules.StripPremium / IsPremium của C#)
+const PREMIUM_WORDS = /\s*[-–—]?\s*(cotton\s+)?premium(\s+cao\s+c[aấ]p)?\s*/giu;
+const isPremiumText = (s: string | null | undefined) => (s ?? "").toLowerCase().includes("premium");
+const stripPremium = (s: string | null | undefined) => (s ?? "").replace(PREMIUM_WORDS, " ").split(/\s+/).filter((w) => w.length > 0).join(" ");
 
 export function dedupeItems(items: MItem[]): MItem[] {
   if (items.length < 2) return items;
   const info: Info[] = items.map((it) => {
-    const color = nm(it.color), size = nm(it.size);
-    return { it, name: nm(it.product), color, size, sku: skuOf(it), qty: 0, hasVariant: color.length > 0 || size.length > 0 };
+    const color = nm(stripPremium(it.color)), size = nm(stripPremium(it.size));
+    return { it, name: nm(stripPremium(it.product)), color, size, sku: skuOf(it), qty: 0, hasVariant: color.length > 0 || size.length > 0,
+      premium: isPremiumText(it.product) || isPremiumText(it.color) || isPremiumText(it.size) };
   });
   const output: Info[] = [];
   // 30/11/2026 (= ItemMerge.cs): dòng CÓ SKU + dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (trước đây thành 2 dòng, đếm thừa); cả hai có SKU thì so SKU
-  const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku : (a.color === b.color && a.size === b.size && compat(a.name, b.name));
+  const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku : (a.premium === b.premium && a.color === b.color && a.size === b.size && compat(a.name, b.name));
   for (const x of [...info.filter((i) => i.hasVariant), ...info.filter((i) => !i.hasVariant)]) {
     const qty = x.it.qty > 0 ? x.it.qty : 1;
     if (!x.hasVariant && !x.sku) {
@@ -231,7 +237,7 @@ export function dedupeItems(items: MItem[]): MItem[] {
         continue;
       }
     }
-    output.push({ it: copyItem(x.it), name: x.name, color: x.color, size: x.size, sku: x.sku, qty, hasVariant: x.hasVariant });
+    output.push({ it: copyItem(x.it), name: x.name, color: x.color, size: x.size, sku: x.sku, qty, hasVariant: x.hasVariant, premium: x.premium });
   }
   const res = output.map((y) => { y.it.qty = y.qty; return y.it; });
   if (res.length >= items.length) return items;

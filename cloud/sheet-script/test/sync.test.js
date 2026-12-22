@@ -261,4 +261,36 @@ t("không tra khi dòng đã có phân loại (tab Hàng hoàn giữ nguyên)", 
   assert.deepStrictEqual(postedItems(e), [[["Đen", "M"]]]);
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/15 đạt`);
+const orderHead = ["Ngày đặt", "Mã đơn", "Trạng thái", "SKU", "Tên sản phẩm", "Phân loại", "SL", "Giá gốc", "Giá bán", "Thành tiền", "Tổng đơn", "Lý do huỷ", "Cập nhật", "Mã SP", "Mã phân loại"];
+const orderRow = (id, st, why, name, vari, vid) => ["13/12/2026 06:54", id, st, "SKU", name, vari, "1", "", "", "", "", why, "17/12/2026 13:05", "555", vid];
+const orderTab = (...rows) => [["Đơn hàng", "", "ghi chú"], orderHead, ...rows];
+
+t("đơn Đã huỷ + Failed Delivery ở tab Đơn hàng: thành đơn giao không thành công (đơn hoàn), đơn hủy thường không vào", () => {
+  const e = env({ "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(
+    orderRow("FD001", "Đã huỷ", "Failed Delivery", "Áo Polo FAKE", "Xanh Than,M", "1"),
+    orderRow("FD001", "Đã huỷ", "Failed Delivery", "Áo Polo FAKE", "Xanh Than,L", "2"),
+    orderRow("HUY001", "Đã huỷ", "Need to change delivery address", "Áo Polo FAKE", "Đen,M", "3"),
+    orderRow("OK001", "Hoàn thành", "", "Áo Polo FAKE", "Đen,M", "4")) }, { QLHH_TABS: "Hàng hoàn" });
+  e.ctx.qlhhSyncToCloud(false);
+  const ps = e.posts.flatMap((p) => p.body.parcels);
+  const fd = ps.find((p) => p.orderId === "FD001");
+  assert.ok(fd, "đơn Failed Delivery phải được gửi");
+  assert.strictEqual(fd.orderType, "Giao không thành công");
+  assert.deepStrictEqual(fd.items.map((i) => [i.color, i.size]).sort(), [["Xanh Than", "L"], ["Xanh Than", "M"]]);
+  assert.ok(!ps.some((p) => p.orderId === "HUY001" || p.orderId === "OK001"), "đơn hủy thường / hoàn thành không được vào");
+  assert.ok(ps.some((p) => p.orderId === "SP1"), "dữ liệu tab khác vẫn gửi");
+});
+
+t("tắt bằng QLHH_FAILED_DELIVERY=false, và tab Đơn hàng lỗi không làm hỏng đồng bộ", () => {
+  const tabs = { "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(orderRow("FD001", "Đã huỷ", "Failed Delivery", "Áo FAKE", "Đen,M", "1")) };
+  const off = env(tabs, { QLHH_TABS: "Hàng hoàn", QLHH_FAILED_DELIVERY: "false" });
+  off.ctx.qlhhSyncToCloud(false);
+  assert.ok(!off.posts.flatMap((p) => p.body.parcels).some((p) => p.orderId === "FD001"));
+  const bad = env(tabs, { QLHH_TABS: "Hàng hoàn" });
+  bad.sheets.find((s) => s.name === "Đơn hàng").getRange = () => { throw new Error("hỏng"); };
+  bad.ctx.qlhhSyncToCloud(false);
+  assert.ok(bad.posts.flatMap((p) => p.body.parcels).some((p) => p.orderId === "SP1"));
+  assert.ok(bad.logs.some((l) => l.includes("bỏ qua đơn giao thất bại")));
+});
+
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/17 đạt`);

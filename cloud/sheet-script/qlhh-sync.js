@@ -181,6 +181,46 @@ function qlhhLookupTabs_(ss, pickedNames) {
   return out;
 }
 
+/**
+ * Đơn GIAO THẤT BẠI (Shopee ghi trạng thái "Đã huỷ", cột "Lý do huỷ" = "Failed Delivery"): hàng quay về shop nên là đơn hoàn.
+ * Lấy thẳng từ tab "Đơn hàng" (luôn mới) thay vì chờ tab Huỷ/Bom. Chỉ đọc các cột cần, không đọc dữ liệu người mua.
+ * Tắt bằng thuộc tính QLHH_FAILED_DELIVERY = false. Lỗi ở đây KHÔNG làm hỏng đồng bộ.
+ */
+var QLHH_FAILED_TAB = "Đơn hàng";
+var QLHH_FAILED_MAX_ROWS = 12000;
+
+function qlhhFailedDeliveryRows_(values) {
+  for (var h = 0; h < Math.min(values.length, 6); h++) {
+    var keys = values[h].map(qlhhNormHeader_);
+    var ix = function (k) { return keys.indexOf(k); };
+    var iId = ix("madon"), iSt = ix("trangthai"), iWhy = ix("lydohuy");
+    if (iId < 0 || iSt < 0 || iWhy < 0) continue;
+    var iDate = ix("ngaydat"), iName = ix("tensanpham"), iVar = ix("phanloai"), iQty = ix("sl"), iVid = ix("maphanloai"), iUpd = ix("capnhat");
+    var cell = function (r, i) { return i < 0 || values[r][i] == null ? "" : String(values[r][i]).trim(); };
+    var rows = [];
+    for (var r = h + 1; r < values.length; r++) {
+      if (!/failed.?delivery/i.test(cell(r, iWhy)) || qlhhNormHeader_(cell(r, iSt)).indexOf("huy") < 0 || !cell(r, iId)) continue;
+      var upd = cell(r, iUpd);
+      rows.push({ "Ngày": upd || cell(r, iDate), "Mã đơn": cell(r, iId), "Loại": "Bom (giao thất bại)", "Ai huỷ": "Shopee", "Cập nhật": upd,
+        "Tên sản phẩm": cell(r, iName), "Phân loại": cell(r, iVar), "SL": cell(r, iQty), "Mã phân loại": cell(r, iVid) });
+    }
+    return rows;
+  }
+  return [];
+}
+
+function qlhhFailedDeliveryTabs_(ss, pickedNames) {
+  try {
+    if (PropertiesService.getScriptProperties().getProperty("QLHH_FAILED_DELIVERY") === "false") return [];
+    var sh = ss.getSheetByName(QLHH_FAILED_TAB);
+    if (!sh || pickedNames.indexOf(sh.getName()) >= 0) return [];
+    var rows = Math.min(sh.getLastRow(), QLHH_FAILED_MAX_ROWS), cols = Math.min(sh.getLastColumn(), 26);
+    if (rows < 2 || cols < 1) return [];
+    var out = qlhhFailedDeliveryRows_(sh.getRange(1, 1, rows, cols).getDisplayValues());
+    return out.length ? [out] : [];
+  } catch (e) { console.log("QLHH: bỏ qua đơn giao thất bại từ tab Đơn hàng: " + e.message); return []; }
+}
+
 function qlhhSheets_(ss, cfg) {
   var all = ss.getSheets();
   // tên tab cách nhau dấu phẩy hoặc chấm phẩy (như ô "Tab" trên máy tính); so không phân biệt dấu/hoa thường/khoảng trắng
@@ -258,6 +298,7 @@ function qlhhSyncToCloud(full) {
     var src = qlhhSources_(cfg);
     var picked = qlhhSheets_(src.source, cfg);
     var tabs = picked.map(qlhhReadTab_);
+    tabs = tabs.concat(qlhhFailedDeliveryTabs_(src.source, picked.map(function (s) { return s.getName(); })));
     var lookups = qlhhLookupTabs_(src.source, picked.map(function (s) { return s.getName(); }));
     var now = qlhhNowLocal_();
     var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups });
@@ -408,6 +449,7 @@ function qlhhDiagnose() {
   });
   var pickedSheets = qlhhSheets_(src.source, cfg);
   var tabs = pickedSheets.map(qlhhReadTab_);
+  tabs = tabs.concat(qlhhFailedDeliveryTabs_(src.source, pickedSheets.map(function (s) { return s.getName(); })));
   var lookups = qlhhLookupTabs_(src.source, pickedSheets.map(function (s) { return s.getName(); }));
   var now = qlhhNowLocal_();
   var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups });

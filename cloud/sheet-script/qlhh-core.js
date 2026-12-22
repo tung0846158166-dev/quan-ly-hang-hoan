@@ -500,7 +500,7 @@ var QLHH = (function () {
       else {
         var mq = /^\s*-?\d+/.exec(G(r, "sl"));
         var q = mq ? parseInt(mq[0], 10) : 0;
-        p.items.push({ name: G(r, "tensanpham", "sanpham"), variation: "", vid: G(r, "maphanloai"), qty: q !== 0 && isFinite(q) && Math.abs(q) <= 2147483647 ? q : 1 });
+        p.items.push({ name: G(r, "tensanpham", "sanpham"), variation: G(r, "phanloai"), vid: G(r, "maphanloai"), qty: q !== 0 && isFinite(q) && Math.abs(q) <= 2147483647 ? q : 1 });
       }
     });
     return { parcels: order.map(function (k) { return map[k]; }), skipped: skipped };

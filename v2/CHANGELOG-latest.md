@@ -1,4 +1,3 @@
-Bản 2.6.1:
-- Ghép mã SKU chính xác hơn: màu ghi đảo chữ (Nâu Kem / Kem Nâu) vẫn khớp mã.
-- Gộp dòng sản phẩm: chữ Premium ở tên, màu hay size không còn làm một món thành hai dòng.
-- Đơn nhiều sản phẩm: dữ liệu giữ đúng món nào khách hoàn.
+Bản 2.6.2:
+- Nạp file vận đơn Viettel Post (đơn đổi hàng ngoài sàn): vào Nạp file Excel, app tự nhận file, bỏ cột cá nhân/thu hộ/lý do, không động tới đơn đã có; điện thoại tự thấy sau khi nạp.
+- Quét hàng hoàn bằng súng: mỗi kết quả một âm riêng (nhận được, quét trùng, nhập nhằng, lỗi).

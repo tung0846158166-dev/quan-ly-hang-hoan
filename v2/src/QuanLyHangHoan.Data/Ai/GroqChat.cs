@@ -32,6 +32,8 @@ public interface IAiChat
     Task<AiAnswer> AskAsync(string question, CancellationToken ct = default);
     void Reset();
     QuanLyHangHoan.Core.Models.Order? TryGetOrder(string id);
+    /// <summary>Đề xuất thao tác AI vừa tạo (chờ người dùng xác nhận); lấy một lần.</summary>
+    IReadOnlyList<AiProposal> TakeProposals() => Array.Empty<AiProposal>();
 }
 
 /// <summary>
@@ -98,6 +100,8 @@ public sealed class AiChatService : IAiChat
     /// <summary>Thời gian chờ tối đa cho MỘT yêu cầu tới MỘT mô hình. Quá hạn thì bỏ qua mô hình đó (cho nghỉ 2 phút) và thử mô hình kế tiếp.</summary>
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(45);
 
+    public IReadOnlyList<AiProposal> TakeProposals() => _tools.TakeProposals();
+
     public void Reset() => _history.Clear();
 
     public QuanLyHangHoan.Core.Models.Order? TryGetOrder(string id) => _tools.TryGetOrder(id);
@@ -132,6 +136,17 @@ public sealed class AiChatService : IAiChat
 
     public async Task<AiAnswer> AskAsync(string question, CancellationToken ct = default)
     {
+        // 24/12/2026: câu ngắn thường gặp (kho, cảnh báo, đơn chờ, nhận hôm nay) trả lời thẳng bằng mã, không qua mô hình miễn phí
+        try
+        {
+            if (AiQuickAnswers.TryAnswer(question, _tools) is { } quick)
+            {
+                Remember(question, quick);
+                return new AiAnswer(quick, Array.Empty<AiOrderRef>(), new[] { "Trả lời trực tiếp bằng mã (không gọi mô hình)" });
+            }
+        }
+        finally { _tools.ReleaseCache(); }
+
         var msgs = new List<JsonObject> { new() { ["role"] = "system", ["content"] = SystemPrompt() } };
         msgs.AddRange(_history.Select(m => (JsonObject)m.DeepClone()));
         msgs.Add(new JsonObject { ["role"] = "user", ["content"] = question });

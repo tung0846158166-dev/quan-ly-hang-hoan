@@ -132,6 +132,7 @@ public sealed partial class AiOrderTools
         ["duplicates"] = "Mã vận đơn bị trùng giữa các dòng.",
         ["activity_stats"] = "Đếm hoạt động theo loại/ngày từ nhật ký.",
         ["notifications"] = "Thông báo trong chuông (chưa đọc, mức, nội dung).",
+        ["propose_receive"] = "ĐỀ XUẤT nhận hàng cho một mã (không tự ghi; người dùng bấm Xác nhận).",
         ["stock_status"] = "Kho: mã hết/sắp hết, cần lấy, hàng hỏng, hàng ế, tìm theo chữ/số kệ; kèm tồn kệ/lẻ/bao.",
     };
 
@@ -168,6 +169,7 @@ public sealed partial class AiOrderTools
         if (Has("hoan ve", "chang", "dang ve", "da dong y", "ve shop")) Add("return_watch");
         if (Has("loi du lieu", "thieu", "sai ", "kiem tra du lieu", "chat luong")) Add("data_health");
         if (Has("trung")) Add("duplicates");
+        if (Regex.IsMatch(q, @"\b(nhan giup|danh dau da nhan|nhan hang|nhan don|xac nhan nhan|nhan kien)\b")) Add("propose_receive", "find_order");
         if (Regex.IsMatch(q, @"\b(kho|ton kho|ton|ke|het hang|sap het|can lay|can nhat|nhat hang|hang hong|hang e|bo sung|nhap them|bao so)\b")) Add("stock_status");
         if (Has("nhat ky", "hoat dong", "lich su", "da lam", "nap don", "bao nhieu lan")) Add("recent_activity", "activity_stats");
         if (Has("ket noi", "sao luu", "backup", "thong bao", "dien thoai", "trang thai he thong")) Add("system_status", "notifications");
@@ -179,7 +181,7 @@ public sealed partial class AiOrderTools
         return picked.ToJsonString(Json);
     }
 
-    private static string Fold(string? s)
+    internal static string Fold(string? s)
     {
         var d = (s ?? "").Normalize(System.Text.NormalizationForm.FormD);
         var sb = new System.Text.StringBuilder();
@@ -256,6 +258,7 @@ public sealed partial class AiOrderTools
         foreach (var t in ExtraTools()) tools.Add(t);
         foreach (var t in Extra2Tools()) tools.Add(t);
         foreach (var t in StockTools()) tools.Add(t);
+        foreach (var t in ActionTools()) tools.Add(t);
         Compact(tools);
         return tools.ToJsonString(Json);
     }
@@ -283,6 +286,7 @@ public sealed partial class AiOrderTools
                 "order_groups" => OrderGroups(args),
                 "return_watch" => ReturnWatch(args),
                 "stock_status" => StockStatus(args),
+                "propose_receive" => ProposeReceive(args),
                 "system_status" => SystemStatus(),
                 "app_guide" => AppGuide(args),
                 "count_orders" => Count(args),

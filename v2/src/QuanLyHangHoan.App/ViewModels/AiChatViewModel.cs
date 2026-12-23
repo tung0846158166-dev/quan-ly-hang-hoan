@@ -46,6 +46,7 @@ public sealed partial class AiChatViewModel : ObservableObject
     private readonly Func<IEnumerable<StoredOrder>, IReadOnlyDictionary<string, (long Since, int Stage)>>? _returnWatchProvider;
     private readonly Func<IReadOnlyList<AiOrderTools.AiNotice>>? _notificationsProvider;
     private readonly Func<QuanLyHangHoan.Data.StockSnapshot?>? _stockProvider;
+    private readonly Func<string, Task<string>>? _receiveAction;
     private IAiChat? _chat;
     private CancellationTokenSource? _cts;
 
@@ -60,8 +61,10 @@ public sealed partial class AiChatViewModel : ObservableObject
         Func<IReadOnlyDictionary<string, object?>>? statusProvider = null,
         Func<IEnumerable<StoredOrder>, IReadOnlyDictionary<string, (long Since, int Stage)>>? returnWatchProvider = null,
         Func<IReadOnlyList<AiOrderTools.AiNotice>>? notificationsProvider = null,
-        Func<QuanLyHangHoan.Data.StockSnapshot?>? stockProvider = null)
+        Func<QuanLyHangHoan.Data.StockSnapshot?>? stockProvider = null,
+        Func<string, Task<string>>? receiveAction = null)
     {
+        _receiveAction = receiveAction;
         _store = store;
         _loader = loader;
         _clock = clock;
@@ -86,6 +89,10 @@ public sealed partial class AiChatViewModel : ObservableObject
     }
 
     public ObservableCollection<AiChatMessage> Messages { get; } = new();
+
+    /// <summary>Thao tác AI đề xuất, đang chờ bạn bấm Xác nhận hoặc Hủy (AI không tự ghi).</summary>
+    public ObservableCollection<AiProposal> Proposals { get; } = new();
+    public bool HasProposals => Proposals.Count > 0;
 
     public bool Available { get; }
 
@@ -153,6 +160,8 @@ public sealed partial class AiChatViewModel : ObservableObject
             var answer = await Task.Run(() => chat.AskAsync(question, _cts.Token));
             var done = _clock();
             Messages.Add(new AiChatMessage(false, answer.Text, answer.Refs, "") { Time = done, Elapsed = done - started });
+            foreach (var p in chat.TakeProposals()) Proposals.Add(p);
+            OnPropertyChanged(nameof(HasProposals));
             StatusText = "Sẵn sàng.";
         }
         catch (OperationCanceledException) { StatusText = "Đã hủy."; }
@@ -171,6 +180,31 @@ public sealed partial class AiChatViewModel : ObservableObject
 
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();
+
+    /// <summary>Xác nhận một đề xuất: chạy ĐÚNG đường quét nhận (luật nhập nhằng, ghi bền trước khi báo). Không có đường nhận thì không làm gì.</summary>
+    [RelayCommand]
+    private async Task ConfirmProposalAsync(AiProposal? p)
+    {
+        if (p is null || !Proposals.Contains(p)) return;
+        Proposals.Remove(p);
+        OnPropertyChanged(nameof(HasProposals));
+        string msg;
+        if (_receiveAction is null || p.Action != "receive") msg = "⚠ Không thực hiện được thao tác này ở chế độ hiện tại.";
+        else
+        {
+            try { msg = await _receiveAction(p.Code); }
+            catch (Exception ex) { msg = "⚠ Không nhận được: " + ex.Message; }
+        }
+        Messages.Add(new AiChatMessage(false, msg, Array.Empty<AiOrderRef>(), "") { Time = _clock() });
+    }
+
+    [RelayCommand]
+    private void RejectProposal(AiProposal? p)
+    {
+        if (p is null || !Proposals.Remove(p)) return;
+        OnPropertyChanged(nameof(HasProposals));
+        Messages.Add(new AiChatMessage(false, "Đã hủy đề xuất: " + p.Summary, Array.Empty<AiOrderRef>(), "") { Time = _clock() });
+    }
 
     /// <summary>Sao chép nội dung một tin (chữ thuần, bỏ ký hiệu markdown).</summary>
     [RelayCommand]

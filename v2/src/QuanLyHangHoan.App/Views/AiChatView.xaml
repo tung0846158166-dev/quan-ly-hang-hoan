@@ -283,6 +283,27 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
+                <!-- Đề xuất thao tác của AI: chỉ ghi khi bạn bấm Xác nhận -->
+                <ItemsControl ItemsSource="{Binding Proposals}" Margin="0,4,0,4">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource AccentBlueBrush}" BorderThickness="1" CornerRadius="8" Padding="10" Margin="0,4,0,4"
+                                    Background="{DynamicResource CardBgBrush}">
+                                <StackPanel>
+                                    <TextBlock Text="AI đề xuất (chưa ghi)" FontWeight="SemiBold" Foreground="{DynamicResource AccentBlueBrush}" />
+                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,4,0,8" Foreground="{DynamicResource InkPrimaryBrush}" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="Xác nhận nhận hàng" Padding="12,5" Margin="0,0,8,0"
+                                                Command="{Binding DataContext.ConfirmProposalCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        <Button Content="Hủy" Padding="12,5"
+                                                Command="{Binding DataContext.RejectProposalCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
                 <!-- Đang trả lời -->
                 <Grid Margin="0,7,0,7" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}">
                     <Grid.ColumnDefinitions>

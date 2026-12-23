@@ -235,13 +235,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             IsDemoMode = isDemoMode
         };
+        _watchdogScan = aiOrderLoader is null ? null : () => QuanLyHangHoan.Data.Ai.AiWatchdog.Scan(aiOrderLoader(),
+            stockStore is null ? null : stockStore.Load(aiOrderLoader().Select(s => s.Order), returnOrderProvider.GetCurrentTime()));
         AiChatVm = new AiChatViewModel(aiSettingsStore, aiOrderLoader, returnOrderProvider.GetCurrentTime, OpenOrderDetail,
             openSettings: () => { SettingsVm.SelectTab(SettingsViewModel.GeneralTabKey); NavigateByKey("settings"); },
             activityLoader: aiActivityLoader,
             statusProvider: BuildAiStatus,
             returnWatchProvider: aiReturnWatch,
             notificationsProvider: BuildAiNotices,
-            stockProvider: stockStore is null ? null : () => stockStore.Load(aiOrderLoader().Select(s => s.Order), returnOrderProvider.GetCurrentTime()));
+            stockProvider: stockStore is null ? null : () => stockStore.Load(aiOrderLoader().Select(s => s.Order), returnOrderProvider.GetCurrentTime()),
+            receiveAction: scanService is null ? null : async code =>
+            {
+                var r = await scanService.ReceiveAsync(code, scanService.GetCurrentTime());
+                return r.Outcome switch
+                {
+                    QuanLyHangHoan.Data.ScanOutcome.Received => "✅ Đã nhận kiện " + code + ". " + r.Message,
+                    QuanLyHangHoan.Data.ScanOutcome.AlreadyReceived => "Kiện " + code + " đã nhận trước đó, giữ nguyên.",
+                    _ => "⚠ Chưa nhận được " + code + ": " + r.Message,
+                };
+            });
         SettingsVm.AiChat = AiChatVm;
         HelpVm = new HelpViewModel(
             diagnosticsProvider ?? new FakeDiagnosticsProvider(),
@@ -531,6 +543,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         const string prefix = "search:";
         if (target.StartsWith(prefix, StringComparison.Ordinal)) GlobalSearchText = target[prefix.Length..];
         else NavigateByKey(target);
+    }
+
+    private Timer? _watchdogTimer;
+    private readonly Func<IReadOnlyList<QuanLyHangHoan.Data.Ai.AiWatchdog.Finding>>? _watchdogScan;
+    private readonly HashSet<string> _watchdogSeen = new();
+
+    /// <summary>AI tự rà dữ liệu (24/12/2026): báo vào chuông thông báo, mỗi phát hiện mỗi ngày một lần (cùng nội dung thì không báo lại).</summary>
+    internal int RunWatchdogOnce()
+    {
+        if (_watchdogScan is null) return 0;
+        var added = 0;
+        var day = DateTime.Now.ToString("yyyyMMdd");
+        foreach (var f in _watchdogScan())
+        {
+            var key = day + "|" + f.Key + "|" + f.Title;
+            lock (_watchdogSeen) { if (!_watchdogSeen.Add(key)) continue; }
+            var level = f.Severity switch { QuanLyHangHoan.Data.Ai.AiWatchdog.Severity.Red => NotificationLevel.Red, QuanLyHangHoan.Data.Ai.AiWatchdog.Severity.Yellow => NotificationLevel.Yellow, _ => NotificationLevel.Info };
+            _notificationCenter.Add(level, "ai_watchdog", "AI: " + f.Title, f.Detail, f.Key.StartsWith("stock", StringComparison.Ordinal) ? "warehouse" : "");
+            added++;
+        }
+        return added;
     }
 
     private void OnNewAlerts(IReadOnlyList<NewAlertItem> items, string summary)
@@ -945,6 +978,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             StartPeriodicSweep(sweepInterval ?? TimeSpan.FromMinutes(10));
             _alertMonitor.Start();
+            _watchdogTimer ??= _watchdogScan is null ? null : new Timer(_ => { try { RunWatchdogOnce(); } catch (Exception) { } }, null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(30));
             _syncHealthTimer ??= new Timer(_ => { try { CheckSyncHealthOnce(); } catch (Exception) { } }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         }
     }
@@ -1395,6 +1429,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _saleworkController.Dispose();
         _trayService.ToggleNotifyAlertsRequested -= OnTrayToggleNotifyAlertsRequested;
         _syncHealthTimer?.Dispose();
+        _watchdogTimer?.Dispose();
         _alertMonitor.Dispose();
         _backupController.Dispose();
         _trayService.Dispose();

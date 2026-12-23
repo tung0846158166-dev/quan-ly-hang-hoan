@@ -53,6 +53,9 @@ final class AIFactsBox: @unchecked Sendable {
     private let lock = NSLock()
     private var statusFacts: [String: Any] = [:]
     private var scanFacts: [[String: Any]] = []
+    private var stockSkus: [CloudStockSku] = []
+    func setStock(_ s: [CloudStockSku]) { lock.lock(); stockSkus = s; lock.unlock() }
+    func stock() -> [CloudStockSku] { lock.lock(); defer { lock.unlock() }; return stockSkus }
     func set(status: [String: Any], scans: [[String: Any]]) { lock.lock(); statusFacts = status; scanFacts = scans; lock.unlock() }
     func status() -> [String: Any] { lock.lock(); defer { lock.unlock() }; return statusFacts }
     func scans() -> [[String: Any]] { lock.lock(); defer { lock.unlock() }; return scanFacts }
@@ -158,7 +161,7 @@ final class AIChatViewModel: ObservableObject {
         if eps.isEmpty { return nil }
         let box = rowsBox
         let fbox = factsBox
-        let t = AIOrderTools(rows: { box.get() }, statusProvider: { fbox.status() }, scanHistory: { fbox.scans() })
+        let t = AIOrderTools(rows: { box.get() }, statusProvider: { fbox.status() }, scanHistory: { fbox.scans() }, stockProvider: { fbox.stock() })
         tools = t
         let timeout = TimeInterval((usesCloud ? cloudAI?.timeoutSec : nil).flatMap { $0 > 0 ? $0 : nil } ?? 45)
         let s = AIChatService(transport: URLSessionAITransport(timeout: timeout), endpoints: eps, tools: t)
@@ -192,6 +195,8 @@ final class AIChatViewModel: ObservableObject {
         status = "Đang hỏi AI..."
         Task {
             do {
+                // sổ kho lấy từ cloud trước khi hỏi (công cụ kho chạy nền chỉ đọc bản chụp này); lỗi mạng thì bỏ qua, AI nói chưa có sổ kho
+                if let snap = await engine?.stockSnapshot() { factsBox.setStock(snap.skus) }
                 let a = try await svc.ask(q)
                 let done = Date()
                 messages.append(AIMessage(isUser: false, text: a.text, refs: a.refs, time: done, elapsed: done.timeIntervalSince(started)))

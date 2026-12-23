@@ -90,7 +90,7 @@ public sealed class AiSnapshotTests
     public async Task System_prompt_carries_the_snapshot_so_simple_questions_need_no_tool()
     {
         var f = new Capture(_ => Text("Đang chờ 1 kiện."));
-        var a = await Svc(f).AskAsync("đang chờ bao nhiêu đơn?");
+        var a = await Svc(f).AskAsync("tình hình kiện hàng chờ hiện giờ ra sao?");
 
         Assert.Equal("Đang chờ 1 kiện.", a.Text);
         Assert.Single(f.Bodies);   // 1 yêu cầu, không vòng công cụ

@@ -28,10 +28,13 @@ public final class AIOrderTools {
     private var cache: [OrderRow]?
     private let statusProvider: (() -> [String: Any])?
     private let scanHistory: (() -> [[String: Any]])?
+    private let stockProvider: (() -> [CloudStockSku])?
 
     public init(rows: @escaping () -> [OrderRow], now: @escaping () -> Date = { Date() }, calendar: Calendar = .current,
-                statusProvider: (() -> [String: Any])? = nil, scanHistory: (() -> [[String: Any]])? = nil) {
+                statusProvider: (() -> [String: Any])? = nil, scanHistory: (() -> [[String: Any]])? = nil,
+                stockProvider: (() -> [CloudStockSku])? = nil) {
         self.rows = rows
+        self.stockProvider = stockProvider
         self.statusProvider = statusProvider
         self.scanHistory = scanHistory
         self.now = now
@@ -106,6 +109,7 @@ public final class AIOrderTools {
         "order_groups": "Mã đơn có nhiều kiện A/B/C, liệt kê từng kiện.",
         "return_watch": "Bảng Hàng hoàn về theo 4 chặng: số đơn + danh sách.",
         "scan_history": "Lịch sử các lượt quét gần đây trên điện thoại này.",
+        "stock_status": "Kho: mã hết/sắp hết, cần lấy cho đơn, hàng hỏng, tìm theo chữ hoặc số kệ.",
         "system_status": "Tình trạng: kết nối máy tính, lượt quét chờ gửi, lần cập nhật danh sách, số đơn.",
         "app_guide": "Hướng dẫn dùng app theo chủ đề (không bịa tính năng).",
         "search_orders": "Tìm tự do nhiều từ khóa (mã, sản phẩm, ghi chú...).",
@@ -158,6 +162,7 @@ public final class AIOrderTools {
         if has(["loi du lieu", "thieu", "sai ", "kiem tra du lieu", "chat luong"]) { want.insert("data_health") }
         if has(["trung"]) { want.insert("duplicates") }
         if has(["lich su quet", "da quet", "luot quet", "quet nhieu", "lich su"]) { want.insert("scan_history") }
+        if has(["kho", "het hang", "sap het", "can lay", "can nhat", "hang hong", "so ke", "ke so", "ton "]) { want.insert("stock_status") }
         if has(["ket noi", "sao luu", "backup", "thong bao", "may tinh", "trang thai he thong"]) { want.insert("system_status") }
         if has(["lam sao", "o dau", "huong dan", "cach ", "tinh nang", "cai dat", "dung app", "man hinh", "tab ", "nut ", "la gi", "y nghia", "bam vao"]) { want.insert("app_guide") }
         if want.count == 3 { want.insert("find_order") }   // tổng quan đã có sẵn trong số liệu hiện tại của lời nhắc hệ thống
@@ -228,6 +233,7 @@ public final class AIOrderTools {
         case "return_watch": return returnWatch(args)
         case "scan_history": return scanHistoryTool(args)
         case "system_status": return systemStatus()
+        case "stock_status": return stockStatus(args)
         case "app_guide": return appGuide(args)
         case "count_orders": return count(args)
         case "aggregate": return aggregate(args)
@@ -789,6 +795,11 @@ public final class AIOrderTools {
             "stage": prop("string", "Chỉ một chặng: 1/2/3/4 (để trống = tất cả).", ["1", "2", "3", "4"]),
             "limit": prop("integer", "Số dòng tối đa, mặc định 15, tối đa 50."),
         ]
+        let stockProps: [String: Any] = [
+            "mode": prop("string", "summary, out, low, to_pick, damaged hoặc find.", ["summary", "out", "low", "to_pick", "damaged", "find"]),
+            "text": prop("string", "Chữ cần tìm (mã, màu, size, tên, số kệ) khi mode = find."),
+            "limit": prop("integer", "Số mã tối đa, mặc định 15, tối đa 40."),
+        ]
         let scanProps: [String: Any] = [
             "limit": prop("integer", "Số lượt quét gần đây, mặc định 15, tối đa 50."),
             "text": prop("string", "Lọc theo chữ trong mã, trạng thái hoặc chi tiết."),
@@ -802,6 +813,7 @@ public final class AIOrderTools {
             tool("order_groups", "Các mã đơn có NHIỀU KIỆN hoàn (kiện A/B/C): mỗi mã đơn liệt kê từng kiện với mã vận đơn, trạng thái, giá trị riêng.", groups),
             tool("return_watch", "Bảng 'Hàng hoàn về' theo 4 chặng (1 Đã đồng ý, 2 Đang về, 3 Đã về shop, 4 Đã nhận kho): số đơn theo chặng và danh sách.", watchProps),
             tool("scan_history", "Lịch sử các lượt quét gần đây trên chính điện thoại này: mã, giờ quét, kết quả, đã được máy tính xác nhận chưa.", scanProps),
+            tool("stock_status", "Sổ kho (chỉ đọc): mode = summary (tổng quan), out (hết hàng), low (còn ít), to_pick (cần lấy cho đơn đã chốt, kèm thiếu bao nhiêu), damaged (hàng hỏng), find (tìm theo chữ/mã/số kệ, cần text). Mỗi mã có số trên kệ, lẻ, trong bao, hỏng, cần lấy.", stockProps),
             tool("system_status", "Tình trạng hệ thống: kết nối máy tính, số lượt quét đang chờ gửi, lần cập nhật danh sách gần nhất, thông báo, số đơn theo từng nơi.", [:]),
             tool("app_guide", "Hướng dẫn sử dụng app (quét, ảnh, đồng bộ, thông báo, lịch sử, trợ lý AI...). Dùng khi hỏi 'làm sao', 'ở đâu', 'app có tính năng gì'. Chỉ nói những gì có trong hướng dẫn, không bịa.", guideProps),
         ]
@@ -1046,6 +1058,43 @@ public final class AIOrderTools {
         res["total"] = items.count
         res["byStatus"] = byStatus
         res["recent"] = shown
+        return AIToolResult(json: Self.json(res))
+    }
+
+    /// Sổ kho (chỉ đọc) từ bản chụp cloud. Số liệu do mã tính.
+    private func stockStatus(_ args: [String: Any]) -> AIToolResult {
+        guard let provider = stockProvider else { return Self.error("Chưa có sổ kho trên điện thoại (cần ghép cloud).") }
+        let skus = provider()
+        if skus.isEmpty { return Self.error("Sổ kho đang trống hoặc chưa tải được từ cloud.") }
+        let mode = (args["mode"] as? String) ?? "summary"
+        let limit = min(max((args["limit"] as? Int) ?? 15, 1), 40)
+        func item(_ s: CloudStockSku) -> [String: Any] {
+            ["sku": s.sub, "name": s.name, "color": s.color, "size": s.size, "shelfCode": s.shelfCode,
+             "shelf": s.shelf, "loose": s.loose, "bagged": s.bagged, "damaged": s.damaged, "toPick": s.toPick,
+             "missing": max(0, s.toPick - s.shelf)]
+        }
+        var picked: [CloudStockSku]
+        switch mode {
+        case "out": picked = skus.filter { $0.total <= 0 }
+        case "low": picked = skus.filter { $0.total > 0 && $0.total <= 5 }
+        case "to_pick": picked = skus.filter { $0.toPick > 0 }.sorted { ($0.toPick - $0.shelf) > ($1.toPick - $1.shelf) }
+        case "damaged": picked = skus.filter { $0.damaged > 0 }
+        case "find":
+            let text = ((args["text"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { return Self.error("Thiếu chữ cần tìm (text).") }
+            picked = skus.filter { $0.matches(text) }
+        default:
+            let summary: [String: Any] = [
+                "skus": skus.count,
+                "out": skus.filter { $0.total <= 0 }.count,
+                "low": skus.filter { $0.total > 0 && $0.total <= 5 }.count,
+                "toPick": skus.filter { $0.toPick > 0 }.count,
+                "short": skus.filter { $0.short }.count,
+                "damagedSkus": skus.filter { $0.damaged > 0 }.count,
+            ]
+            return AIToolResult(json: Self.json(summary))
+        }
+        let res: [String: Any] = ["mode": mode, "count": picked.count, "items": picked.prefix(limit).map(item)]
         return AIToolResult(json: Self.json(res))
     }
 

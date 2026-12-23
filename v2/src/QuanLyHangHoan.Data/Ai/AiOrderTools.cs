@@ -28,6 +28,7 @@ public sealed partial class AiOrderTools
     private readonly Func<IReadOnlyDictionary<string, object?>>? _status;
     private readonly Func<IEnumerable<StoredOrder>, IReadOnlyDictionary<string, (long Since, int Stage)>>? _returnWatch;
     private readonly Func<IReadOnlyList<AiNotice>>? _notifications;
+    private readonly Func<StockSnapshot?>? _stock;
     private readonly Dictionary<string, Order> _seen = new(StringComparer.Ordinal);
 
     /// <param name="activity">Đọc nhật ký hoạt động (giới hạn, loại, chữ lọc). null = công cụ nhật ký báo chưa có.</param>
@@ -35,8 +36,10 @@ public sealed partial class AiOrderTools
         Func<int, string, string, IReadOnlyList<AuditEntry>>? activity = null,
         Func<IReadOnlyDictionary<string, object?>>? status = null,
         Func<IEnumerable<StoredOrder>, IReadOnlyDictionary<string, (long Since, int Stage)>>? returnWatch = null,
-        Func<IReadOnlyList<AiNotice>>? notifications = null)
+        Func<IReadOnlyList<AiNotice>>? notifications = null,
+        Func<StockSnapshot?>? stock = null)
     {
+        _stock = stock;
         _loader = loader;
         _clock = clock ?? (() => DateTime.Now);
         _activity = activity;
@@ -129,6 +132,7 @@ public sealed partial class AiOrderTools
         ["duplicates"] = "Mã vận đơn bị trùng giữa các dòng.",
         ["activity_stats"] = "Đếm hoạt động theo loại/ngày từ nhật ký.",
         ["notifications"] = "Thông báo trong chuông (chưa đọc, mức, nội dung).",
+        ["stock_status"] = "Kho: mã hết/sắp hết, cần lấy, hàng hỏng, hàng ế, tìm theo chữ/số kệ; kèm tồn kệ/lẻ/bao.",
     };
 
     /// <summary>Rút gọn mô tả công cụ và thuộc tính để mỗi yêu cầu gửi AI nhỏ (token ít).</summary>
@@ -164,6 +168,7 @@ public sealed partial class AiOrderTools
         if (Has("hoan ve", "chang", "dang ve", "da dong y", "ve shop")) Add("return_watch");
         if (Has("loi du lieu", "thieu", "sai ", "kiem tra du lieu", "chat luong")) Add("data_health");
         if (Has("trung")) Add("duplicates");
+        if (Regex.IsMatch(q, @"\b(kho|ton kho|ton|ke|het hang|sap het|can lay|can nhat|nhat hang|hang hong|hang e|bo sung|nhap them|bao so)\b")) Add("stock_status");
         if (Has("nhat ky", "hoat dong", "lich su", "da lam", "nap don", "bao nhieu lan")) Add("recent_activity", "activity_stats");
         if (Has("ket noi", "sao luu", "backup", "thong bao", "dien thoai", "trang thai he thong")) Add("system_status", "notifications");
         if (Has("lam sao", "o dau", "huong dan", "cach ", "tinh nang", "cai dat", "dung phan mem", "man hinh", "muc nao", "nut ", "la gi", "y nghia", "phan mem co", "sheet", "bam vao")) Add("app_guide");
@@ -250,6 +255,7 @@ public sealed partial class AiOrderTools
         };
         foreach (var t in ExtraTools()) tools.Add(t);
         foreach (var t in Extra2Tools()) tools.Add(t);
+        foreach (var t in StockTools()) tools.Add(t);
         Compact(tools);
         return tools.ToJsonString(Json);
     }
@@ -276,6 +282,7 @@ public sealed partial class AiOrderTools
                 "notifications" => Notifications(args),
                 "order_groups" => OrderGroups(args),
                 "return_watch" => ReturnWatch(args),
+                "stock_status" => StockStatus(args),
                 "system_status" => SystemStatus(),
                 "app_guide" => AppGuide(args),
                 "count_orders" => Count(args),

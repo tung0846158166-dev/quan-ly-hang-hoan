@@ -165,7 +165,7 @@ public sealed class AiToolsExtendedTests
         var names = arr.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToArray();
         Assert.Equal(new[] { "overview", "count_orders", "aggregate", "list_orders", "find_order", "order_detail", "product_stats", "recent_activity",
             "compare_periods", "order_groups", "return_watch", "system_status", "app_guide",
-            "search_orders", "turnaround_stats", "data_health", "duplicates", "activity_stats", "notifications" }, names);
+            "search_orders", "turnaround_stats", "data_health", "duplicates", "activity_stats", "notifications", "stock_status" }, names);
         foreach (var t in arr)
         {
             Assert.False(string.IsNullOrWhiteSpace(t!["function"]!["description"]!.GetValue<string>()));

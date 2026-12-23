@@ -240,7 +240,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             activityLoader: aiActivityLoader,
             statusProvider: BuildAiStatus,
             returnWatchProvider: aiReturnWatch,
-            notificationsProvider: BuildAiNotices);
+            notificationsProvider: BuildAiNotices,
+            stockProvider: stockStore is null ? null : () => stockStore.Load(aiOrderLoader().Select(s => s.Order), returnOrderProvider.GetCurrentTime()));
         SettingsVm.AiChat = AiChatVm;
         HelpVm = new HelpViewModel(
             diagnosticsProvider ?? new FakeDiagnosticsProvider(),

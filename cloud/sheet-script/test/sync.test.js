@@ -293,4 +293,17 @@ t("tắt bằng QLHH_FAILED_DELIVERY=false, và tab Đơn hàng lỗi không là
   assert.ok(bad.logs.some((l) => l.includes("bỏ qua đơn giao thất bại")));
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/17 đạt`);
+t("đơn Đã về shop cũ chưa có giờ về: lấy cột Cập nhật làm giờ về; Đang về thì không; giờ thật được ưu tiên; hạn khiếu nại không đổi", () => {
+  const a = row(1); a[4] = "Đã về shop"; a[5] = ""; a[11] = "22/11/2026 23:32";
+  const b = row(2); b[4] = "Đang về"; b[5] = ""; b[11] = "22/11/2026 23:32";
+  const c = row(3); c[4] = "Đã về shop"; c[5] = "23/12/2026 15:32"; c[11] = "24/12/2026 09:00";
+  const e = env({ "Hàng hoàn": [header, a, b, c] });
+  e.ctx.qlhhSyncToCloud(false);
+  const by = {}; e.posts.forEach((p) => p.body.parcels.forEach((x) => { by[x.orderId] = x; }));
+  assert.strictEqual(by.SP1.rawDetails.returnSuccessTime, "22/11/2026 23:32");
+  assert.ok(!by.SP2.rawDetails || !by.SP2.rawDetails.returnSuccessTime, "đang về thì chưa có giờ về");
+  assert.strictEqual(by.SP3.rawDetails.returnSuccessTime, "23/12/2026 15:32");
+  assert.strictEqual(by.SP1.deadline, "", "không tự bịa hạn khiếu nại từ cột Cập nhật");
+});
+
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/18 đạt`);

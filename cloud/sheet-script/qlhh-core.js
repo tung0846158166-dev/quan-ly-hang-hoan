@@ -483,7 +483,7 @@ var QLHH = (function () {
         p = {
           orderId: orderId, src: kind, items: [], claimId: G(r, "ma", "matrahang"), track: G(r, "mavandon"),   // 12/12/2026: cả tab Trả hàng (cột "Mã vận đơn" có thể ẩn)
           type: "", parcelStatus: "", requestStatus: "", reason: G(r, "lydo"), buyerNote: G(r, "khachghi"), whoCancelled: G(r, "aihuy"),
-          journey: G(r, "hanhtrinh"), returnDate: G(r, "ngay", "ngayyeucau"), deliveredAt: G(r, "veshopluc"), deadline: G(r, "hankhieunai"),
+          journey: G(r, "hanhtrinh"), returnDate: G(r, "ngay", "ngayyeucau"), deliveredAt: G(r, "veshopluc"), arrivedFallback: G(r, "capnhat"), deadline: G(r, "hankhieunai"),
           refund: G(r, "tien", "hoantien"), typeLabel: "", updatedAt: ud === null ? 0 : ud,
         };
         if (kind === "hanghoan") {
@@ -522,7 +522,7 @@ var QLHH = (function () {
         orderId: ps[0].orderId, items: [], claimId: pickF(function (p) { return p.claimId; }), track: pickF(function (p) { return p.track; }),
         parcelStatus: pickF(function (p) { return p.parcelStatus; }), requestStatus: pickF(function (p) { return p.requestStatus; }),
         reason: pickF(function (p) { return p.reason; }), buyerNote: pickF(function (p) { return p.buyerNote; }), whoCancelled: pickF(function (p) { return p.whoCancelled; }),
-        journey: pickF(function (p) { return p.journey; }), returnDate: pickF(function (p) { return p.returnDate; }), deliveredAt: pickF(function (p) { return p.deliveredAt; }),
+        journey: pickF(function (p) { return p.journey; }), returnDate: pickF(function (p) { return p.returnDate; }), deliveredAt: pickF(function (p) { return p.deliveredAt; }), arrivedFallback: pickF(function (p) { return p.arrivedFallback; }),
         deadline: pickF(function (p) { return p.deadline; }), refund: pickF(function (p) { return p.refund; }), typeLabel: pickF(function (p) { return p.typeLabel; }),
         type: "", src: "", updatedAt: 0,
       };
@@ -549,6 +549,8 @@ var QLHH = (function () {
     return { parcels: kept, dropped: parcels.length - kept.length };
   }
 
+  var useArrivedFallback = false;   // bật bởi đường đồng bộ Sheet (opts.arrivedFallback); tắt để khớp bộ mẫu C#
+
   function claimDeadline(deliveredAt) {
     var d = parseFullDate(deliveredAt);
     return d === null ? "" : fmtDateTime(d + 24 * 3600000);
@@ -558,9 +560,12 @@ var QLHH = (function () {
     var rows = [];
     parcels.forEach(function (m) {
       var dl = claimDeadline(m.deliveredAt);
+      // 24/12/2026: đơn "Đã về shop" cũ có cột "Về shop lúc" trống (script chỉ ghi giờ từ khi bắt đầu theo dõi) -> app không tính được vàng/đỏ.
+      // Lấy cột "Cập nhật" (lần cuối đơn đổi trạng thái = lúc hàng về) làm giờ về; KHÔNG dùng để tính hạn khiếu nại.
+      var arrivedAt = m.deliveredAt || (useArrivedFallback && key(m.parcelStatus) === "daveshop" ? m.arrivedFallback : "");
       var base = {
         "Mã đơn hàng": m.orderId, "Mã vận đơn": m.track, "Mã số khiếu nại": m.claimId, "Lý do trả hàng/hoàn tiền": m.reason,
-        "Ghi chú của Người mua khi trả hàng": m.buyerNote, "Thời gian yêu cầu": m.returnDate, "Thời gian giao hàng thành công": m.deliveredAt,
+        "Ghi chú của Người mua khi trả hàng": m.buyerNote, "Thời gian yêu cầu": m.returnDate, "Thời gian giao hàng thành công": arrivedAt,
         "Người bán cần phản hồi trước": dl ? dl : m.deadline, "Tổng số tiền hoàn trả": m.refund,
       };
       var status = m.parcelStatus ? m.parcelStatus : m.requestStatus;
@@ -982,6 +987,7 @@ var QLHH = (function () {
    * Trả { parcels: kiện nhập (ImportedParcel), build: số liệu gộp tab }.
    */
   function sheetToParcels(tabs, opts) {
+    useArrivedFallback = opts.arrivedFallback === true;
     var build = buildSheet(tabs, opts.skipTypes == null ? null : opts.skipTypes, opts.maxDays || "", opts.now, opts.lookups);
     var mapped = mapShopee(build.rows, { onlyReturns: opts.onlyReturns !== false, year: opts.year });
     return { parcels: mapped.parcels, build: build, skippedSuccess: mapped.skippedSuccess };

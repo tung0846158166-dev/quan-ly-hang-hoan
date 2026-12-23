@@ -312,7 +312,7 @@ function qlhhSyncToCloud(full) {
     tabs = tabs.concat(qlhhFailedDeliveryTabs_(src.source, picked.map(function (s) { return s.getName(); })));
     var lookups = qlhhLookupTabs_(src.source, picked.map(function (s) { return s.getName(); }));
     var now = qlhhNowLocal_();
-    var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups });
+    var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups, arrivedFallback: true });
 
     var stateSheet = qlhhStateSheet_(src.stateBook);
     var state = full === true ? {} : qlhhLoadState_(stateSheet);
@@ -464,7 +464,7 @@ function qlhhDiagnose() {
   tabs = tabs.concat(qlhhFailedDeliveryTabs_(src.source, pickedSheets.map(function (s) { return s.getName(); })));
   var lookups = qlhhLookupTabs_(src.source, pickedSheets.map(function (s) { return s.getName(); }));
   var now = qlhhNowLocal_();
-  var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups });
+  var out = QLHH.sheetToParcels(tabs, { skipTypes: cfg.skipTypes, maxDays: cfg.maxDays, onlyReturns: cfg.onlyReturns, now: now.ms, year: now.year, lookups: lookups, arrivedFallback: true });
   var ps = out.parcels;
   var c = function (f) { return ps.filter(function (p) { return p[f]; }).length; };
   console.log("KẾT QUẢ: " + ps.length + " kiện | có mã đơn " + c("orderId") + " | có mã yêu cầu " + c("returnOrderId") + " | có mã vận đơn " + c("track") +

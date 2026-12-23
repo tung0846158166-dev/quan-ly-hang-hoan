@@ -9,7 +9,7 @@ final class NotificationRouter: ObservableObject {
     static let homeTab = 0
     static let scanTab = 1
     static let ordersTab = 2
-    static let historyTab = 3
+    static let stockTab = 3
     static let settingsTab = 4
 
     @Published var tab = 0

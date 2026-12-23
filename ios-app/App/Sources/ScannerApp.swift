@@ -67,6 +67,10 @@ struct ContentView: View {
                     .tabItem { Label("Quét", systemImage: "barcode.viewfinder") }
                     .badge(engine.pendingCount)
                     .tag(NotificationRouter.scanTab)
+                StockView()
+                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
+                    .tabItem { Label("Kho", systemImage: "archivebox.fill") }
+                    .tag(NotificationRouter.stockTab)
                 OrdersView()
                     .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Đơn", systemImage: "shippingbox.fill") }

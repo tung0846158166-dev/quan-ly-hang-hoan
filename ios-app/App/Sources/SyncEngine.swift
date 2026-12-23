@@ -1486,6 +1486,20 @@ extension SyncEngine {
         }
     }
 
+    /// Tab Kho: sổ kho hiện tại từ cloud (nil = chưa kết nối / lỗi).
+    func stockSnapshot() async -> CloudStockSnapshot? {
+        guard let api = cloud.currentAPI else { return nil }
+        return try? await api.stockSnapshot()
+    }
+
+    var stockCanWrite: Bool { cloud.canWrite }
+
+    /// Một thao tác kho; trả về thông báo lỗi (nil = thành công).
+    func stockOperation(_ op: [String: Any]) async -> String? {
+        guard cloud.canWrite, let api = cloud.currentAPI else { return "Chưa kết nối cloud: chưa ghi được." }
+        do { try await api.stockOp(op); return nil } catch { return (error as? CloudAPIError)?.message ?? error.localizedDescription }
+    }
+
     func returnCodes() async -> [CloudSku] {
         if returnCodeList.isEmpty, let api = cloud.currentAPI { returnCodeList = (try? await api.stockSkus()) ?? [] }
         return returnCodeList

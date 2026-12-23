@@ -6,8 +6,10 @@ import ScannerCore
 /// số lớn kiểu rounded, biểu tượng SF Symbols trong ô vuông bo màu, hỗ trợ sáng/tối & Dynamic Type.
 enum Theme {
     /// Cam thương hiệu nổi bật trên cả nền sáng và nền tối.
-    static let accent = Color(red: 0.96, green: 0.40, blue: 0.14)
-    static let accentSoft = Color(red: 0.96, green: 0.40, blue: 0.14).opacity(0.16)
+    static let accent = Color(red: 0.15, green: 0.58, blue: 0.49)          // xanh ngọc #26957C, cùng tông bản máy tính
+    static let accentSoft = Color(red: 0.15, green: 0.58, blue: 0.49).opacity(0.18)
+    static let shopeeOrange = Color(red: 0.93, green: 0.30, blue: 0.18)  // #EE4D2D, màu thương hiệu Shopee (như máy tính)
+    static let lime = Color(red: 0.90, green: 0.96, blue: 0.78)          // #E6F5C8, mục đang chọn trên máy tính
     static let danger = Color(red: 0.95, green: 0.26, blue: 0.27)
     static let warning = Color(red: 0.96, green: 0.65, blue: 0.10)
     static let success = Color(red: 0.16, green: 0.74, blue: 0.45)
@@ -41,11 +43,11 @@ enum Theme {
         static let metricNumber: Font = .system(size: 18, weight: .bold, design: .rounded)
     }
 
-    // Giao diện "kính mờ xanh navy" (01/12/2026, theo mẫu Glassy Sidebar chủ dự án gửi; giống bản máy tính).
-    static let navyDeep = UIColor(red: 0.043, green: 0.082, blue: 0.188, alpha: 1)      // #0B1530
-    static let navyCard = UIColor(red: 0.082, green: 0.141, blue: 0.275, alpha: 0.88)   // #152446
-    static let navySubtle = UIColor(red: 0.129, green: 0.212, blue: 0.388, alpha: 0.80) // #213663
-    static let glassBorder = Color(red: 0.357, green: 0.522, blue: 0.780).opacity(0.35)
+    // Giao diện "kính mờ xanh lá đậm" (24/12/2026 đổi từ navy cho đồng bộ máy tính) (01/12/2026, theo mẫu Glassy Sidebar chủ dự án gửi; giống bản máy tính).
+    static let navyDeep = UIColor(red: 0.047, green: 0.122, blue: 0.102, alpha: 1)      // #0C1F1A (nền tối bản máy tính)
+    static let navyCard = UIColor(red: 0.078, green: 0.180, blue: 0.153, alpha: 0.90)   // #142E27
+    static let navySubtle = UIColor(red: 0.114, green: 0.239, blue: 0.204, alpha: 0.85) // #1D3D34
+    static let glassBorder = Color(red: 0.373, green: 0.659, blue: 0.576).opacity(0.35)   // #5FA893
 
     /// Nền trang: xanh đêm (app luôn dùng giao diện tối kính mờ).
     static let pageBackground = Color(UIColor { traits in
@@ -95,7 +97,7 @@ enum Theme {
     static func platformColor(_ raw: String) -> Color {
         let name = DashboardMetrics.normalizedPlatform(raw)
         switch name {
-        case "Shopee": return accent
+        case "Shopee": return shopeeOrange
         case "TikTok": return Color(.label)
         case "Lazada": return info
         case "Ngoài sàn": return success

@@ -863,7 +863,7 @@ struct ProductStatDetailView: View {
 
     private var platformBreakdownCard: some View {
         let entries: [PlatformEntry] = [
-            PlatformEntry(name: "Shopee", units: stat.shopeeUnits, color: Theme.accent),
+            PlatformEntry(name: "Shopee", units: stat.shopeeUnits, color: Theme.shopeeOrange),
             PlatformEntry(name: "TikTok", units: stat.tiktokUnits, color: Color(.label)),
             PlatformEntry(name: "Lazada", units: stat.lazadaUnits, color: Theme.info),
             PlatformEntry(name: "Khác", units: stat.otherUnits, color: .secondary)

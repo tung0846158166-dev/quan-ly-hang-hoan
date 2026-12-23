@@ -3,7 +3,7 @@ using QuanLyHangHoan.Data.Import;
 
 namespace QuanLyHangHoan.Data;
 
-public enum FileKind { Unknown, TikTok, Shopee }
+public enum FileKind { Unknown, TikTok, Shopee, ViettelPost }
 
 public sealed record FileImportItem(string Name, FileKind Kind, int Rows, string? Error);
 
@@ -14,9 +14,14 @@ public sealed class FileImportResult
     public List<FileImportItem> Files { get; } = new();
     public TikTokImportResult? TikTok { get; set; }
     public TikTokImportResult? Shopee { get; set; }
-    public int Added => (TikTok?.Added ?? 0) + (Shopee?.Added ?? 0);
-    public int Updated => (TikTok?.Updated ?? 0) + (Shopee?.Updated ?? 0);
-    public int Ambiguous => (TikTok?.Ambiguous.Count ?? 0) + (Shopee?.Ambiguous.Count ?? 0);
+    /// <summary>File vận đơn Viettel Post (đơn đổi hàng ngoài sàn).</summary>
+    public TikTokImportResult? ViettelPost { get; set; }
+    /// <summary>Viettel Post: vận đơn đã có trong app (không động tới) / chưa giao hoặc đã hủy lấy (nạp ở file sau).</summary>
+    public int ViettelPostExisting { get; set; }
+    public int ViettelPostNotYetDelivered { get; set; }
+    public int Added => (TikTok?.Added ?? 0) + (Shopee?.Added ?? 0) + (ViettelPost?.Added ?? 0);
+    public int Updated => (TikTok?.Updated ?? 0) + (Shopee?.Updated ?? 0) + (ViettelPost?.Updated ?? 0);
+    public int Ambiguous => (TikTok?.Ambiguous.Count ?? 0) + (Shopee?.Ambiguous.Count ?? 0) + (ViettelPost?.Ambiguous.Count ?? 0);
 }
 
 /// <summary>
@@ -29,6 +34,7 @@ public static class FileImportService
     public static FileKind Detect(IReadOnlyList<Dictionary<string, string>> rows)
     {
         if (rows.Count == 0) return FileKind.Unknown;
+        if (ViettelPostMapper.IsViettelPostExport(rows)) return FileKind.ViettelPost;   // trước Shopee: cùng có cột mã đơn hàng / mã vận đơn
         if (TikTokMapper.IsTikTokExport(rows)) return FileKind.TikTok;
         var keys = rows.Take(5).SelectMany(r => r.Keys).Select(LegacyText.Key).ToList();
         // Chỉ file TikTok dùng "Nạp file Excel". File xuất từ Salework (có "Giá Salework" + "Loại đơn hoàn"/"Mã phiếu nhập hoàn") phải đi cùng
@@ -43,12 +49,14 @@ public static class FileImportService
         ImportProductMode mode, DateTime now, QuanLyHangHoan.Data.Cloud.CloudImportSink? cloud = null, string cloudSource = "file")
     {
         var result = new FileImportResult();
-        var byKind = new Dictionary<FileKind, List<SourceFile>> { [FileKind.TikTok] = new(), [FileKind.Shopee] = new() };
+        var byKind = new Dictionary<FileKind, List<SourceFile>> { [FileKind.TikTok] = new(), [FileKind.Shopee] = new(), [FileKind.ViettelPost] = new() };
         foreach (var (name, bytes) in files)
         {
             try
             {
-                var rows = SpreadsheetReader.DropPersonalColumns(SpreadsheetReader.Read(name, bytes));
+                var all = SpreadsheetReader.Read(name, bytes);
+                // File Viettel Post: Detect đọc cột "Người nhận"/"Địa chỉ"... nên chỉ bỏ cột cá nhân SAU khi nhận diện, và bộ đọc riêng chỉ lấy cột cần.
+                var rows = ViettelPostMapper.IsViettelPostExport(all) ? all : SpreadsheetReader.DropPersonalColumns(all);
                 var kind = Detect(rows);
                 result.Files.Add(new FileImportItem(name, kind, rows.Count, kind == FileKind.Unknown ? "Không phải file đơn hàng (không thấy cột mã đơn / mã vận đơn)." : null));
                 if (kind != FileKind.Unknown) byKind[kind].Add(new SourceFile(name, rows));
@@ -57,6 +65,24 @@ public static class FileImportService
             {
                 result.Files.Add(new FileImportItem(name, FileKind.Unknown, 0, ex.Message));
             }
+        }
+
+        if (byKind[FileKind.ViettelPost].Count > 0)
+        {
+            if (cloud is null)
+                return new FileImportResult { Ok = false, Message = "File Viettel Post cần kết nối cloud để nạp (chưa kết nối)." }.WithFiles(result.Files);
+            var mapped = new List<ImportedParcel>();
+            foreach (var f in byKind[FileKind.ViettelPost])
+            {
+                var m = ViettelPostMapper.Map(f.Rows);
+                mapped.AddRange(m.Parcels);
+                result.ViettelPostNotYetDelivered += m.NotYetDelivered;
+            }
+            var fresh = ViettelPostMapper.ExcludeExisting(mapped, ExistingCodes(dbPath), out var existing);
+            result.ViettelPostExisting = existing;
+            var vr = cloud.ApplyParcels(fresh, cloudSource).Import;
+            result.ViettelPost = vr;
+            if (!vr.Ok) return new FileImportResult { Ok = false, Message = vr.Message, ViettelPost = vr }.WithFiles(result.Files);
         }
 
         foreach (var (kind, source) in new[] { (FileKind.TikTok, ImportSource.TikTok), (FileKind.Shopee, ImportSource.Shopee) })
@@ -72,6 +98,23 @@ public static class FileImportService
             if (!r.Ok) return new FileImportResult { Ok = false, Message = r.Message, TikTok = result.TikTok, Shopee = result.Shopee }.WithFiles(result.Files);
         }
         return result;
+    }
+
+    /// <summary>Mọi mã đang có trong app (cả đơn đã lưu trữ / đã xóa): mã vận đơn các loại, mã quét phụ.</summary>
+    private static IEnumerable<string> ExistingCodes(string dbPath)
+    {
+        var codes = new List<string>();
+        if (!File.Exists(dbPath)) return codes;
+        using var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath};Mode=ReadOnly;Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT track, return_track, alt_track, forward_track, tracking_codes, scan_aliases FROM orders";
+        using var rd = cmd.ExecuteReader();
+        while (rd.Read())
+            for (var i = 0; i < rd.FieldCount; i++)
+                if (!rd.IsDBNull(i))
+                    codes.AddRange(rd.GetString(i).Split(new[] { ',', ';', '|', ' ', '\n', '[', ']', '"' }, StringSplitOptions.RemoveEmptyEntries));
+        return codes;
     }
 
     private static FileImportResult WithFiles(this FileImportResult r, IEnumerable<FileImportItem> files) { r.Files.AddRange(files); return r; }

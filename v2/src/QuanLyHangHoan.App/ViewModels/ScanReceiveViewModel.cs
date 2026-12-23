@@ -250,7 +250,11 @@ public sealed partial class ScanReceiveViewModel : ObservableObject
                 break;
             case ScanOutcome.AlreadyReceived:
                 AlreadyReceivedCount++;
-                if (IsSoundEnabled) _soundPlayer.PlayError();
+                if (IsSoundEnabled) _soundPlayer.PlayDuplicate();
+                break;
+            case ScanOutcome.Ambiguous:
+                ErrorCount++;
+                if (IsSoundEnabled) _soundPlayer.PlayAmbiguous();
                 break;
             default:
                 ErrorCount++;

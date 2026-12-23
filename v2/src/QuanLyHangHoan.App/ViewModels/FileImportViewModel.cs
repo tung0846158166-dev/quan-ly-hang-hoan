@@ -238,6 +238,7 @@ public sealed partial class FileImportViewModel : ObservableObject
             {
                 FileKind.TikTok => "TikTok / Salework",
                 FileKind.Shopee => "Shopee",
+                FileKind.ViettelPost => "Viettel Post (đơn đổi hàng ngoài sàn)",
                 _ => "Không nhận ra"
             };
 

@@ -45,7 +45,20 @@ public sealed class CloudImportSink(Func<CloudApi?> api, Func<bool> canWrite)
             }
         }
 
-        var kind = platform == ImportSource.Shopee ? "shopee" : "tiktok";
+        return Send(cloud, parcels, res, platform == ImportSource.Shopee ? "shopee" : "tiktok", mode, source, supersedeOrderIds, ct);
+    }
+
+    /// <summary>Gửi các kiện ĐÃ đổi sẵn (file Viettel Post...) lên cloud, cùng đường và cùng lô 100 như <see cref="Apply"/>.</summary>
+    public CloudSinkResult ApplyParcels(IReadOnlyList<ImportedParcel> mapped, string source, CancellationToken ct = default)
+    {
+        if (!canWrite() || api() is not { } cloud)
+            return Fail("Chưa kết nối cloud: chưa nạp được. Có mạng lại thì nạp lại (không mất gì, không trùng).");
+        return Send(cloud, mapped.Select(ToIncoming).ToList(), new TikTokImportResult(), "shopee", ImportProductMode.Supplement, source, null, ct);
+    }
+
+    private CloudSinkResult Send(CloudApi cloud, List<JsonObject> parcels, TikTokImportResult res, string kind, ImportProductMode mode, string source,
+        IReadOnlyCollection<string>? supersedeOrderIds, CancellationToken ct)
+    {
         var modeText = mode == ImportProductMode.Replace ? "replace" : "supplement";
         var signature = "pc-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
         var sent = 0;

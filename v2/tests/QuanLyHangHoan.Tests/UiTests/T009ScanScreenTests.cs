@@ -62,6 +62,25 @@ public sealed class T009ScanScreenTests : IDisposable
     }
 
     [Fact]
+    public async Task EachScanOutcome_PlaysItsOwnSound_SoGunUsersCanTellThemApartByEar()
+    {
+        var dbPath = CreateInitializedDbWithFakeOrders();
+        var scanService = new SqliteScanService(dbPath, () => FixedNow);
+        var spy = new SpySoundPlayer();
+        var clock = new DateTime(2026, 11, 23, 14, 0, 0, DateTimeKind.Utc);
+        var vm = new ScanReceiveViewModel(scanService, spy, debounceClock: () => clock);
+
+        async Task Scan(string code) { clock = clock.AddSeconds(2); vm.ScanInput = code; await vm.SubmitScanCommand.ExecuteAsync(null); }
+
+        await Scan("SPX-KIEN-A");        // nhận được
+        await Scan("TT-ALREADY-1");      // đã nhận trước đó
+        await Scan("FWD-CHUNG-99");      // nhiều kiện khớp
+        await Scan("MA-KHONG-TON-TAI");  // không có trên hệ thống
+
+        Assert.Equal((1, 1, 1, 1), (spy.SuccessCount, spy.DuplicateCount, spy.AmbiguousCount, spy.ErrorCount));
+    }
+
+    [Fact]
     public async Task AllScanOutcomes_ShowCorrectCardColorsText_AndNeverShowSavedWhenAckFalse()
     {
         var dbPath = CreateInitializedDbWithFakeOrders();
@@ -444,8 +463,12 @@ public sealed class T009ScanScreenTests : IDisposable
     {
         public int SuccessCount { get; private set; }
         public int ErrorCount { get; private set; }
+        public int DuplicateCount { get; private set; }
+        public int AmbiguousCount { get; private set; }
         public void PlaySuccess() => SuccessCount++;
         public void PlayError() => ErrorCount++;
+        public void PlayDuplicate() => DuplicateCount++;
+        public void PlayAmbiguous() => AmbiguousCount++;
     }
 
     private sealed class FixedImagePicker(string path) : IImageFilePickerService

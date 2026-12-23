@@ -1051,10 +1051,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 _soundPlayer.PlaySuccess();
             }
-            else if (string.Equals(item.Outcome, "error", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(item.Outcome, "duplicate", StringComparison.OrdinalIgnoreCase)
-                     || string.Equals(item.Outcome, "ambiguous", StringComparison.OrdinalIgnoreCase)
+            else if (string.Equals(item.Outcome, "duplicate", StringComparison.OrdinalIgnoreCase))
+            {
+                _soundPlayer.PlayDuplicate();
+            }
+            else if (string.Equals(item.Outcome, "ambiguous", StringComparison.OrdinalIgnoreCase)
                      || string.Equals(item.Outcome, "manual_review", StringComparison.OrdinalIgnoreCase))
+            {
+                _soundPlayer.PlayAmbiguous();
+            }
+            else if (string.Equals(item.Outcome, "error", StringComparison.OrdinalIgnoreCase))
             {
                 _soundPlayer.PlayError();
             }
@@ -1231,6 +1237,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         AddImportNotification("file", "file Excel", "file_import", result.Added, result.Updated, result.Ambiguous);
         var msg = $"Đã nạp file Excel: thêm {result.Added}, cập nhật {result.Updated}";
+        if (result.ViettelPost is not null)
+            msg += $" · Viettel Post: bỏ qua {result.ViettelPostExisting} vận đơn đã có, {result.ViettelPostNotYetDelivered} đơn chưa giao/đã hủy lấy (nạp ở file sau)";
         _dispatchToUi(() =>
         {
             _ = ReloadAllDataAsync();

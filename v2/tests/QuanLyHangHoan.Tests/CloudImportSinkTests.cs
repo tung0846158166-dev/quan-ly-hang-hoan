@@ -121,6 +121,54 @@ public sealed class CloudImportSinkTests
     }
 
     [Fact]
+    public void ViettelPost_file_sends_only_delivered_or_returning_new_tracks_and_no_personal_data()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "qlhh-vtp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var db = Path.Combine(dir, "data.db");
+            AppDatabase.Initialize(db);
+            using (var c = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={db};Pooling=False"))
+            {
+                c.Open();
+                var cols = new List<(string Name, string Type, bool NotNull)>();
+                using (var info = c.CreateCommand())
+                {
+                    info.CommandText = "PRAGMA table_info(orders)";
+                    using var rd = info.ExecuteReader();
+                    while (rd.Read()) cols.Add((rd.GetString(1), rd.GetString(2).ToUpperInvariant(), rd.GetInt32(3) == 1));
+                }
+                var set = new Dictionary<string, string> { ["source_key"] = "'k1'", ["id"] = "'id1'", ["order_id"] = "'O1'", ["track"] = "'111111111111'" };
+                foreach (var col in cols.Where(x => x.NotNull && !set.ContainsKey(x.Name)))
+                    set[col.Name] = col.Type.Contains("INT") || col.Type.Contains("REAL") ? "0" : "''";
+                using var cmd = c.CreateCommand();
+                cmd.CommandText = $"INSERT INTO orders({string.Join(",", set.Keys)}) VALUES ({string.Join(",", set.Values)})";
+                cmd.ExecuteNonQuery();
+            }
+            var csv = "STT,Mã Vận Đơn,Mã đơn hàng,Ngày tạo,Người nhận,Địa chỉ nhận,ĐT Nhận,Tên Hàng,Giá trị,Dịch vụ,Tiền thu hộ (4),Trạng Thái,Lý do,Đơn chuyển hoàn,BC Nhận,Ngày chuyển trạng thái\n"
+                + "1,111111111111,O1,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Ao,100000,VSL7,5000,Giao thành công,LY DO GIA,,BC,08/12/2026 10:00:00\n"
+                + "2,222222222222,O2,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Quan,200000,VSL7,5000,Giao thành công,LY DO GIA,,BC,08/12/2026 10:00:00\n"
+                + "3,333333333333,O3,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Non,300000,VSL7,5000,Đang vận chuyển,LY DO GIA,,BC,08/12/2026 10:00:00\n"
+                + "4,444444444444,O4,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Giay,400000,VSL7,5000,Đang chuyển hoàn,LY DO GIA,,BC,08/12/2026 10:00:00\n";
+            var (sink, h) = Make();
+            var r = FileImportService.Import(db, new[] { ("vtp.csv", System.Text.Encoding.UTF8.GetBytes(csv)) }, new TikTokMapOptions { Today = Today }, ImportProductMode.Supplement, Today, sink);
+            Assert.True(r.Ok, r.Message);
+            Assert.Equal(FileKind.ViettelPost, r.Files.Single().Kind);
+            Assert.Equal(1, r.ViettelPostExisting);
+            Assert.Equal(1, r.ViettelPostNotYetDelivered);
+            Assert.Equal(2, r.Added);
+            var sent = h.Bodies.Single()["parcels"]!.AsArray();
+            Assert.Equal(new[] { "222222222222", "444444444444" }, sent.Select(p => (string?)p!["track"]).OrderBy(x => x));
+            Assert.Equal("file", (string?)h.Bodies.Single()["source"]);
+            var body = h.Bodies.Single().ToJsonString();
+            foreach (var secret in new[] { "NGUOI GIA", "DIA CHI GIA", "0900000000", "LY DO GIA", "5000," }) Assert.DoesNotContain(secret, body);
+            Assert.Empty(OrderRepository.Load(db).Where(o => o.Order.Track != "111111111111"));
+        }
+        finally { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); try { Directory.Delete(dir, true); } catch { } }
+    }
+
+    [Fact]
     public void Offline_does_not_import_anything_and_says_so()
     {
         var (sink, h) = Make(online: false);

@@ -20,6 +20,8 @@ struct ScanView: View {
     @EnvironmentObject var store: SnapshotStore
     @State private var showBannerCard = false
     @State private var showHistory = false
+    @AppStorage("scanGunMode") private var scanGunMode = false   // súng bắn mã Bluetooth (kiểu bàn phím): giữ con trỏ trong ô nhập
+    @FocusState private var manualFocused: Bool
     @State private var isVisible = false
 
     private var connectionStatus: (text: String, color: Color) {
@@ -137,6 +139,7 @@ struct ScanView: View {
         .sheet(item: $orderRow) { DetailView(row: $0) }
         .onAppear {
             if engine.mode != .returnScan { engine.mode = .returnScan }
+            if scanGunMode { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { manualFocused = true } }
             ScanFeedback.prepare()   // tạo sẵn tiếng bíp + cho rung khi camera chạy
             isVisible = true
             syncCameraLifecycle()
@@ -459,7 +462,21 @@ struct ScanView: View {
                     .background(Theme.subtleFill)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.smallRadius, style: .continuous))
                     .submitLabel(.send)
+                    .focused($manualFocused)
                     .onSubmit(sendManual)
+
+                Button {
+                    Haptics.tap()
+                    scanGunMode.toggle()
+                    manualFocused = scanGunMode
+                } label: {
+                    Image(systemName: scanGunMode ? "dot.radiowaves.left.and.right" : "keyboard")
+                        .font(.system(size: 20))
+                        .foregroundColor(scanGunMode ? Theme.accent : .secondary)
+                        .frame(width: Theme.minTapTarget, height: Theme.minTapTarget)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(scanGunMode ? "Tắt chế độ súng bắn mã" : "Bật chế độ súng bắn mã Bluetooth")
 
                 Button(action: sendManual) {
                     Image(systemName: "arrow.up.circle.fill")
@@ -536,6 +553,7 @@ struct ScanView: View {
         Haptics.tap()
         engine.submitManual(v)
         manual = ""
+        if scanGunMode { manualFocused = true }   // súng bắn liên tục: giữ con trỏ trong ô
     }
 }
 

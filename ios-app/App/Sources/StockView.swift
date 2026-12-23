@@ -1,7 +1,7 @@
 import SwiftUI
 import ScannerCore
 
-/// Tab Kho (24/12/2026, dựng lại): xem sổ kho từ cloud, quét số kệ để tìm mã hàng, nhập / xuất / đếm lại trên kệ, xem bao và cho hàng từ bao lên kệ.
+/// Tab Kho (24/12/2026): xem sổ kho từ cloud, quét số kệ để tìm mã hàng, nhập / xuất / đếm lại trên kệ, xem bao và cho hàng từ bao lên kệ.
 struct StockView: View {
     @EnvironmentObject var engine: SyncEngine
     @State private var snapshot: CloudStockSnapshot?

@@ -136,6 +136,16 @@ struct ScanView: View {
         }
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
         .sheet(isPresented: $showHistory) { HistoryView() }
+        .overlay {
+            // viền màu báo kết quả quét (xanh nhận được, vàng trùng/đã nhận, đỏ không có đơn): nhìn thấy cả khi không nghe, nhất là khi dùng súng bắn mã
+            if showBannerCard, let b = engine.banner {
+                Rectangle()
+                    .strokeBorder(b.color.opacity(0.9), lineWidth: 8)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
         .sheet(item: $orderRow) { DetailView(row: $0) }
         .onAppear {
             if engine.mode != .returnScan { engine.mode = .returnScan }

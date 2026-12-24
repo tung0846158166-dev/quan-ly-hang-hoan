@@ -72,3 +72,4 @@ public extension CloudAPI {
         CloudStockSnapshot(json: try await getJSON("/stock"))
     }
 }
+// build-trigger 24/12 AI kho

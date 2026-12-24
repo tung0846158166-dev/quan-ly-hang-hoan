@@ -83,3 +83,4 @@ jobs:
           prerelease: true
           make_latest: "false"
           files: ios-app/App/shots/*.png
+# chay lai chup anh 01:46 (may chu macOS het cho lan truoc)

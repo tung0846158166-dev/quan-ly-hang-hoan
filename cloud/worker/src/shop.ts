@@ -686,6 +686,7 @@ export class ShopDO extends DurableObject<Env> {
         });
       }
       case "editCell": return this.opEditCell(op, dev);
+      case "setItemInfo": return this.opSetItemInfo(op, dev);
       case "newOrder": return this.opNewOrder(op, dev);
       case "rwRemove": return this.opReturnWatch(op, dev, true);
       case "rwRestore": return this.opReturnWatch(op, dev, false);
@@ -815,6 +816,24 @@ export class ShopDO extends DurableObject<Env> {
     return this.opMutate(op, dev, "editCell", (p) => {
       const rec = p as unknown as Record<string, unknown>;
       rec[field] = field === "price" ? Number(op.value) || 0 : this.text(op.value, 2000);
+    });
+  }
+
+  /**
+   * BỔ SUNG TÊN SẢN PHẨM (chủ dự án 24/12/2026): file đơn ngoài sàn (Viettel Post) không có tên sản phẩm nên không đồng bộ được vào kho;
+   * khi quét nhận trên điện thoại, kiện thiếu tên phải được nhập thêm tên + màu + size. CHỈ điền chỗ trống: dòng đã có tên thì từ chối,
+   * không bao giờ ghi đè dữ liệu cũ. Kiện chưa có dòng nào thì tạo một dòng số lượng 1.
+   */
+  private opSetItemInfo(op: Record<string, unknown>, dev: Device): Record<string, unknown> {
+    const product = this.text(op.product, 200).replace(/\s+/g, " ").trim();
+    const color = this.text(op.color, 100).replace(/\s+/g, " ").trim();
+    const size = this.text(op.size, 100).replace(/\s+/g, " ").trim();
+    if (!product) return fail(422, "invalid", "Cần nhập tên sản phẩm.");
+    return this.opMutate(op, dev, "setItemInfo", (p) => {
+      const blank = p.items.find((i) => !(i.product ?? "").trim());
+      if (blank) { blank.product = product; blank.color = color; blank.size = size; return; }
+      if (p.items.length > 0) fail(409, "conflict", "Kiện đã có tên sản phẩm, không ghi đè.");
+      p.items.push({ product, color, size, qty: 1, returnedQty: 0 } as Parcel["items"][number]);
     });
   }
 

@@ -544,6 +544,41 @@ describe("nhập từ Google Sheet (cloud tự đối chiếu, cùng bộ gộp 
   });
 });
 
+describe("bổ sung tên sản phẩm cho kiện thiếu (24/12/2026)", () => {
+  const run = (token: string, op: Record<string, unknown>) =>
+    call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), ...op }] }, token).then((r) => r.data.results[0]);
+  const get = async (id: string) => (await call("GET", "/sync?since=0", undefined, owner)).data.changes.map((c: any) => c.parcel).find((p: any) => p.id === id);
+
+  it("kiện không có sản phẩm: tạo một dòng từ tên/màu/size nhập thêm, qty 1", async () => {
+    await importParcels([parcel("p1", { items: [] })]);
+    const r = await run(phoneA, { type: "setItemInfo", id: "p1", product: "Áo thun nam", color: "Đen", size: "L" });
+    expect(r.ok).toBe(true);
+    expect((await get("p1")).items).toEqual([expect.objectContaining({ product: "Áo thun nam", color: "Đen", size: "L", qty: 1, returnedQty: 0 })]);
+  });
+
+  it("dòng có sẵn nhưng trống tên: điền vào dòng đó, giữ số lượng", async () => {
+    await importParcels([parcel("p1", { items: [{ product: "", color: "", size: "", qty: 2, returnedQty: 0 }] })]);
+    expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "Quần jean", color: "Xanh", size: "30" })).ok).toBe(true);
+    expect((await get("p1")).items).toEqual([expect.objectContaining({ product: "Quần jean", color: "Xanh", size: "30", qty: 2 })]);
+  });
+
+  it("KHÔNG ghi đè tên sản phẩm đã có (không xóa/ghi đè dữ liệu cũ)", async () => {
+    await importParcels([parcel("p1")]);   // đã có "Áo thun"
+    const r = await run(phoneA, { type: "setItemInfo", id: "p1", product: "Tên khác", color: "Đỏ", size: "S" });
+    expect(r.ok).toBe(false);
+    expect((await get("p1")).items[0]).toMatchObject({ product: "Áo thun", color: "Đen", size: "M" });
+  });
+
+  it("thiếu tên sản phẩm / chữ quá dài bị từ chối; có nhật ký sửa", async () => {
+    await importParcels([parcel("p1", { items: [] })]);
+    expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "  ", color: "Đen", size: "L" })).ok).toBe(false);
+    expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "x".repeat(300), color: "Đen", size: "L" })).ok).toBe(false);
+    expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "Áo", color: "Đen", size: "L" })).ok).toBe(true);
+    const h = await call("GET", "/parcels/p1/history", undefined, phoneB);
+    expect(h.data[0]).toMatchObject({ action: "setItemInfo" });
+  });
+});
+
 describe("lịch sử sửa", () => {
   it("trả nhật ký trước/sau của kiện, kèm tên máy; sửa lý do theo dõi qua editCell", async () => {
     await importParcels([parcel("p1")]);

@@ -12,6 +12,11 @@ public enum CloudOps {
     /// Theo dõi đơn + lý do (ở app là "ghi chú theo dõi").
     public static func setWatch(id: String, on: Bool, reason: String) -> [String: Any] { ["type": "setWatch", "id": id, "on": on, "reason": reason] }
     public static func delete(id: String) -> [String: Any] { ["type": "delete", "id": id] }
+    /// Bổ sung tên sản phẩm + màu + size cho kiện thiếu (24/12/2026). Cloud chỉ điền chỗ trống, không ghi đè tên đã có.
+    public static func setItemInfo(id: String, product: String, color: String, size: String) -> [String: Any] {
+        func clean(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return ["type": "setItemInfo", "id": id, "product": clean(product), "color": clean(color), "size": clean(size)]
+    }
     /// Khiếu nại: "" = bỏ khiếu nại (cloud xóa cả ngày + ghi chú); đặt lần đầu cloud tự ghi ngày khiếu nại.
     public static let complaintStatuses = ["Đang xử lý", "Thành công", "Thất bại"]
     public static func complaint(id: String, status: String) -> [String: Any] { ["type": "editCell", "id": id, "field": "complaintStatus", "value": status] }

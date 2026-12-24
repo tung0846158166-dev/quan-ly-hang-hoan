@@ -18,6 +18,13 @@ struct ScanProductNotice: Equatable {
     let summary: ScanProductSummary
 }
 
+/// Kiện vừa nhận mà chưa có tên sản phẩm: màn nhập bắt buộc (ProductInfoSheet).
+struct ProductInfoRequest: Identifiable, Equatable {
+    let parcelId: String
+    let code: String
+    var id: String { parcelId }
+}
+
 enum OrderActionState: Equatable {
     case pending
     case confirmed
@@ -65,6 +72,8 @@ final class SyncEngine: ObservableObject {
     @Published var banner: Banner?
     /// Sản phẩm của lượt quét vừa xong (nhận / quét trùng); giữ tới lượt quét sau hoặc khi người dùng đóng.
     @Published var scanProducts: ScanProductNotice?
+    /// Kiện vừa nhận chưa có tên sản phẩm: bắt buộc nhập tên + màu + size (24/12/2026).
+    @Published var productInfoRequest: ProductInfoRequest?
     /// hàng hoàn vừa quét còn chờ cho vào kệ
     @Published var returnCard: CloudReturnView?
     private var returnCodeList: [CloudSku] = []
@@ -1580,6 +1589,7 @@ extension SyncEngine {
             }
             self.banner = Banner(code: code, text: v.text, color: Self.color(v.tone), sub: r.parcel?.orderId ?? "")
             self.scanProducts = ScanProductSummary.make(r).map { ScanProductNotice(code: code, duplicate: r.outcome == .alreadyReceived, summary: $0) }
+            if ProductInfoRule.needsInfo(r), let p = r.parcel { self.productInfoRequest = ProductInfoRequest(parcelId: p.id, code: code) }
             let finalSound: ScanFeedback.Kind = v.tone == .success ? .success : (v.tone == .danger ? .error : .warning)
             if finalSound != earlySound { ScanFeedback.play(finalSound) }   // đã kêu đúng từ trước thì thôi
             if let p = r.parcel, r.outcome == .received || r.outcome == .alreadyReceived {
@@ -1606,6 +1616,16 @@ extension SyncEngine {
             self.reconcileScanPhotos()
         }
         return true
+    }
+
+    /// Lưu tên + màu + size cho kiện vừa nhận. nil = đã lưu (màn nhập tự đóng); ngược lại là lỗi tiếng Việt để hiện ngay trên màn nhập.
+    func saveProductInfo(product: String, color: String, size: String) async -> String? {
+        guard let req = productInfoRequest else { return nil }
+        if let e = ProductInfoRule.validate(product: product, color: color, size: size) { return e }
+        if let err = await cloud.mutate(CloudOps.setItemInfo(id: req.parcelId, product: product, color: color, size: size)) { return err }
+        productInfoRequest = nil
+        banner = Banner(code: req.code, text: "Đã lưu sản phẩm", color: Theme.success, sub: product.trimmingCharacters(in: .whitespacesAndNewlines))
+        return nil
     }
 
     // MARK: sửa đơn qua cloud

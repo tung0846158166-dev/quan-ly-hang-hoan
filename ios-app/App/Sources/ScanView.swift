@@ -135,6 +135,7 @@ struct ScanView: View {
             }
         }
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
+        .sheet(item: $engine.productInfoRequest) { ProductInfoSheet(request: $0).environmentObject(engine) }
         .sheet(isPresented: $showHistory) { HistoryView() }
         .overlay {
             // viền màu báo kết quả quét (xanh nhận được, vàng trùng/đã nhận, đỏ không có đơn): nhìn thấy cả khi không nghe, nhất là khi dùng súng bắn mã

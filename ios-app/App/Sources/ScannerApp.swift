@@ -15,7 +15,7 @@ struct ScannerApp: App {
                 .environmentObject(engine.snapshot)
                 .environmentObject(engine.photoManager)
                 .environmentObject(router)
-                .preferredColorScheme(.dark)   // 01/12/2026: luôn giao diện tối kính mờ xanh navy (giống máy tính)
+                .preferredColorScheme(.light)   // 24/12/2026: nền trắng + xanh kiểu Facebook
                 .task {
                     router.store = engine.snapshot
                     // 02/12/2026: chế độ CHỤP ẢNH (CI giả lập): dữ liệu mẫu, không nối cloud. Chỉ bật bằng tham số khởi chạy.

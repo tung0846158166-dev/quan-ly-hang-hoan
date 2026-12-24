@@ -364,7 +364,7 @@ struct AIChatView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(
-            LinearGradient(colors: [Color(Theme.navyDeep), Color(red: 0.129, green: 0.212, blue: 0.388)],
+            LinearGradient(colors: [Color(red: 0.094, green: 0.467, blue: 0.949), Color(red: 0.05, green: 0.31, blue: 0.72)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
                 .ignoresSafeArea(edges: .top)
         )

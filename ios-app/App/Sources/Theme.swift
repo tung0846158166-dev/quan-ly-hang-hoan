@@ -6,8 +6,8 @@ import ScannerCore
 /// số lớn kiểu rounded, biểu tượng SF Symbols trong ô vuông bo màu, hỗ trợ sáng/tối & Dynamic Type.
 enum Theme {
     /// Cam thương hiệu nổi bật trên cả nền sáng và nền tối.
-    static let accent = Color(red: 0.15, green: 0.58, blue: 0.49)          // xanh ngọc #26957C, cùng tông bản máy tính
-    static let accentSoft = Color(red: 0.15, green: 0.58, blue: 0.49).opacity(0.18)
+    static let accent = Color(red: 0.094, green: 0.467, blue: 0.949)          // xanh Facebook #1877F2 (24/12/2026 chủ dự án chọn: nền trắng + xanh)
+    static let accentSoft = Color(red: 0.094, green: 0.467, blue: 0.949).opacity(0.12)
     static let shopeeOrange = Color(red: 0.93, green: 0.30, blue: 0.18)  // #EE4D2D, màu thương hiệu Shopee (như máy tính)
     static let lime = Color(red: 0.90, green: 0.96, blue: 0.78)          // #E6F5C8, mục đang chọn trên máy tính
     static let danger = Color(red: 0.95, green: 0.26, blue: 0.27)
@@ -47,39 +47,40 @@ enum Theme {
     static let navyDeep = UIColor(red: 0.047, green: 0.122, blue: 0.102, alpha: 1)      // #0C1F1A (nền tối bản máy tính)
     static let navyCard = UIColor(red: 0.078, green: 0.180, blue: 0.153, alpha: 0.90)   // #142E27
     static let navySubtle = UIColor(red: 0.114, green: 0.239, blue: 0.204, alpha: 0.85) // #1D3D34
-    static let glassBorder = Color(red: 0.373, green: 0.659, blue: 0.576).opacity(0.35)   // #5FA893
+    static let glassBorder = Color.black.opacity(0.07)   // viền xám mảnh trên nền trắng
 
     /// Nền trang: xanh đêm (app luôn dùng giao diện tối kính mờ).
     static let pageBackground = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark ? navyDeep : UIColor.systemGroupedBackground
+        traits.userInterfaceStyle == .dark ? navyDeep : UIColor(red: 0.941, green: 0.949, blue: 0.961, alpha: 1)   // #F0F2F5 như Facebook
     })
 
     /// Nền thẻ: navy bán trong suốt (kính mờ).
     static let cardBackground = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark ? navyCard : UIColor.secondarySystemGroupedBackground
+        traits.userInterfaceStyle == .dark ? navyCard : UIColor.white
     })
 
     /// Nền ô phụ bên trong thẻ.
     static let subtleFill = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark ? navySubtle : UIColor.tertiarySystemGroupedBackground
+        traits.userInterfaceStyle == .dark ? navySubtle : UIColor(red: 0.941, green: 0.949, blue: 0.961, alpha: 1)
     })
 
     /// Thanh tab + thanh tiêu đề + danh sách: kính mờ cùng tông navy (gọi một lần lúc mở app).
     @MainActor static func applyGlassAppearance() {
+        let line = UIColor.black.withAlphaComponent(0.10)
         let tab = UITabBarAppearance()
-        tab.configureWithTransparentBackground()
-        tab.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
-        tab.backgroundColor = navyDeep.withAlphaComponent(0.72)
+        tab.configureWithOpaqueBackground()
+        tab.backgroundColor = .white
+        tab.shadowColor = line
         UITabBar.appearance().standardAppearance = tab
         UITabBar.appearance().scrollEdgeAppearance = tab
         let nav = UINavigationBarAppearance()
-        nav.configureWithTransparentBackground()
-        nav.backgroundEffect = UIBlurEffect(style: .systemUltraThinMaterialDark)
-        nav.backgroundColor = navyDeep.withAlphaComponent(0.72)
+        nav.configureWithOpaqueBackground()
+        nav.backgroundColor = .white
+        nav.shadowColor = line
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
-        UITableView.appearance().backgroundColor = navyDeep
+        UITableView.appearance().backgroundColor = UIColor(red: 0.941, green: 0.949, blue: 0.961, alpha: 1)
     }
 
     static func modeColor(_ k: ScanKind) -> Color {

@@ -370,7 +370,7 @@ struct DetailView: View {
         .background {
             // 02/12/2026: phần đầu navy giống chi tiết đơn bản máy tính đã chốt; dải màu trạng thái mờ ở góc.
             RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                .fill(LinearGradient(colors: [Color(Theme.navyDeep), Color(red: 0.129, green: 0.212, blue: 0.388)],
+                .fill(LinearGradient(colors: [Color(Theme.navyDeep), Color(red: 0.078, green: 0.290, blue: 0.243)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(
                     RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)

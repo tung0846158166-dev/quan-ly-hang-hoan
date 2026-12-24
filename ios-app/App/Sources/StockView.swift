@@ -37,7 +37,10 @@ struct StockView: View {
                 if section != .bags {
                     HStack(spacing: 8) {
                         TextField("Tìm mã, màu, size, số kệ", text: $query)
-                            .textFieldStyle(.roundedBorder)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: Theme.minTapTarget)
+                            .background(Theme.subtleFill)
+                            .clipShape(RoundedRectangle(cornerRadius: Theme.smallRadius))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Button { showScan = true } label: { Image(systemName: "barcode.viewfinder").font(.title2) }
@@ -52,6 +55,7 @@ struct StockView: View {
             }
             .background(Theme.pageBackground.ignoresSafeArea())
             .navigationTitle("Kho")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading)

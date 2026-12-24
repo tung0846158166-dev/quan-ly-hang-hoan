@@ -534,9 +534,9 @@ struct AIFloatingButton: View {
             Image(systemName: "sparkles")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundColor(.white)
-                .frame(width: 44, height: 44)
+                .frame(width: 40, height: 40)
                 .background(
-                    Circle().fill(Theme.accent)   // một màu chủ đạo (trước là dải tím-hồng)
+                    Circle().fill(Theme.accent.opacity(0.92))   // một màu chủ đạo (trước là dải tím-hồng)
                 )
                 .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 4)
         }

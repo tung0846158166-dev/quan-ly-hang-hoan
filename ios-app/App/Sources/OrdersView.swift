@@ -244,7 +244,6 @@ struct OrdersView: View {
                 shortcutRow
                 if store.hasData {
                     filterBar
-                    todayRow
                     if hasExtraFilter {
                         activePlatformStrip
                     }
@@ -270,7 +269,7 @@ struct OrdersView: View {
                     .buttonStyle(.plain)
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
+                    .listRowInsets(EdgeInsets(top: 5, leading: Theme.screenPadding, bottom: 5, trailing: Theme.screenPadding))
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -421,16 +420,16 @@ struct OrdersView: View {
     }
 
     // MARK: - Bảng phụ: 5 ô chia đều một hàng, không cuộn (chủ dự án 27/11/2026: gọn lại phần lựa chọn)
+    private enum MoreTable: Hashable { case afterPrep, defects, products }
+    @State private var moreTable: MoreTable?
+
     private var shortcutRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             NavigationLink { ReturnWatchView() } label: {
                 tableTile(icon: "arrow.uturn.backward", title: "Hoàn về", count: returnWatchActive, color: Theme.teal)
             }
             NavigationLink { CancelledTableView() } label: {
                 tableTile(icon: "xmark.circle.fill", title: "Đơn hủy", count: cancelledPending, color: Theme.danger)
-            }
-            NavigationLink { CancelAfterPrepView() } label: {
-                tableTile(icon: "shippingbox.fill", title: "Sau CB", count: afterPrepPending, color: Theme.purple)
             }
             NavigationLink { OffPlatformView() } label: {
                 tableTile(icon: "storefront.fill", title: "Ngoài sàn", count: offPlatformPending, color: Theme.success)
@@ -438,16 +437,26 @@ struct OrdersView: View {
             NavigationLink { ReceivedStockView() } label: {
                 tableTile(icon: "archivebox.fill", title: "Sẵn kho", count: nil, color: Theme.teal)
             }
-            NavigationLink { DefectsView() } label: {
-                tableTile(icon: "exclamationmark.triangle.fill", title: "Bẩn/rách", count: nil, color: Theme.warning)
-            }
-            NavigationLink { ProductStatsView() } label: {
-                tableTile(icon: "tshirt.fill", title: "Sản phẩm", count: nil, color: Theme.accent)
+            // 3 bảng ít dùng gom vào một nút để hàng trên gọn (24/12/2026)
+            Menu {
+                Button { moreTable = .afterPrep } label: { Label(afterPrepPending > 0 ? "Sau chuẩn bị (\(afterPrepPending))" : "Sau chuẩn bị", systemImage: "shippingbox.fill") }
+                Button { moreTable = .defects } label: { Label("Bẩn / rách", systemImage: "exclamationmark.triangle.fill") }
+                Button { moreTable = .products } label: { Label("Sản phẩm", systemImage: "tshirt.fill") }
+            } label: {
+                tableTile(icon: "ellipsis.circle.fill", title: "Khác", count: afterPrepPending > 0 ? afterPrepPending : nil, color: Theme.accent)
             }
         }
         .buttonStyle(.plain)
         .padding(.horizontal, Theme.screenPadding)
         .padding(.top, 2)
+        .navigationDestination(isPresented: Binding(get: { moreTable != nil }, set: { if !$0 { moreTable = nil } })) {
+            switch moreTable {
+            case .afterPrep: CancelAfterPrepView()
+            case .defects: DefectsView()
+            case .products: ProductStatsView()
+            case nil: EmptyView()
+            }
+        }
     }
 
     /// Ô bảng: biểu tượng + số cần xử lý (góc), tên bên dưới; ô chia đều chiều ngang.
@@ -456,9 +465,9 @@ struct OrdersView: View {
         return VStack(spacing: 3) {
             ZStack(alignment: .topTrailing) {
                 Image(systemName: icon)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 19, weight: .semibold))
                     .foregroundColor(active ? color : .secondary)
-                    .frame(width: 30, height: 24)
+                    .frame(width: 34, height: 28)
                 if let c = count, c > 0 {
                     Text(c > 999 ? "999+" : "\(c)")
                         .font(.system(size: 9, weight: .bold, design: .rounded))
@@ -472,12 +481,12 @@ struct OrdersView: View {
                 }
             }
             Text(title)
-                .font(Theme.Typography.microBold)
+                .font(Theme.Typography.captionBold)
                 .foregroundColor(.primary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.8)
+                .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, minHeight: 52)
+        .frame(maxWidth: .infinity, minHeight: 60)
         .background(Theme.cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.primary.opacity(0.07), lineWidth: 0.7))
@@ -697,104 +706,89 @@ struct OrdersView: View {
         .tint(color)
     }
 
+    /// Mỗi đơn 2 dòng (24/12/2026, theo ý chủ dự án: bớt chữ, bớt biểu tượng, chữ to hơn):
+    /// dòng 1 = chấm màu sàn + mã + hạn (màu chỉ khi sắp/quá hạn); dòng 2 = sản phẩm + trạng thái. Ghi chú xem trong chi tiết đơn.
     private func orderCard(_ r: OrderRow, now: Int) -> some View {
         let level = r.pd ? r.alertLevel(now: now) : .unknown
         let isPartial = DashboardMetrics.isPartialReturn(r)
         let variantText = [r.co, r.sz].filter { !$0.isEmpty }.joined(separator: " · ")
 
-        return VStack(alignment: .leading, spacing: 5) {
-            // Dòng 1: huy hiệu sàn nhỏ + mã vận đơn đậm + hạn màu bên phải
-            HStack(spacing: 6) {
-                if !r.p.isEmpty { PlatformBadge(platform: r.p) }
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                if !r.p.isEmpty {
+                    Circle().fill(Theme.platformColor(r.p)).frame(width: 10, height: 10)
+                }
                 Text(r.c.isEmpty ? r.o : r.c)
-                    .font(Theme.Typography.code)
+                    .font(.system(.body, design: .monospaced).weight(.bold))
                     .foregroundColor(.primary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.85)
                 if r.wl {
-                    Image(systemName: "star.fill")
-                        .font(.system(size: 10))
-                        .foregroundColor(Theme.warning)
-                }
-                if r.isComplaint {
-                    Text("⚖️ \(r.kn)")
-                        .font(Theme.Typography.microBold)
-                        .foregroundColor(Theme.complaintColor(r.kn))
-                        .lineLimit(1)
+                    Image(systemName: "star.fill").font(.system(size: 12)).foregroundColor(Theme.warning)
                 }
                 Spacer(minLength: 4)
                 if r.pd && r.due > 0 {
                     Text(Deadline.text(due: r.due, now: now))
-                        .font(Theme.Typography.microBold)
+                        .font(.subheadline.weight(.bold))
                         .foregroundColor(deadlineColor(level))
                         .lineLimit(1)
                 } else if r.rv {
-                    Text("Đã nhận")
-                        .font(Theme.Typography.microBold)
-                        .foregroundColor(Theme.success)
+                    Text("Đã nhận").font(.subheadline.weight(.semibold)).foregroundColor(Theme.success)
                 }
             }
 
             if let sib = replaced[r.c] {
                 Text("⚠ Có thể sàn đã đổi mã: trùng yêu cầu hoàn với \(sib.joined(separator: ", ")). Chỉ 1 kiện thì xóa dòng này.")
-                    .font(Theme.Typography.microBold)
+                    .font(Theme.Typography.secondaryBold)
                     .foregroundColor(.orange)
                     .lineLimit(2)
             }
-            // Dòng 2: sản phẩm 1 dòng (hoàn một phần chỉ hiện chip "Hoàn K/N" + tên món đã hoàn tô màu)
-            if !r.n.isEmpty {
-                if isPartial {
-                    let lines = ProductMetrics.productLines(for: r)
-                    let returnedNames = lines.filter { $0.isReturned }.map { $0.name }
-                    let returnedText = returnedNames.isEmpty ? r.rn : returnedNames.joined(separator: ", ")
-                    HStack(spacing: 6) {
-                        StatusPill(
-                            text: "Hoàn \(max(1, returnedNames.count))/\(max(1, lines.count))",
-                            color: Theme.accent
-                        )
-                        Text(returnedText)
-                            .font(Theme.Typography.secondaryBold)
-                            .foregroundColor(Theme.accent)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                } else {
-                    HStack(spacing: 6) {
-                        Text(r.n)
-                            .font(Theme.Typography.secondary)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                        if !variantText.isEmpty {
-                            Text("· \(variantText)")
-                                .font(Theme.Typography.caption)
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-                }
-            }
 
-            // Dòng 3: chấm tiến trình / trạng thái + ghi chú rút gọn 1 dòng có biểu tượng ghim
             HStack(spacing: 8) {
-                statusProgressIndicator(r)
-
-                if !r.wr.isEmpty {
-                    HStack(spacing: 3) {
-                        Image(systemName: "pin.fill")
-                            .font(.system(size: 9))
-                        Text(r.wr)
-                            .font(Theme.Typography.micro)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                    .foregroundColor(Theme.warning)
-                }
-
-                Spacer(minLength: 0)
+                Text(productLine(r, isPartial: isPartial, variantText: variantText))
+                    .font(.subheadline)
+                    .foregroundStyle(isPartial ? Theme.accent : Color.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 4)
+                Text(statusLine(r))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(statusColor(r))
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
+        .card(padding: 14, radius: Theme.cardRadius)
+    }
+
+    private func productLine(_ r: OrderRow, isPartial: Bool, variantText: String) -> String {
+        if r.n.isEmpty { return r.p.isEmpty ? " " : DashboardMetrics.normalizedPlatform(r.p) }
+        if isPartial {
+            let lines = ProductMetrics.productLines(for: r)
+            let names = lines.filter { $0.isReturned }.map { $0.name }
+            let text = names.isEmpty ? r.rn : names.joined(separator: ", ")
+            return "Hoàn \(max(1, names.count))/\(max(1, lines.count)) · " + text
+        }
+        return variantText.isEmpty ? r.n : r.n + " · " + variantText
+    }
+
+    /// Trạng thái ngắn bằng chữ (không chấm tiến trình): một từ là đủ để quét mắt.
+    private func statusLine(_ r: OrderRow) -> String {
+        if r.isComplaint { return "Khiếu nại" }
+        if r.inReturnWatch { return r.returnWatchStageName }
+        if scanned.contains(r.c.uppercased()) { return "Đã quét" }
+        if r.rv { return "Đã nhận kho" }
+        if r.isCancelled { return "Đơn hủy" }
+        if !r.st.isEmpty { return r.st }
+        return r.pd ? "Chưa nhận" : "Đã xử lý"
+    }
+
+    private func statusColor(_ r: OrderRow) -> Color {
+        if r.isComplaint { return Theme.complaintColor(r.kn) }
+        if r.inReturnWatch { return stageColor(r.returnWatchStage) }
+        if scanned.contains(r.c.uppercased()) || r.rv { return Theme.success }
+        if r.isCancelled { return Theme.danger }
+        return r.pd ? Theme.info : Color.secondary
     }
 
     @ViewBuilder

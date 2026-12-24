@@ -7,6 +7,7 @@ import ScannerCore
 /// Hero mã vận đơn + trạng thái/cảnh báo, hàng nút hành động nhanh, thẻ Sản phẩm (tô màu hoàn một phần),
 /// Hành trình hàng hoàn 4 chặng, Mã vận đơn & liên quan, Timeline Thời gian, Ghi chú.
 struct DetailView: View {
+    @State private var showExtra = false
     let row: OrderRow
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
@@ -121,10 +122,31 @@ struct DetailView: View {
                             .id("\(live.cloudId)-\(cloudPhotosReload)")   // vừa thêm ảnh khiếu nại: tải lại
                     }
 
-                    relatedCodesCard
-                    timelineCard
                     notesCard
                     complaintCard
+                    // Mã liên quan + lịch sử ít dùng: gập lại cho màn chi tiết gọn
+                    Button {
+                        Haptics.tap()
+                        withAnimation(.easeOut(duration: 0.2)) { showExtra.toggle() }
+                    } label: {
+                        HStack {
+                            Text(showExtra ? "Ẩn mã liên quan & lịch sử" : "Xem mã liên quan & lịch sử")
+                                .font(Theme.Typography.primaryBold)
+                            Spacer()
+                            Image(systemName: showExtra ? "chevron.up" : "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .foregroundColor(Theme.accent)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: Theme.minTapTarget + 4)
+                        .background(Theme.accentSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
+                    }
+                    .buttonStyle(.plain)
+                    if showExtra {
+                        relatedCodesCard
+                        timelineCard
+                    }
                 }
                 .padding(.horizontal, Theme.screenPadding)
                 .padding(.top, 8)

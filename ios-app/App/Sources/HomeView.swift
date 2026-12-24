@@ -12,6 +12,9 @@ struct HomeView: View {
     @Environment(\.colorScheme) private var scheme
 
     @State private var summary = DashboardSummary()
+    @State private var showMore = false
+    private final class ComputeStamp { var token = "" }
+    @State private var stamp = ComputeStamp()
     // tính ở nền khi danh sách đơn đổi: trước đây duyệt cả nghìn đơn mỗi lần màn hình vẽ lại
     @State private var recentComplaints: [OrderRow] = []
     @State private var processingComplaints = 0
@@ -128,43 +131,18 @@ struct HomeView: View {
                         .listRowSeparator(.hidden)
 
                     if summary.discrepancyCount > 0 && !engine.cloudActive {
-                        discrepancyCard
-                            .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                        discrepancyCard.plainRow()
                     }
 
-                    topProductsCard
-                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-
-                    returnWatchCard
-                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-
-                    complaintsCard
-                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-
-                    urgentHeader
-                        .listRowInsets(EdgeInsets(top: 6, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                    // Việc cần làm trước: đơn gấp ngay dưới số liệu chính.
+                    urgentHeader.plainRow(top: 6)
 
                     if summary.urgentOrders.isEmpty {
-                        urgentEmptyCard
-                            .listRowInsets(EdgeInsets(top: 2, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                        urgentEmptyCard.plainRow(top: 2)
                     } else {
                         ForEach(summary.urgentOrders) { item in
                             urgentRow(item)
-                                .listRowInsets(EdgeInsets(top: 3, leading: Theme.screenPadding, bottom: 3, trailing: Theme.screenPadding))
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                                .plainRow(top: 3, bottom: 3)
                                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                     Button {
                                         Haptics.tap()
@@ -186,22 +164,37 @@ struct HomeView: View {
                         }
                     }
 
-                    platformsCard
-                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-
-                    if summary.has7DayData {
-                        last7DaysCard
-                            .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 4, trailing: Theme.screenPadding))
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
+                    // Các thẻ thống kê gập lại cho màn đầu gọn; bấm để mở.
+                    Button {
+                        Haptics.tap()
+                        withAnimation(.easeOut(duration: 0.2)) { showMore.toggle() }
+                    } label: {
+                        HStack {
+                            Text(showMore ? "Ẩn bớt thống kê" : "Xem thêm thống kê")
+                                .font(Theme.Typography.primaryBold)
+                            Spacer()
+                            Image(systemName: showMore ? "chevron.up" : "chevron.down")
+                                .font(.footnote.weight(.semibold))
+                        }
+                        .foregroundColor(Theme.accent)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: Theme.minTapTarget + 4)
+                        .background(Theme.accentSoft)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius))
                     }
+                    .buttonStyle(.plain)
+                    .plainRow(top: 8)
 
-                    statsShortcutCard
-                        .listRowInsets(EdgeInsets(top: 4, leading: Theme.screenPadding, bottom: 16, trailing: Theme.screenPadding))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
+                    if showMore {
+                        topProductsCard.plainRow()
+                        returnWatchCard.plainRow()
+                        complaintsCard.plainRow()
+                        platformsCard.plainRow()
+                        if summary.has7DayData {
+                            last7DaysCard.plainRow()
+                        }
+                        statsShortcutCard.plainRow(bottom: 16)
+                    }
                 }
             }
             .listStyle(.plain)
@@ -262,7 +255,13 @@ struct HomeView: View {
             }
             .sheet(item: $selectedRow) { DetailView(row: $0) }
             .onAppear { if summary == DashboardSummary(), let s = store.launchSummary { summary = s } }
-            .task(id: recomputeToken) { await runRecompute() }
+            .task(id: recomputeToken) {
+                // chuyển tab về mà dữ liệu y nguyên thì không tính lại
+                let tk = recomputeToken
+                if stamp.token == tk { return }
+                await runRecompute()
+                if !Task.isCancelled { stamp.token = tk }
+            }
         }
         .sheet(item: $router.openRow) { DetailView(row: $0) }
     }
@@ -1102,5 +1101,14 @@ private struct WaveChart7: View {
         Text(t).font(.system(size: 10, weight: .bold, design: .rounded)).monospacedDigit()
             .foregroundColor(c)
             .position(x: pt.x, y: pt.y + (above ? -11 : 11))
+    }
+}
+
+private extension View {
+    /// Dòng danh sách trong suốt, không kẻ ngăn, lề chuẩn.
+    func plainRow(top: CGFloat = 4, bottom: CGFloat = 4) -> some View {
+        self.listRowInsets(EdgeInsets(top: top, leading: Theme.screenPadding, bottom: bottom, trailing: Theme.screenPadding))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
     }
 }

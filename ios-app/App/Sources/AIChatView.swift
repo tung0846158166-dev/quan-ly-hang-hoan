@@ -536,10 +536,7 @@ struct AIFloatingButton: View {
                 .foregroundColor(.white)
                 .frame(width: 44, height: 44)
                 .background(
-                    Circle().fill(LinearGradient(colors: [Color(red: 0.39, green: 0.40, blue: 0.95),
-                                                          Color(red: 0.55, green: 0.36, blue: 0.96),
-                                                          Color(red: 0.93, green: 0.28, blue: 0.60)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Circle().fill(Theme.accent)   // một màu chủ đạo (trước là dải tím-hồng)
                 )
                 .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 4)
         }

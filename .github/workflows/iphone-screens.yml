@@ -68,6 +68,7 @@ jobs:
           shot 01-tong-quan -tab 0
           shot 02-don -tab 2
           shot 03-chi-tiet-don -tab 2 -openDetail
+          shot 04-kho -tab 3
           shot 05-cai-dat -tab 4
           shot 06-tro-ly-ai -tab 0 -openAI
           shot 07-quet -tab 1

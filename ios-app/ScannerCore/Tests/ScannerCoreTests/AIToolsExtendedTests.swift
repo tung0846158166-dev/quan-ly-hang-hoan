@@ -137,7 +137,7 @@ final class AIToolsExtendedTests: XCTestCase {
         }
         let names = arr.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
         XCTAssertEqual(Set(names), ["overview", "count_orders", "aggregate", "list_orders", "find_order", "order_detail", "product_stats",
-                                   "compare_periods", "order_groups", "return_watch", "scan_history", "system_status", "app_guide",
+                                   "compare_periods", "order_groups", "return_watch", "scan_history", "system_status", "stock_status", "app_guide",
                                    "search_orders", "turnaround_stats", "data_health", "duplicates"])
         XCTAssertTrue(AIOrderTools.definitionsJSON.contains("Đang chờ"))
     }

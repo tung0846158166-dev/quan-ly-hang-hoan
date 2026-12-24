@@ -84,6 +84,25 @@ public sealed class CloudTests : IDisposable
 
     // ------------------------------------------------------------ bản sao SQLite
     [Fact]
+    public void Replica_shows_product_filled_in_later_from_the_phone_and_keeps_other_fields()
+    {
+        // kiện từ file Viettel Post: chưa có sản phẩm; điện thoại nhập sau khi quét nhận (24/12/2026)
+        var empty = Parcel("a"); empty["items"] = new JsonArray();
+        CloudReplica.Apply(Db, new[] { empty }, 3);
+        Assert.Empty(OrderRepository.Load(Db).Single().Order.Items);
+
+        var filled = Parcel("a", "Hàng đã trả");
+        filled["items"] = new JsonArray(new JsonObject { ["product"] = "Áo thun nam", ["color"] = "Đen", ["size"] = "L", ["qty"] = 1, ["returnedQty"] = 0 });
+        CloudReplica.Apply(Db, new[] { filled }, 4);
+        var o = OrderRepository.Load(Db).Single().Order;
+        Assert.Equal("Hàng đã trả", o.Status);
+        var it = Assert.Single(o.Items);
+        Assert.Equal(("Áo thun nam", "Đen", "L", 1), (it.Product, it.Color, it.Size, it.Qty));
+        Assert.Equal(4, CloudReplica.GetRev(Db));
+    }
+
+    // ------------------------------------------------------------ bản sao SQLite
+    [Fact]
     public void Replica_inserts_updates_and_keeps_local_only_fields_and_never_deletes()
     {
         Assert.Equal(1, CloudReplica.Apply(Db, new[] { Parcel("a"), }, 5));

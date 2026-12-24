@@ -1624,6 +1624,8 @@ extension SyncEngine {
         if let e = ProductInfoRule.validate(product: product, color: color, size: size) { return e }
         if let err = await cloud.mutate(CloudOps.setItemInfo(id: req.parcelId, product: product, color: color, size: size)) { return err }
         productInfoRequest = nil
+        // có sản phẩm rồi: hỏi lại kho để hiện thẻ cho hàng lên kệ (lúc quét chưa có sản phẩm nên chưa có gì để hiện)
+        if let api = cloud.currentAPI, let view = try? await api.stockReturn(parcelId: req.parcelId) { returnCard = view.needsAttention ? view : nil }
         banner = Banner(code: req.code, text: "Đã lưu sản phẩm", color: Theme.success, sub: product.trimmingCharacters(in: .whitespacesAndNewlines))
         return nil
     }

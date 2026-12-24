@@ -569,6 +569,26 @@ describe("bổ sung tên sản phẩm cho kiện thiếu (24/12/2026)", () => {
     expect((await get("p1")).items[0]).toMatchObject({ product: "Áo thun", color: "Đen", size: "M" });
   });
 
+  it("CẢ KỊCH BẢN: đơn thiếu sản phẩm → quét nhận → nhập sản phẩm → máy tính (tắt từ trước) mở lại thấy đủ; kho thấy hàng hoàn", async () => {
+    await call("PUT", "/stock/catalog", { skus: [{ sub: "ALFA_Nau_M", main: "ALFA", color: "Nâu", size: "M", name: "Áo Demo ALFA" }], map: [] }, owner);
+    await importParcels([parcel("p1", { items: [], platform: "Ngoài sàn", orderType: "Đổi hàng" })]);
+    const rev0 = (await call("GET", "/sync?since=0", undefined, pc)).data.rev;      // máy tính thấy tới đây rồi TẮT
+    const sc = await scan(phoneA, "TRK-p1");
+    expect(sc.res.result).toMatchObject({ outcome: "received", ack: true });                 // nhận hàng KHÔNG bị chặn dù thiếu sản phẩm
+    expect(sc.res.result.parcel.items).toEqual([]);
+    expect((await call("GET", "/stock/return?parcelId=p1", undefined, phoneA)).data.lines).toEqual([]);   // chưa có sản phẩm: chưa có gì để cho vào kho
+    expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "Áo Demo ALFA", color: "Nâu", size: "M" })).ok).toBe(true);
+    // máy tính bật lại, hỏi từ mốc cũ: thấy kiện đã nhận + sản phẩm vừa nhập
+    const back = await call("GET", `/sync?since=${rev0}`, undefined, pc);
+    const p = back.data.changes.map((c: any) => c.parcel).find((x: any) => x.id === "p1");
+    expect(p.status).toBe("Hàng đã trả");
+    expect(p.items).toEqual([expect.objectContaining({ product: "Áo Demo ALFA", color: "Nâu", size: "M", qty: 1 })]);
+    // kho: kiện đã có dòng hàng hoàn, tự khớp mã đúng tên/màu/size
+    const ret = (await call("GET", "/stock/return?parcelId=p1", undefined, phoneA)).data;
+    expect(ret.lines).toHaveLength(1);
+    expect(ret.lines[0]).toMatchObject({ sub: "ALFA_Nau_M", qty: 1, done: "" });   // khớp đúng mã kho, chờ quyết định cho lên kệ
+  });
+
   it("thiếu tên sản phẩm / chữ quá dài bị từ chối; có nhật ký sửa", async () => {
     await importParcels([parcel("p1", { items: [] })]);
     expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "  ", color: "Đen", size: "L" })).ok).toBe(false);

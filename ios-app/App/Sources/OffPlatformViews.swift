@@ -476,6 +476,7 @@ struct ReceivedStockView: View {
     @State private var query = ""
     @State private var items: [ReceivedStockItem] = []
     @State private var selected: OrderRow?
+    @State private var expanded: Set<String> = []
 
     private var since: Date {
         let cal = ProductMetrics.vietnamCalendar
@@ -503,13 +504,21 @@ struct ReceivedStockView: View {
                 .padding(.horizontal, 16)
 
             List(items) { it in
-                Button {
-                    Haptics.tap()
-                    selected = it.parcels.first?.row
-                } label: {
-                    card(it)
+                VStack(spacing: 6) {
+                    // Bấm thẻ sản phẩm: mở rộng danh sách từng đơn (trước chỉ mở đơn mới nhận nhất)
+                    Button {
+                        Haptics.tap()
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            if expanded.contains(it.id) { expanded.remove(it.id) } else { expanded.insert(it.id) }
+                        }
+                    } label: {
+                        card(it, open: expanded.contains(it.id))
+                    }
+                    .buttonStyle(.plain)
+                    if expanded.contains(it.id) {
+                        ForEach(it.parcels.indices, id: \.self) { i in parcelRow(it.parcels[i]) }
+                    }
                 }
-                .buttonStyle(.plain)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
@@ -531,7 +540,31 @@ struct ReceivedStockView: View {
         }
     }
 
-    private func card(_ it: ReceivedStockItem) -> some View {
+    /// Một đơn (kiện) trong sản phẩm đã mở rộng: bấm để xem chi tiết đơn đó.
+    private func parcelRow(_ p: ReceivedStockParcel) -> some View {
+        Button {
+            Haptics.tap()
+            selected = p.row
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.row.c).font(.system(.subheadline, design: .monospaced).bold()).foregroundColor(.primary)
+                    Text("Nhận \(OrderRow.formatDisplayDate(p.receivedAt, includeTime: true))").font(Theme.Typography.micro).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 4)
+                Text("×\(p.units)").font(Theme.Typography.primaryBold).foregroundColor(Theme.success).monospacedDigit()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: Theme.minTapTarget)
+            .background(Theme.subtleFill)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.smallRadius))
+            .padding(.leading, 14)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func card(_ it: ReceivedStockItem, open: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(it.product).font(Theme.Typography.primaryBold).foregroundColor(.primary).lineLimit(2)
@@ -552,6 +585,7 @@ struct ReceivedStockView: View {
             VStack(spacing: 0) {
                 Text("\(it.units)").font(Theme.Typography.heroNumber).foregroundColor(Theme.success).monospacedDigit()
                 Text("cái").font(Theme.Typography.micro).foregroundStyle(.secondary)
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 6)
             }
         }
         .card(padding: 12, radius: 16)

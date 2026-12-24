@@ -495,6 +495,72 @@
       "sub": null,
       "key": "sanphamkhonglienquan|den|m|",
       "alias": "sanphamkhonglienquan|den|m|"
+    },
+    {
+      "item": {
+        "product": "stripes xám đậm L",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_L",
+      "key": "stripesxamdaml|||",
+      "alias": "DEMO-1|stripesxamdaml|||"
+    },
+    {
+      "item": {
+        "product": "STRIPES Xám M",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_M",
+      "key": "stripesxamm|||",
+      "alias": "DEMO-1|stripesxamm|||"
+    },
+    {
+      "item": {
+        "product": "stripes nâu L",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Stripes_Nau_L",
+      "key": "stripesnaul|||",
+      "alias": "DEMO-1|stripesnaul|||"
+    },
+    {
+      "item": {
+        "product": "stripes tím L",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "stripestiml|||",
+      "alias": "DEMO-1|stripestiml|||"
+    },
+    {
+      "item": {
+        "product": "Altic L",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Altic_L",
+      "key": "alticl|||",
+      "alias": "DEMO-1|alticl|||"
+    },
+    {
+      "item": {
+        "product": "stripes xám đậm L - Premium",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_L",
+      "key": "stripesxamdaml|||p",
+      "alias": "DEMO-1|stripesxamdaml|||p"
     }
   ],
   "aliases": {

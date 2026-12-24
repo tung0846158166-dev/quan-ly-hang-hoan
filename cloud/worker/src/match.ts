@@ -79,6 +79,7 @@ function group<T>(items: T[], by: (t: T) => string): Map<string, T[]> {
 }
 
 const AFTER_SLASH = /\/\s*([^\s\/,\-–—]+)/;
+const SHADE = new Set(["dam", "nhat", "sang", "toi"]);
 const GENERIC = new Set(["logo", "tron", "len", "ao", "quan", "unisex", "local"]);
 function token(name: string): string {
   const t = tidy(name), m = AFTER_SLASH.exec(t);
@@ -120,6 +121,30 @@ export class Matcher {
 
   /** Mã phụ của một món trên đơn, hoặc null nếu không chắc. */
   item(item: ItemIn): string | null {
+    const direct = this.itemDirect(item);
+    if (direct !== null) return direct;
+    // tên dính cả màu + size ("stripes xám đậm L", cột Màu/Size trống): tách ra rồi nhận như bình thường
+    for (const d of this.derived(item)) {
+      const r = this.itemDirect(d);
+      if (r !== null) return r;
+    }
+    return null;
+  }
+
+  /** Tách "MÃ màu... SIZE" khi cột Màu và Size đều trống; thử cả bản bỏ chữ sắc độ (đậm/nhạt/sáng/tối). Không đoán mã mẫu: chữ đầu phải đúng một mã chính. */
+  private derived(item: ItemIn): ItemIn[] {
+    if (stripPremium(item.color).length > 0 || stripPremium(item.size).length > 0) return [];
+    const w = words(tidy(stripPremium(item.product)));
+    if (w.length < 2 || !isSize(w[w.length - 1]!) || !this.mains.get(key(w[0]!))) return [];
+    const colorWords = w.slice(1, -1);
+    const lessShade = colorWords.filter((x) => !SHADE.has(key(x)));
+    const forms = [colorWords];
+    if (lessShade.length > 0 && lessShade.length < colorWords.length) forms.push(lessShade);
+    const tag = isPremium(item) ? " Premium" : "";
+    return forms.map((c) => ({ product: w[0]!, color: c.join(" ") + tag, size: w[w.length - 1]!, sku: item.sku }));
+  }
+
+  private itemDirect(item: ItemIn): string | null {
     const bySku = this.bySub.get(key(item.sku));
     if (bySku) return bySku;
     const asWritten = tidy(stripPremium(item.product));

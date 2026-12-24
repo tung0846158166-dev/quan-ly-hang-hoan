@@ -150,7 +150,28 @@ public static class SkuMatch
         var found = Variants(pseudo, catalog, models);
         foreach (var (key, _) in rest)
             if (found.TryGetValue(key, out var code)) result[key] = code.Sub;
+        // tên dính cả màu + size ("stripes xám đậm L", cột Màu/Size trống): tách ra rồi nhận như bình thường
+        foreach (var (key, item) in rest)
+            if (!result.ContainsKey(key))
+                foreach (var d in Derived(item, mains))
+                    if (Items([d], catalog).Values.FirstOrDefault() is { } sub) { result[key] = sub; break; }
         return result;
+    }
+
+    private static readonly HashSet<string> Shade = ["dam", "nhat", "sang", "toi"];
+
+    /// <summary>Tách "MÃ màu... SIZE" khi cột Màu và Size đều trống; thử cả bản bỏ chữ sắc độ (đậm/nhạt/sáng/tối). Chữ đầu phải đúng một mã chính.</summary>
+    private static List<OrderItem> Derived(OrderItem item, Dictionary<string, SkuCode> mains)
+    {
+        if (StockRules.StripPremium(item.Color).Length > 0 || StockRules.StripPremium(item.Size).Length > 0) return [];
+        var w = ProductNames.Tidy(StockRules.StripPremium(item.Product)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (w.Length < 2 || !IsSize(w[^1]) || !mains.ContainsKey(LegacyText.Key(w[0]))) return [];
+        var colorWords = w[1..^1].ToList();
+        var lessShade = colorWords.Where(x => !Shade.Contains(LegacyText.Key(x))).ToList();
+        var forms = new List<List<string>> { colorWords };
+        if (lessShade.Count > 0 && lessShade.Count < colorWords.Count) forms.Add(lessShade);
+        var tag = IsPremium(item) ? " Premium" : "";
+        return forms.Select(f => new OrderItem { Product = w[0], Color = string.Join(' ', f) + tag, Size = w[^1], Qty = 1, Sku = item.Sku }).ToList();
     }
 
     /// <summary>Màu và size của một mã phụ. Cột Màu / Size trong tệp trống hoặc lỗi thì đọc từ chính mã (MÃ_Màu_Size hoặc MÃ_Size_Màu).</summary>

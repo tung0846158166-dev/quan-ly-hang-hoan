@@ -69,6 +69,9 @@ struct OrdersView: View {
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -6, to: Date()) ?? Date()
     @State private var customTo = Date()
     @State private var showDateSheet = false
+    /// Dấu "đã tính xong cho dữ liệu này" – class nên đổi giá trị KHÔNG làm vẽ lại màn hình.
+    private final class ComputeStamp { var summary = ""; var replaced = ""; var filter = ""; var filterAt = Date.distantPast }
+    @State private var stamp = ComputeStamp()
 
     enum DateField: String, CaseIterable { case returnDate = "Ngày hoàn / hủy", arrived = "Giờ hàng về shop", received = "Ngày nhận kho" }
     enum DateRangeChoice: String, CaseIterable { case all = "Mọi ngày", today = "Hôm nay", yesterday = "Hôm qua", d7 = "7 ngày", d30 = "30 ngày", month = "Tháng này", custom = "Chọn ngày…" }
@@ -305,46 +308,67 @@ struct OrdersView: View {
             .onChange(of: router.pendingOrdersPlatform) { _ in applyPendingNavigation() }
             // Chỉ tính lại số liệu chip lối tắt + danh sách sàn + số mặt hàng khi dữ liệu đơn đổi (không tính lại khi gõ tìm kiếm).
             .task(id: dataToken) {
+                // Mỗi lần chuyển tab về, SwiftUI chạy lại .task dù dữ liệu không đổi -> trước đây tính lại cả 5.000+ đơn và gán lại
+                // danh sách khiến bảng đơ. Nay: dữ liệu y nguyên thì bỏ qua.
+                if stamp.summary == dataToken { return }
                 let rowsSnapshot = store.rows
+                let tokenAtStart = dataToken
                 let summary = await Task.detached(priority: .userInitiated) {
                     Self.computeSummaries(rows: rowsSnapshot)
                 }.value
                 guard !Task.isCancelled else { return }
-                platforms = summary.platforms
-                returnWatchActive = summary.returnWatchActive
-                cancelledPending = summary.cancelledPending
-                afterPrepPending = summary.afterPrepPending
-                offPlatformPending = summary.offPlatformPending
-                productCount = summary.productCount
+                stamp.summary = tokenAtStart
+                if platforms != summary.platforms { platforms = summary.platforms }
+                if returnWatchActive != summary.returnWatchActive { returnWatchActive = summary.returnWatchActive }
+                if cancelledPending != summary.cancelledPending { cancelledPending = summary.cancelledPending }
+                if afterPrepPending != summary.afterPrepPending { afterPrepPending = summary.afterPrepPending }
+                if offPlatformPending != summary.offPlatformPending { offPlatformPending = summary.offPlatformPending }
+                if productCount != summary.productCount { productCount = summary.productCount }
             }
             // Cảnh báo "có thể sàn đã đổi mã": tính riêng, không bắt danh sách phải chờ.
             .task(id: dataToken) {
+                if stamp.replaced == dataToken { return }
                 let rowsSnapshot = store.rows
+                let tokenAtStart = dataToken
                 let rep = await Task.detached(priority: .utility) { ReplacedTrack.find(rowsSnapshot) }.value
                 guard !Task.isCancelled else { return }
-                replaced = rep
+                stamp.replaced = tokenAtStart
+                if replaced != rep { replaced = rep }
             }
             // Lọc 5.000 đơn trên luồng nền + debounce nhẹ khi gõ tìm kiếm để cuộn/gõ mượt 60fps.
             .task(id: filterToken) {
                 let q = query
+                // Quay lại tab mà bộ lọc + dữ liệu không đổi và mới tính dưới 60 giây (còn đúng mốc quá hạn): không tính lại.
+                let tokenAtStart = filterToken
+                if stamp.filter == tokenAtStart, Date().timeIntervalSince(stamp.filterAt) < 60 {
+                    let sc = engine.scannedReturnCodes
+                    if scanned != sc { scanned = sc }
+                    return
+                }
                 if !q.isEmpty {
                     try? await Task.sleep(nanoseconds: 120_000_000)
                     guard !Task.isCancelled else { return }
                 }
                 let rowsSnapshot = store.rows
+                let currentShown = shown
                 let plat = platform
                 let activeFilter = filter
                 let field = dateField
                 let rng = Self.bounds(dateRange, from: customFrom, to: customTo)
                 let scannedNow = engine.scannedReturnCodes
-                let result = await Task.detached(priority: .userInitiated) {
-                    Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng)
+                // So sánh danh sách cũ/mới ngay trên luồng nền: giống hệt thì không gán lại (gán lại 1.000+ dòng làm List dựng lại, gây đơ).
+                let out = await Task.detached(priority: .userInitiated) { () -> (FilterOutput, Bool) in
+                    let r = Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng)
+                    return (r, r.shown == currentShown)
                 }.value
                 guard !Task.isCancelled else { return }
-                shown = result.shown
-                counts = result.counts
-                listNowMs = result.nowMs
-                scanned = scannedNow
+                let result = out.0
+                stamp.filter = tokenAtStart
+                stamp.filterAt = Date()
+                if !out.1 { shown = result.shown }
+                if counts != result.counts { counts = result.counts }
+                if !out.1 { listNowMs = result.nowMs }
+                if scanned != scannedNow { scanned = scannedNow }
                 firstListReady = firstListReady || !rowsSnapshot.isEmpty
             }
             .toolbar {

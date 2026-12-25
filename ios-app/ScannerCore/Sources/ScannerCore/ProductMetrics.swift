@@ -205,7 +205,7 @@ public enum ProductMetrics {
 
     private static let toneCache = ToneCache()
 
-    /// Bộ nhớ đệm có khóa, dùng được từ nhiều luồng; đầy thì xóa hết rồi nạp lại (giới hạn bộ nhớ).
+    /// Bộ nhớ đệm có khóa, dùng được từ nhiều luồng; đầy (30.000 chuỗi) thì xóa hết rồi nạp lại để giới hạn bộ nhớ.
     private final class ToneCache: @unchecked Sendable {
         private var map: [String: String] = [:]
         private let lock = NSLock()

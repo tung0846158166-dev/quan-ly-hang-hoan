@@ -1,6 +1,4 @@
-Bản 2.7.0 — trợ lý AI làm lại:
-- Câu hỏi ngắn thường gặp (mã hết/sắp hết hàng, cần lấy, hàng hỏng, hàng ế, đơn quá hạn đỏ/vàng, hôm nay nhận bao nhiêu, đang chờ bao nhiêu) trả lời thẳng bằng số liệu thật, không qua mô hình: nhanh, luôn đúng, không tốn hạn mức miễn phí.
-- AI hiểu kho: hỏi mã nào hết, sắp hết, cần lấy bao nhiêu và thiếu bao nhiêu, hàng hỏng, tìm theo chữ hoặc số kệ.
-- AI tự rà dữ liệu và báo vào chuông thông báo (mỗi ngày mỗi việc một lần): thiếu hàng để lấy cho đơn, mã hết hàng vẫn đang bán, mã vận đơn trùng giữa các mã đơn khác nhau, đơn đã nhận thiếu ngày nhận.
-- AI đề xuất nhận hàng ("nhận giúp tôi kiện ..."): hiện nút Xác nhận/Hủy, bấm Xác nhận mới ghi, và đi đúng đường quét nhận (mã nhập nhằng hoặc nhiều kiện A/B/C thì từ chối, không đoán).
-- Điện thoại: AI cũng hiểu kho (cần bản iPhone mới).
+Bản 2.7.1 — kho nhận mã tốt hơn:
+- Đơn có tên sản phẩm dính cả màu và size, cột Màu/Size trống (ví dụ "stripes xám đậm L"): app tự tách thành mẫu + màu + size rồi khớp với mã trong kho. Chữ chỉ độ đậm nhạt (đậm, nhạt, sáng, tối) được bỏ khi không có mã màu riêng.
+- Không chắc thì vẫn không đoán: mã mẫu phải đúng một mã chính trong danh mục và kết quả phải ra đúng một mã, còn lại bạn tự chọn mã trên thẻ hàng hoàn như trước.
+- Cần triển khai lại cloud để điện thoại nhận mã giống máy tính.

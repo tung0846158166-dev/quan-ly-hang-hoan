@@ -32,7 +32,7 @@ public static class ItemMerge
         public int Qty { get; set; }
         public bool HasVariant => Color.Length > 0 || Size.Length > 0;
         /// <summary>Chữ "Premium" có thể nằm ở tên, màu hoặc size tùy nguồn: so sánh sau khi bỏ chữ đó, kèm cờ Premium (bản thường và bản Premium vẫn là hai dòng).</summary>
-        public bool Premium { get; init; }
+        public bool Premium { get; set; }
     }
 
     public static OrderItem Copy(OrderItem i) => new()
@@ -52,8 +52,11 @@ public static class ItemMerge
         var output = new List<Info>();
         // 30/11/2026: dòng CÓ SKU và dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (2 nguồn nạp cùng đơn) — trước đây thành 2 dòng, đếm thừa.
         // Cả hai cùng có SKU thì vẫn so SKU (khách mua 2 mẫu khác SKU giữ 2 dòng).
+        // 25/12/2026: script Sheet rút tên thành mã mẫu ("LUMI") và bỏ chữ Premium; file Excel ghi tên dài kèm Premium. Dòng thường mà tên là mã NGẮN nằm trong tên dài của dòng Premium là cùng một món.
+        // Tên bản thường và bản Premium giống hệt nhau (sau khi bỏ chữ Premium) vẫn là 2 dòng.
+        static bool ShortOf(Info s, Info l) => !s.Premium && l.Premium && s.Name.Length > 0 && s.Name.Length < l.Name.Length && (" " + l.Name + " ").Contains(" " + s.Name + " ");
         bool Same(Info a, Info b) => (a.Sku.Length > 0 && b.Sku.Length > 0) ? a.Sku == b.Sku
-            : (a.Premium == b.Premium && a.Color == b.Color && a.Size == b.Size && Compat(a.Name, b.Name));
+            : ((a.Premium == b.Premium && Compat(a.Name, b.Name)) || ShortOf(a, b) || ShortOf(b, a)) && a.Color == b.Color && a.Size == b.Size;
 
         foreach (var x in info.Where(i => i.HasVariant).Concat(info.Where(i => !i.HasVariant)))
         {
@@ -71,6 +74,7 @@ public static class ItemMerge
                     m.Qty = Math.Max(m.Qty, qty);
                     m.It.ReturnedQty = Math.Max(m.It.ReturnedQty, x.It.ReturnedQty);
                     if (x.Name.Length > m.Name.Length) { m.It.Product = x.It.Product; m.Name = x.Name; }
+                    if (x.Premium) m.Premium = true;
                     if (m.It.ImportPrices is null && x.It.ImportPrices is not null) m.It.ImportPrices = x.It.ImportPrices;
                     continue;
                 }

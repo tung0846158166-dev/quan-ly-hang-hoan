@@ -27,4 +27,23 @@ describe("chữ Premium nằm ở tên / màu / size tùy nguồn (22/12/2026)",
     expect(dedupeItems([it0({ product: "SOPHIA" }), it0({ product: "SOPHIA - Premium Cao Cấp" })])).toHaveLength(2);
     expect(dedupeItems([it0({ size: "M" }), it0({ size: "M - Premium Cao Cấp" })])).toHaveLength(2);
   });
+  it("tên ngắn từ Sheet ('LUMI', bỏ Premium) + tên dài Premium từ Excel cùng màu/size là 1 dòng, giữ tên dài và số hoàn (25/12/2026)", () => {
+    const long = "Áo Cardigan Len Tôn Dáng Lavi Studio / LUMI Unisex Nam Nữ - Premium Cao Cấp";
+    for (const order of [0, 1]) {
+      const rows = [it0({ product: long, color: "Đỏ", size: "L", returnedQty: 1 }), it0({ product: "LUMI", color: "Đỏ", size: "L" })];
+      const r = dedupeItems(order ? rows.reverse() : rows);
+      expect(r).toHaveLength(1);
+      expect(r[0].product).toBe(long);
+      expect(r[0].returnedQty).toBe(1);
+      expect(r[0].qty).toBe(1);
+    }
+  });
+  it("mã ngắn nhưng khác màu hoặc khác size thì vẫn là dòng riêng", () => {
+    const long = "Áo Cardigan Len Tôn Dáng Lavi Studio / LUMI Unisex Nam Nữ - Premium Cao Cấp";
+    expect(dedupeItems([it0({ product: long, color: "Đỏ", size: "L" }), it0({ product: "LUMI", color: "Đỏ", size: "XL" })])).toHaveLength(2);
+    expect(dedupeItems([it0({ product: long, color: "Đỏ", size: "L" }), it0({ product: "LUMI", color: "Xanh", size: "L" })])).toHaveLength(2);
+  });
+  it("mã ngắn của mẫu khác (không nằm trong tên dài) vẫn là dòng riêng", () => {
+    expect(dedupeItems([it0({ product: "Áo Cardigan Lavi Studio / LUMI Unisex - Premium Cao Cấp", color: "Đỏ", size: "L" }), it0({ product: "DELAX", color: "Đỏ", size: "L" })])).toHaveLength(2);
+  });
 });

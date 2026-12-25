@@ -23,4 +23,28 @@ public sealed class ItemMergePremiumTests
         Assert.Equal(2, ItemMerge.Dedupe([I("SOPHIA", "Xanh Than", "M"), I("SOPHIA - Premium Cao Cấp", "Xanh Than", "M")]).Count);
         Assert.Equal(2, ItemMerge.Dedupe([I("SOPHIA", "Xanh Than", "M"), I("SOPHIA", "Xanh Than", "M - Premium Cao Cấp")]).Count);
     }
+
+    private const string Long = "Áo Cardigan Len Tôn Dáng Lavi Studio / LUMI Unisex Nam Nữ - Premium Cao Cấp";
+
+    [Fact]
+    public void Short_model_code_from_sheet_and_long_premium_name_from_excel_are_one_line()
+    {
+        foreach (var flip in new[] { false, true })
+        {
+            var rows = new List<OrderItem> { I(Long, "Đỏ", "L", returned: 1), I("LUMI", "Đỏ", "L") };
+            if (flip) rows.Reverse();
+            var one = Assert.Single(ItemMerge.Dedupe(rows));
+            Assert.Equal(Long, one.Product);
+            Assert.Equal(1, one.ReturnedQty);
+            Assert.Equal(1, one.Qty);
+        }
+    }
+
+    [Fact]
+    public void Short_code_with_other_colour_size_or_other_model_stays_separate()
+    {
+        Assert.Equal(2, ItemMerge.Dedupe([I(Long, "Đỏ", "L"), I("LUMI", "Đỏ", "XL")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([I(Long, "Đỏ", "L"), I("LUMI", "Xanh", "L")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([I(Long, "Đỏ", "L"), I("DELAX", "Đỏ", "L")]).Count);
+    }
 }

@@ -222,7 +222,11 @@ export function dedupeItems(items: MItem[]): MItem[] {
   });
   const output: Info[] = [];
   // 30/11/2026 (= ItemMerge.cs): dòng CÓ SKU + dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (trước đây thành 2 dòng, đếm thừa); cả hai có SKU thì so SKU
-  const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku : (a.premium === b.premium && a.color === b.color && a.size === b.size && compat(a.name, b.name));
+  // 25/12/2026: script Sheet rút tên thành mã mẫu ("LUMI") và bỏ chữ Premium; file Excel ghi tên dài kèm Premium. Dòng thường mà tên là mã NGẮN nằm trong tên dài của dòng Premium là cùng một món (trước đây thành 2 dòng, đếm thừa).
+  // Tên bản thường và bản Premium giống hệt nhau (sau khi bỏ chữ Premium) vẫn là 2 dòng.
+  const shortOf = (s: Info, l: Info) => !s.premium && l.premium && s.name.length > 0 && s.name.length < l.name.length && (" " + l.name + " ").includes(" " + s.name + " ");
+  const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku
+    : ((a.premium === b.premium && compat(a.name, b.name)) || shortOf(a, b) || shortOf(b, a)) && a.color === b.color && a.size === b.size;
   for (const x of [...info.filter((i) => i.hasVariant), ...info.filter((i) => !i.hasVariant)]) {
     const qty = x.it.qty > 0 ? x.it.qty : 1;
     if (!x.hasVariant && !x.sku) {
@@ -233,6 +237,7 @@ export function dedupeItems(items: MItem[]): MItem[] {
         m.qty = Math.max(m.qty, qty);
         m.it.returnedQty = Math.max(m.it.returnedQty, x.it.returnedQty);
         if (x.name.length > m.name.length) { m.it.product = x.it.product; m.name = x.name; }
+        if (x.premium) m.premium = true;
         if (!m.it.importPrices && x.it.importPrices) m.it.importPrices = x.it.importPrices;
         continue;
       }

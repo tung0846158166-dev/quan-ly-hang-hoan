@@ -89,9 +89,9 @@ public enum ReceivedTimeDisplay: Equatable {
 extension OrderRow {
     /// Đơn "Huỷ sau chuẩn bị": shop đã đóng gói rồi đơn mới bị huỷ (theo cột Trạng thái sàn).
     public var isCancelAfterPrep: Bool {
-        let t = ps.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "vi_VN"))
-            .replacingOccurrences(of: "đ", with: "d").lowercased()
-        return t.contains("huy sau chuan bi")
+        if ps.isEmpty { return false }
+        // dùng bản bỏ dấu có nhớ kết quả: hàm này chạy cho từng đơn khi mở tab Đơn (~12.000 dòng)
+        return ProductMetrics.removeTones(ps).contains("huy sau chuan bi")
     }
 
     /// Định dạng ngày (và giờ nếu cần) đồng nhất kiểu Việt Nam `dd/MM/yyyy` hoặc `dd/MM/yyyy HH:mm`.

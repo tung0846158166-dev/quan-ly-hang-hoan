@@ -187,13 +187,35 @@ public enum ProductMetrics {
     }
 
     /// Bỏ dấu tiếng Việt, đổi đ/Đ -> d, chuyển chữ thường (tương đương `LegacyText.RemoveTones`).
+    ///
+    /// 26/12/2026: bỏ dấu bằng Foundation rất chậm (mỗi chuỗi hàng chục micro giây). Thống kê sản phẩm, lọc đơn... gọi hàm này
+    /// cho từng dòng của ~12.000 đơn mà tên sản phẩm chỉ có vài trăm kiểu, nên nhớ kết quả theo chuỗi gốc (hàm thuần, kết quả không đổi).
     public static func removeTones(_ raw: String) -> String {
+        if raw.isEmpty { return raw }
+        if let hit = toneCache.get(raw) { return hit }
         let replaced = raw
             .replacingOccurrences(of: "đ", with: "d")
             .replacingOccurrences(of: "Đ", with: "d")
-        return replaced
+        let out = replaced
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "vi_VN"))
             .lowercased()
+        toneCache.set(raw, out)
+        return out
+    }
+
+    private static let toneCache = ToneCache()
+
+    /// Bộ nhớ đệm có khóa, dùng được từ nhiều luồng; đầy thì xóa hết rồi nạp lại (giới hạn bộ nhớ).
+    private final class ToneCache: @unchecked Sendable {
+        private var map: [String: String] = [:]
+        private let lock = NSLock()
+        private let limit = 30_000
+        func get(_ k: String) -> String? { lock.lock(); defer { lock.unlock() }; return map[k] }
+        func set(_ k: String, _ v: String) {
+            lock.lock(); defer { lock.unlock() }
+            if map.count >= limit { map.removeAll(keepingCapacity: true) }
+            map[k] = v
+        }
     }
 
     /// Khóa nhóm tên sản phẩm: bỏ dấu, chữ thường, chỉ giữ ký tự `a-z0-9` (tương đương `LegacyText.Key`).

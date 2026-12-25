@@ -315,6 +315,12 @@ struct DetailView: View {
                 Spacer(minLength: 0)
             }
 
+            // Loại đơn (hủy / hoàn) riêng một dòng để không bị tràn khi tên loại dài
+            HStack(spacing: 0) {
+                heroKindBadge
+                Spacer(minLength: 0)
+            }
+
             // Mã vận đơn RẤT to + nút Sao chép tròn bên cạnh
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -380,6 +386,23 @@ struct DetailView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .shadow(color: Color(Theme.navyDeep).opacity(scheme == .dark ? 0 : 0.25), radius: 10, y: 4)
+    }
+
+    /// Loại đơn rõ ràng ở đầu chi tiết: "Đơn hủy" hay "Đơn hoàn · <loại sàn ghi>" (nền trắng, chữ màu: đọc rõ trên khung xanh).
+    private var heroKindBadge: some View {
+        let cancelled = live.isCancelled
+        let ty = live.ty.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = cancelled ? "Đơn hủy" : (ty.isEmpty ? "Đơn hoàn" : "Đơn hoàn · " + ty)
+        return Text(text)
+            .font(.caption.bold())
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Color.white)
+            .foregroundColor(cancelled ? Theme.warning : Theme.accent)
+            .clipShape(Capsule())
+            .accessibilityLabel("Loại đơn: \(text)")
     }
 
     private func heroPlatformBadge(_ raw: String) -> some View {

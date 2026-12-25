@@ -297,6 +297,14 @@ t("đơn hủy chỉ có tên sản phẩm: điền màu/size từ tab Đơn hà
   assert.ok(!e.posts.some((p) => p.body.parcels.some((x) => x.orderId === "HUY1" && x.orderType !== "Đơn hủy")), "vẫn là đơn hủy");
 });
 
+t("đơn hủy cũ nằm sâu hơn 12.000 dòng của tab Đơn hàng vẫn có màu/size", () => {
+  const filler = Array.from({ length: 13000 }, (_, i) => orderRow("OK" + i, "Hoàn thành", "", "Áo FAKE", "Đen,M", "9"));
+  const e = env({ "Huỷ": [cancelHeadB, cancelRowB("HUYSAU", "Áo Polo FAKE", 1)], "Đơn hàng": orderTab(...filler, orderRow("HUYSAU", "Đã huỷ", "Need", "Áo Polo FAKE", "Xanh Than,M", "1")) }, { QLHH_TABS: "Huỷ" });
+  e.ctx.qlhhSyncToCloud(false);
+  const p = e.posts.flatMap((x) => x.body.parcels).find((x) => x.orderId === "HUYSAU");
+  assert.deepStrictEqual(p.items.map((i) => [i.color, i.size]), [["Xanh Than", "M"]]);
+});
+
 t("tắt bằng QLHH_FAILED_DELIVERY=false, và tab Đơn hàng lỗi không làm hỏng đồng bộ", () => {
   const tabs = { "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(orderRow("FD001", "Đã huỷ", "Failed Delivery", "Áo FAKE", "Đen,M", "1")) };
   const off = env(tabs, { QLHH_TABS: "Hàng hoàn", QLHH_FAILED_DELIVERY: "false" });
@@ -322,4 +330,4 @@ t("đơn Đã về shop cũ chưa có giờ về: lấy cột Cập nhật làm 
   assert.strictEqual(by.SP1.deadline, "", "không tự bịa hạn khiếu nại từ cột Cập nhật");
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/19 đạt`);
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/20 đạt`);

@@ -151,6 +151,9 @@ function qlhhReadTab_(sheet) {
 var QLHH_VARIANT_TABS = ["Sản phẩm & tồn", "Đơn hàng"];
 var QLHH_VARIANT_MAX_ROWS = 12000;
 var QLHH_TAB_COLS = 20;
+var QLHH_LINES_MAX_ROWS = 60000;   // tab tra cứu dùng để điền màu/size đơn hủy: đọc sâu hơn (26/12/2026: 12.000 dòng chỉ tới ~13/12)
+var QLHH_LINES_COLS = 16;
+var QLHH_WIDE_CACHE = {};
 var QLHH_VALUES_CACHE = {};   // mỗi lần chạy chỉ đọc một lần mỗi tab tra cứu (tab Đơn hàng dùng cho cả tra phân loại lẫn đơn giao thất bại)
 
 function qlhhTabValues_(sh) {
@@ -160,6 +163,15 @@ function qlhhTabValues_(sh) {
     QLHH_VALUES_CACHE[k] = rows < 2 || cols < 1 ? [] : sh.getRange(1, 1, rows, cols).getDisplayValues();
   }
   return QLHH_VALUES_CACHE[k];
+}
+
+function qlhhWideValues_(sh) {
+  var k = sh.getName();
+  if (!Object.prototype.hasOwnProperty.call(QLHH_WIDE_CACHE, k)) {
+    var rows = Math.min(sh.getLastRow(), QLHH_LINES_MAX_ROWS), cols = Math.min(sh.getLastColumn(), QLHH_LINES_COLS);
+    QLHH_WIDE_CACHE[k] = rows < 2 || cols < 1 ? [] : sh.getRange(1, 1, rows, cols).getDisplayValues();
+  }
+  return QLHH_WIDE_CACHE[k];
 }
 
 /** Chỉ giữ các cột về hàng (mã phân loại, phân loại, mã đơn, tên sản phẩm, SL), không đọc cột cá nhân. Dòng tiêu đề: có cả "Mã phân loại" và "Phân loại". */
@@ -189,7 +201,7 @@ function qlhhLookupTabs_(ss, pickedNames) {
     try {
       var sh = ss.getSheetByName(name);
       if (!sh || pickedNames.indexOf(sh.getName()) >= 0) return;
-      var values = qlhhTabValues_(sh);
+      var values = qlhhWideValues_(sh);
       if (values.length < 2) return;
       out.push(qlhhVariantTable_(values));
     } catch (e) { console.log("QLHH: bỏ qua tab tra phân loại [" + name + "]: " + e.message); }

@@ -878,4 +878,34 @@ describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
     expect(p.items[0].product).toBe(long);
     expect(p.items[0].returnedQty).toBe(1);
   }, 60000);
+
+  it("import/fill chỉ điền màu/size cho đơn hủy ĐÃ CÓ và chưa có phân loại; không tạo đơn, không đè, không đổi trạng thái (26/12/2026)", async () => {
+    await importParcels([
+      parcel("f1", { orderType: "Đơn hủy", orderId: "FILL-A", status: "Hàng đã trả", items: [{ product: "Áo Polo Len DELAX Unisex", color: "", size: "", qty: 1, returnedQty: 1 }] }),
+      parcel("f2", { orderType: "Đơn hủy", orderId: "FILL-B", items: [{ product: "Áo Polo Len DELAX Unisex", color: "Nâu", size: "L", qty: 1, returnedQty: 0 }] }),
+      parcel("f3", { orderType: "Trả hàng/Hoàn tiền", orderId: "FILL-C", items: [{ product: "Áo Polo Len DELAX Unisex", color: "", size: "", qty: 1, returnedQty: 0 }] }),
+    ]);
+    const fill = (orders: unknown[]) => call("POST", "/import/fill", { orders }, undefined, { "X-Import-Key": "test-import-key" });
+    const lines = [{ product: "Áo Polo Len DELAX Unisex", color: "Màu mơ", size: "L", qty: 1 }, { product: "Áo Polo Len DELAX Unisex", color: "Nâu", size: "XL", qty: 2 }];
+    const r = await fill([
+      { orderId: "FILL-A", items: lines }, { orderId: "FILL-B", items: lines }, { orderId: "FILL-C", items: lines }, { orderId: "NOPE-1", items: lines },
+      { orderId: "FILL-A", items: [{ product: "x", color: "", size: "", qty: 1 }] },
+    ]);
+    expect(r.status).toBe(200);
+    expect(r.data.missing.sort()).toEqual(["FILL-C", "NOPE-1"]);
+    expect(r.data).toMatchObject({ filled: 1, notFound: 2 })   // NOPE-1 không có; FILL-C không phải đơn hủy;
+    const all = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel").map((c) => c.parcel);
+    const a = all.find((p) => p.id === "f1"), b = all.find((p) => p.id === "f2"), c = all.find((p) => p.id === "f3");
+    expect(a.items.map((i: any) => i.color + "/" + i.size + "x" + i.qty + "r" + i.returnedQty)).toEqual(["Màu mơ/Lx1r1", "Nâu/XLx2r2"]);
+    expect(a.status).toBe("Hàng đã trả");
+    expect(b.items).toHaveLength(1);
+    expect(b.items[0].color + "/" + b.items[0].size).toBe("Nâu/L");
+    expect(c.items[0].color).toBe("");
+    expect(all.filter((p) => p.orderId === "NOPE-1")).toHaveLength(0);
+    // gửi lại lần nữa: đơn đã có phân loại nên không đổi gì
+    const again = await fill([{ orderId: "FILL-A", items: lines }]);
+    expect(again.data).toMatchObject({ filled: 0 });
+    // không có khóa nhập thì bị từ chối
+    expect((await call("POST", "/import/fill", { orders: [] }, undefined, {})).status).toBeGreaterThanOrEqual(400);
+  }, 60000);
 });

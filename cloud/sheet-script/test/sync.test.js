@@ -65,6 +65,7 @@ const header = ["Mã", "Mã đơn", "Loại", "Mã vận đơn", "Trạng thái 
 const row = (n) => ["RR" + n, "SP" + n, "Trả hàng + hoàn tiền", "SPXVN" + (100000000 + n), "Đang về", "21/11/2026 10:00", "Áo thun · Đen, M × 1", "1", "100000", "Sai mô tả",
   "20/11/2026", "22/11/2026", "Nguyễn Văn Giả " + n, "0900000" + String(n).padStart(3, "0"), n + " Đường Giả"];
 
+const logsHaveKey = (logs) => logs.some((l) => l.includes(KEY));
 let pass = 0;
 function t(name, fn) { fn(); pass++; console.log("  ok  " + name); }
 
@@ -330,4 +331,46 @@ t("đơn Đã về shop cũ chưa có giờ về: lấy cột Cập nhật làm 
   assert.strictEqual(by.SP1.deadline, "", "không tự bịa hạn khiếu nại từ cột Cập nhật");
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/20 đạt`);
+t("điền màu/size đơn huỷ: gửi dòng hàng của đơn Đã huỷ lên /import/fill, chỉ gửi lại khi đổi, đơn chưa có trên cloud thử lại mỗi ngày, không gửi dữ liệu cá nhân", () => {
+  const tabs = { "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(
+    orderRow("HUYA", "Đã huỷ", "Đổi ý", "Áo Polo FAKE Unisex", "Màu mơ,L", "1"),
+    orderRow("HUYA", "Đã huỷ", "Đổi ý", "Áo Polo FAKE Unisex", "Nâu,XL - Premium Cao Cấp", "2"),
+    orderRow("HUYB", "Đã huỷ", "Đổi ý", "Áo Khoác FAKE", "Đen,M", "3"),
+    orderRow("OKAY", "Hoàn thành", "", "Áo Polo FAKE", "Đen,M", "4")) };
+  const e = env(tabs, { QLHH_TABS: "Hàng hoàn" });
+  e.setRespond((b) => ({ code: 200, body: { filled: 1, notFound: 1, skipped: 0, missing: ["HUYB"], added: 0, updated: 0, ambiguous: [], skippedDeleted: 0 } }));
+  const note = e.ctx.qlhhFillCancelVariants();
+  const fills = e.posts.filter((p) => p.url.endsWith("/v1/import/fill"));
+  assert.strictEqual(fills.length, 1, note);
+  assert.strictEqual(fills[0].headers["X-Import-Key"], KEY);
+  const orders = fills[0].body.orders;
+  assert.deepStrictEqual(orders.map((o) => o.orderId).sort(), ["HUYA", "HUYB"], "đơn Hoàn thành không gửi");
+  const a = orders.find((o) => o.orderId === "HUYA");
+  assert.deepStrictEqual(a.items.map((i) => [i.color, i.size, i.qty]), [["Màu mơ", "L", 1], ["Nâu", "XL", 1]]);
+  const raw = JSON.stringify(fills[0].body);
+  assert.ok(!/Người|Địa chỉ|Điện thoại/i.test(raw), "không có dữ liệu cá nhân");
+  assert.ok(!logsHaveKey(e.logs), "không lộ khóa trong nhật ký");
+  // lần sau: không có gì đổi thì không gửi; đơn chưa có trên cloud (HUYB) chưa được đánh dấu xong nhưng cũng không gửi lại trong cùng ngày
+  e.ctx.qlhhFillCancelVariants();
+  assert.strictEqual(e.posts.filter((p) => p.url.endsWith("/v1/import/fill")).length, 1);
+  // lỗi 429 thì dừng, không đánh dấu, lần sau gửi lại
+  const e2 = env(tabs, { QLHH_TABS: "Hàng hoàn" });
+  e2.setRespond(() => ({ code: 429, body: { error: { message: "het han muc" } } }));
+  e2.ctx.qlhhFillCancelVariants();
+  e2.setRespond(() => ({ code: 200, body: { filled: 2, notFound: 0, skipped: 0, missing: [] } }));
+  e2.ctx.qlhhFillCancelVariants();
+  assert.strictEqual(e2.posts.filter((p) => p.url.endsWith("/v1/import/fill")).length, 2);
+});
+
+t("qlhhTimerSync cũng điền màu/size đơn huỷ; tab Đơn hàng hỏng không làm hỏng đồng bộ", () => {
+  const e = env({ "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(orderRow("HUYA", "Đã huỷ", "Đổi ý", "Áo FAKE", "Đen,M", "1")) }, { QLHH_TABS: "Hàng hoàn" });
+  e.ctx.qlhhTimerSync();
+  assert.ok(e.posts.some((p) => p.url.endsWith("/v1/import/fill")));
+  assert.ok(e.posts.some((p) => p.url.endsWith("/v1/import/sheet")));
+  const bad = env({ "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(orderRow("HUYA", "Đã huỷ", "Đổi ý", "Áo FAKE", "Đen,M", "1")) }, { QLHH_TABS: "Hàng hoàn" });
+  bad.sheets.find((x) => x.name === "Đơn hàng").getRange = () => { throw new Error("hỏng"); };
+  bad.ctx.qlhhTimerSync();
+  assert.ok(bad.posts.some((p) => p.url.endsWith("/v1/import/sheet")));
+});
+
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/22 đạt`);

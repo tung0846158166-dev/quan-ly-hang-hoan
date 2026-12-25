@@ -142,11 +142,12 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/pair/bootstrap") return this.pairBootstrap(await this.body(req));
     if (m === "POST" && path === "/pair/complete") return this.pairComplete(await this.body(req));
     if (m === "POST" && path === "/pair/join") return this.pairJoin(await this.body(req));
-    if (path === "/import" || path === "/import/state" || path === "/import/sheet" || path === "/import/issues") {
+    if (path === "/import" || path === "/import/state" || path === "/import/sheet" || path === "/import/fill" || path === "/import/issues") {
       const dev = this.authImport(req);
       if (m === "POST" && path === "/import") return this.importParcels(await this.body(req), dev);
       if (m === "GET" && path === "/import/state") return this.importState(url.searchParams.get("source") ?? "");
       if (m === "POST" && path === "/import/sheet") return this.importSheet(await this.body(req));
+      if (m === "POST" && path === "/import/fill") return this.importFill(await this.body(req), dev);
       if (m === "GET" && path === "/import/issues") return this.importIssues();
     }
     // đơn bán để trừ kho: script Sheet (khóa nhập) hoặc thiết bị đã ghép
@@ -1052,6 +1053,55 @@ export class ShopDO extends DurableObject<Env> {
 
   private async importSheet(b: Record<string, unknown>): Promise<Response> {
     return this.importIncoming(b, "sheet", "shopee", null);
+  }
+
+  /**
+   * ĐIỀN MÀU / SIZE CHO ĐƠN HỦY (26/12/2026, chủ dự án: "đơn hủy vẫn không có màu và size"). Đơn hủy nạp từ Excel/PC chỉ có TÊN sản phẩm đầu tiên, màu/size nằm ở
+   * tab "Đơn hàng" của Sheet (mỗi dòng một phân loại). Script Sheet gửi `orders: [{orderId, items:[{product,color,size,qty}]}]`; cloud CHỈ điền cho đơn hủy ĐÃ CÓ
+   * mà MỌI dòng đều chưa có màu và size (không tạo đơn mới, không đụng trạng thái / ngày nhận / ảnh / ghi chú, không đè dòng đã có phân loại, không đè dòng
+   * người dùng đã sửa tay). Đơn đã nhận kho (hàng đã về) vẫn được điền: đơn hủy cả đơn nên mọi dòng cùng quay về.
+   */
+  private async importFill(b: Record<string, unknown>, dev: Device | null): Promise<Response> {
+    const list = Array.isArray(b.orders) ? b.orders : fail(422, "invalid", "Thiếu danh sách đơn.");
+    if (list.length > 100) fail(422, "invalid", "Tối đa 100 đơn mỗi lần.");
+    if (this.quotaSnapshot(false).level === "stop") fail(429, "quota_exceeded", "Hết hạn mức hôm nay: nạp đơn tạm dừng tới 07:00 sáng mai (giờ Việt Nam).");
+    let filled = 0, notFound = 0, skipped = 0;
+    const missing: string[] = [];   // mã đơn chưa có đơn hủy nào trên cloud (script Sheet thử lại sau, không đánh dấu là xong)
+    this.ctx.storage.transactionSync(() => {
+      for (const raw of list) {
+        const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+        const orderId = typeof o.orderId === "string" ? o.orderId.trim() : "";
+        const lines = (Array.isArray(o.items) ? o.items.slice(0, 50) : []).map((x) => {
+          const i = (typeof x === "object" && x !== null ? x : {}) as Record<string, unknown>;
+          const q = Number(i.qty);
+          return { product: typeof i.product === "string" ? i.product.trim().slice(0, 300) : "", color: typeof i.color === "string" ? i.color.trim().slice(0, 100) : "",
+            size: typeof i.size === "string" ? i.size.trim().slice(0, 60) : "", qty: Number.isFinite(q) && q > 0 && q <= 100_000 ? Math.floor(q) : 1 };
+        }).filter((l) => l.product || l.color || l.size);
+        if (!orderId || !lines.some((l) => l.color || l.size)) { skipped++; continue; }
+        const found = this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0", normalizeForLookup(orderId))
+          .map((r) => JSON.parse(r.data as string) as Parcel)
+          .filter((p) => p.orderId.trim().toUpperCase() === orderId.toUpperCase() && /h[ủu]y/i.test(p.orderType));
+        if (found.length === 0) { notFound++; missing.push(orderId); continue; }
+        for (const p of found) {
+          if (p.items.length === 0 || p.items.some((i) => (i.color ?? "").trim() || (i.size ?? "").trim())) { skipped++; continue; }
+          if (this.cloudEditedFields(p.id).has("items")) { skipped++; continue; }
+          const before = p.items.map((i) => ({ ...i }));
+          const returned = p.items.some((i) => (i.returnedQty ?? 0) > 0);
+          const only = p.items.length === 1 && lines.length === 1 ? p.items[0]! : null;
+          p.items = lines.map((l) => {
+            const it: Parcel["items"][number] = { product: l.product || (only?.product ?? ""), color: l.color, size: l.size, qty: l.qty, returnedQty: returned ? l.qty : 0 };
+            if (only?.sku) it.sku = only.sku;
+            if (only?.skuId) it.skuId = only.skuId;
+            return it;
+          });
+          this.writeParcel(p, "");
+          this.audit(dev?.deviceId ?? "sheet", "fillVariants", p.id, { items: before }, { items: p.items });
+          filled++;
+        }
+      }
+    });
+    if (filled > 0) this.broadcast();
+    return json({ filled, notFound, skipped, missing });
   }
 
   /**

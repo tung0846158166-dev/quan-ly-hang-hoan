@@ -628,6 +628,17 @@ private struct ScanProductCard: View {
                 .accessibilityLabel("Đóng thông báo sản phẩm")
             }
             .foregroundColor(tint)
+            // Loại đơn: hủy hay hoàn, kèm lý do sàn ghi (nếu có)
+            HStack(spacing: 6) {
+                Text(notice.summary.kind)
+                    .font(Theme.Typography.captionBold)
+                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .foregroundColor(notice.summary.cancelled ? Theme.warning : Theme.accent)
+                    .background((notice.summary.cancelled ? Theme.warning : Theme.accent).opacity(0.14), in: Capsule())
+                if !notice.summary.reason.isEmpty {
+                    Text(notice.summary.reason).font(Theme.Typography.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }
             ForEach(Array(notice.summary.lines.enumerated()), id: \.offset) { pair in
                 lineRow(pair.element)
             }

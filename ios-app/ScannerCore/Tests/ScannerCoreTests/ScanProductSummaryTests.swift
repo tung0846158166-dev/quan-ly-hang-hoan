@@ -43,4 +43,30 @@ final class ScanProductSummaryTests: XCTestCase {
         XCTAssertNil(ScanProductSummary.make(result(.needsManualCheck, #"[{"product":"Áo A","qty":1}]"#)))
         XCTAssertNil(ScanProductSummary.make(result(.received, "[]")))
     }
+
+    private func parcelResult(_ json: String) -> CloudScanResult {
+        let parcel = try! JSONDecoder().decode(CloudParcel.self, from: Data(json.utf8))
+        return CloudScanResult(outcome: .received, ack: true, message: "", parcel: parcel, receivedBy: nil, receivedAt: nil)
+    }
+
+    func testReturnOrderShowsKindAndReason() {
+        let s = ScanProductSummary.make(parcelResult(#"{"id":"a1","orderType":"Trả hàng/Hoàn tiền","extra":{"returnReason":"Thay đổi ý định"},"items":[{"product":"Áo A","qty":1,"returnedQty":1}]}"#))
+        XCTAssertEqual(s?.kind, "Đơn hoàn · Trả hàng/Hoàn tiền")
+        XCTAssertEqual(s?.cancelled, false)
+        XCTAssertEqual(s?.reason, "Thay đổi ý định")
+    }
+
+    func testCancelledOrderWithoutItemsStillReportsKind() {
+        let s = ScanProductSummary.make(parcelResult(#"{"id":"a1","orderType":"Đơn hủy","platformStatus":"Huỷ sau chuẩn bị · Đã huỷ","items":[]}"#))
+        XCTAssertEqual(s?.kind, "Đơn hủy")
+        XCTAssertEqual(s?.cancelled, true)
+        XCTAssertEqual(s?.reason, "Huỷ sau chuẩn bị · Đã huỷ")
+        XCTAssertEqual(s?.title, "Đơn hủy")
+    }
+
+    func testUnknownTypeFallsBackToPlainReturn() {
+        let s = ScanProductSummary.make(parcelResult(#"{"id":"a1","items":[{"product":"Áo A","qty":1}]}"#))
+        XCTAssertEqual(s?.kind, "Đơn hoàn")
+        XCTAssertEqual(s?.reason, "")
+    }
 }

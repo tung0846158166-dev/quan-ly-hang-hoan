@@ -17,9 +17,28 @@ public struct ScanProductSummary: Equatable, Sendable {
     public let knownReturned: Bool
     /// true: Sheet/sàn ghi đây là hoàn MỘT PHẦN nhưng không ghi món nào hoàn: danh sách chỉ là các món trong kiện.
     public let partialUnknown: Bool
+    /// Loại đơn để người quét biết ngay: "Đơn hủy" hoặc "Đơn hoàn · <loại sàn ghi>" (25/12/2026, chủ dự án đề xuất).
+    public let kind: String
+    /// true: đơn hủy (khác đơn hoàn: hàng không có khách trả về theo yêu cầu hoàn).
+    public let cancelled: Bool
+    /// Lý do / trạng thái sàn ghi (vd "Thay đổi ý định", "Huỷ sau chuẩn bị · Đã huỷ"); rỗng nếu sàn không ghi.
+    public let reason: String
     public var total: Int { lines.reduce(0) { $0 + $1.qty } }
 
+    /// Loại đơn + lý do của một kiện (dữ liệu sàn đã có trong kiện cloud, không chứa thông tin người mua).
+    public static func describeKind(_ p: CloudParcel) -> (kind: String, cancelled: Bool, reason: String) {
+        let t = p.orderType.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cancelled = ["Đơn hủy", "Đơn huỷ"].contains(t)
+        let kind = cancelled ? "Đơn hủy" : (t.isEmpty ? "Đơn hoàn" : "Đơn hoàn · " + t)
+        func clean(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let reason = cancelled
+            ? [clean(p.platformStatus), clean(p.extra["cancelType"])].first(where: { !$0.isEmpty }) ?? ""
+            : [clean(p.extra["returnReason"]), clean(p.platformStatus)].first(where: { !$0.isEmpty }) ?? ""
+        return (kind, cancelled, reason)
+    }
+
     public var title: String {
+        if lines.isEmpty { return kind }
         if knownReturned { return "Hoàn về: \(total) sản phẩm" }
         if partialUnknown { return "Hoàn một phần, chưa rõ món nào · kiện có \(total) sản phẩm" }
         return "Trong kiện: \(total) sản phẩm"
@@ -45,6 +64,9 @@ public struct ScanProductSummary: Equatable, Sendable {
                 out.append(Line(name: shown, variant: variant, qty: qty))
             }
         }
-        return out.isEmpty ? nil : ScanProductSummary(lines: out, knownReturned: known, partialUnknown: !known && p.isPartialReturn)
+        let k = describeKind(p)
+        // đơn hủy thường không có sản phẩm: vẫn báo loại đơn
+        if out.isEmpty && !k.cancelled { return nil }
+        return ScanProductSummary(lines: out, knownReturned: known, partialUnknown: !known && p.isPartialReturn, kind: k.kind, cancelled: k.cancelled, reason: k.reason)
     }
 }

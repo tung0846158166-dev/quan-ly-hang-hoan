@@ -1,5 +1,4 @@
-Bản 2.7.2 — kho nhận mã nhiều đơn hơn:
-- Màu có chữ chỉ độ đậm nhạt (ví dụ "Xám Đậm") mà bảng mã không có mã riêng: tính như màu gốc ("Xám"). Có mã riêng thì vẫn khớp mã riêng trước.
-- Đơn có tên sản phẩm dính màu và size ở cuối, cột Màu/Size trống (ví dụ "... / STRIPES Nam Nữ Unisex Xám Đậm L"): tự tách rồi khớp với mã trong kho.
-- Không chắc thì vẫn không đoán: mẫu do bảng mã quyết định, kết quả phải ra đúng một mã; còn lại bạn tự chọn mã trên thẻ hàng hoàn như trước.
-- Trên dữ liệu máy này: số món "chưa rõ mã" trong Hàng hoàn chờ xác nhận giảm từ 65 xuống 49; 16 món chuyển sang hàng chờ cất kệ.
+Bản 2.7.3 — hết dòng sản phẩm bị đếm thừa:
+- Đơn Shopee có dòng tên dài "Premium" từ file Excel và dòng tên ngắn (ví dụ "LUMI", "DELAX") từ Google Sheet cùng màu, cùng size: gộp thành MỘT sản phẩm, giữ tên dài và số đã hoàn. Trước đây hiện "Tổng 2 cái" dù chỉ hoàn 1.
+- Bản thường và bản Premium cùng mẫu, mã ngắn khác màu/size, hoặc khác mẫu vẫn là các dòng riêng.
+- Trên cloud đã dọn 245 kiện có dòng thừa kiểu này.

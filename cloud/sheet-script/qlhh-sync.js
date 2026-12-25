@@ -162,15 +162,20 @@ function qlhhTabValues_(sh) {
   return QLHH_VALUES_CACHE[k];
 }
 
-/** Chỉ giữ 2 cột (mã phân loại, phân loại), không đọc cột cá nhân. Dòng tiêu đề: có cả "Mã phân loại" và "Phân loại". */
+/** Chỉ giữ các cột về hàng (mã phân loại, phân loại, mã đơn, tên sản phẩm, SL), không đọc cột cá nhân. Dòng tiêu đề: có cả "Mã phân loại" và "Phân loại". */
 function qlhhVariantTable_(values) {
   for (var h = 0; h < Math.min(values.length, 6); h++) {
     var keys = values[h].map(qlhhNormHeader_), a = keys.indexOf("maphanloai"), b = keys.indexOf("phanloai");
     if (a < 0 || b < 0) continue;
+    var iOid = keys.indexOf("madon"), iProd = keys.indexOf("tensanpham"), iQty = keys.indexOf("sl");
+    var cell = function (r, i) { return i < 0 || values[r][i] == null ? "" : String(values[r][i]).trim(); };
     var rows = [];
     for (var r = h + 1; r < values.length; r++) {
-      var vid = String(values[r][a] == null ? "" : values[r][a]).trim(), name = String(values[r][b] == null ? "" : values[r][b]).trim();
-      if (vid && name) rows.push({ "Mã phân loại": vid, "Phân loại": name });
+      var vid = cell(r, a), name = cell(r, b);
+      if (!vid || !name) continue;
+      var out = { "Mã phân loại": vid, "Phân loại": name };
+      if (iOid >= 0 && iProd >= 0) { out["Mã đơn"] = cell(r, iOid); out["Tên sản phẩm"] = cell(r, iProd); if (iQty >= 0) out["SL"] = cell(r, iQty); }
+      rows.push(out);
     }
     return rows;
   }

@@ -459,6 +459,44 @@ var QLHH = (function () {
     return n;
   }
 
+  /**
+   * Dòng hàng theo mã đơn, từ tab có đủ cột Mã đơn + Tên sản phẩm + Phân loại (tab "Đơn hàng", mỗi dòng 1 phân loại).
+   * Tab Huỷ của script Shopee chỉ ghi "sản phẩm đầu tiên (+n)" và KHÔNG có màu/size, nên đơn hủy lấy màu/size từ đây (26/12/2026).
+   * Tab đứng trước thắng; cùng tên + phân loại + mã phân loại trong một đơn chỉ tính một lần (tab có thể xuất hiện hai lần).
+   */
+  function orderLinesOf(rows, into) {
+    var seen = into.__seen || (into.__seen = {});
+    rows.forEach(function (r) {
+      var oid = "", name = "", vari = "", vid = "", qs = "";
+      Object.keys(r).forEach(function (k) {
+        var kk = key(k), v = trim(r[k]);
+        if (kk === "madon") oid = v; else if (kk === "tensanpham") name = v; else if (kk === "phanloai") vari = v; else if (kk === "maphanloai") vid = v; else if (kk === "sl") qs = v;
+      });
+      if (!oid || !name || !vari) return;
+      var o = oid.toUpperCase(), sig = o + "\u0001" + name + "\u0001" + vari + "\u0001" + vid;
+      if (seen[sig]) return;
+      seen[sig] = true;
+      var mq = /^\s*-?\d+/.exec(qs), q = mq ? parseInt(mq[0], 10) : 0;
+      if (!Object.prototype.hasOwnProperty.call(into, o)) into[o] = [];
+      into[o].push({ name: name, variation: vari, vid: vid, qty: q > 0 && q <= 2147483647 ? q : 1 });
+    });
+    return into;
+  }
+
+  /** Kiện mà sản phẩm chỉ đến từ tab Huỷ (không có phân loại) thì thay bằng các dòng của tab Đơn hàng. Không có trong tab Đơn hàng thì giữ nguyên, không đoán. */
+  function applyOrderLines(parcels, map) {
+    var n = 0;
+    parcels.forEach(function (p) {
+      if (!p.items.length || p.src.split(",").some(function (s) { return s !== "huy"; })) return;
+      if (p.items.some(function (it) { return it.variation || it.vid; })) return;
+      var lines = Object.prototype.hasOwnProperty.call(map, p.orderId.trim().toUpperCase()) ? map[p.orderId.trim().toUpperCase()] : null;
+      if (!lines || !lines.length) return;
+      p.items = lines.map(function (l) { return { name: l.name, variation: l.variation, vid: l.vid, qty: l.qty }; });
+      n++;
+    });
+    return n;
+  }
+
   function skipTypes(configured) {
     if (configured == null) return DEFAULT_SKIP_TYPES.slice();
     return String(configured).split(/[;\n]/).map(function (t) { return removeTones(t.trim()); }).filter(function (t) { return t.length > 0; });
@@ -586,7 +624,7 @@ var QLHH = (function () {
 
   function buildSheet(tabs, skipTypesConfig, maxDays, now, lookups) {
     setNow(now);
-    var res = { rows: [], parcels: [], variantsFilled: 0, oldRequestsDropped: 0, skippedCancelTypes: 0, trackLookupTabs: 0, tracksFilled: 0, tooOld: 0, skippedTabs: [], otherRows: [] };
+    var res = { rows: [], parcels: [], variantsFilled: 0, orderLinesFilled: 0, oldRequestsDropped: 0, skippedCancelTypes: 0, trackLookupTabs: 0, tracksFilled: 0, tooOld: 0, skippedTabs: [], otherRows: [] };
     var lists = [], other = [], tmap = {};
     tabs.forEach(function (tab) {
       if (tab.length === 0) { res.skippedTabs.push("tab"); return; }
@@ -600,6 +638,9 @@ var QLHH = (function () {
     if (lists.length > 0) {
       var merged = mergeSheetParcels(lists);
       res.tracksFilled = applyTrackMap(merged, tmap);
+      var lmap = {};
+      (lookups || []).concat(tabs).forEach(function (t) { orderLinesOf(t, lmap); });
+      res.orderLinesFilled = applyOrderLines(merged, lmap);
       var vmap = {};
       (lookups || []).concat(tabs).forEach(function (t) { variantMapOf(t, vmap); });
       res.variantsFilled = applyVariantMap(merged, vmap);
@@ -997,7 +1038,7 @@ var QLHH = (function () {
     removeTones: removeTones, key: key, cleanTrackingCode: cleanTrackingCode, normalizeScientificOrderId: normalizeScientificOrderId,
     parseQuantity: parseQuantity, parseMoney: parseMoney, extractDate: extractDate, normalizeShortDate: normalizeShortDate, parseFullDate: parseFullDate,
     makeDate: makeDate, detectCarrierByTrackingCode: detectCarrierByTrackingCode, parseProductAndVariation: parseProductAndVariation,
-    parseItemsCell: parseItemsCell, keepLatestRequestPerOrder: keepLatestRequestPerOrder, tabKind: tabKind, trackMap: trackMap, variantMapOf: variantMapOf, applyVariantMap: applyVariantMap,
+    parseItemsCell: parseItemsCell, keepLatestRequestPerOrder: keepLatestRequestPerOrder, tabKind: tabKind, trackMap: trackMap, variantMapOf: variantMapOf, applyVariantMap: applyVariantMap, orderLinesOf: orderLinesOf, applyOrderLines: applyOrderLines,
     buildSheet: buildSheet, toRows: toRows, mapShopee: mapShopee, sheetToParcels: sheetToParcels, TRACK_TAB_NAME: TRACK_TAB_NAME,
   };
 })();

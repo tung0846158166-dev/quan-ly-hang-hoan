@@ -281,6 +281,20 @@ t("đơn Đã huỷ + Failed Delivery ở tab Đơn hàng: thành đơn giao kh�
   assert.ok(ps.some((p) => p.orderId === "SP1"), "dữ liệu tab khác vẫn gửi");
 });
 
+const cancelHeadB = ["Ngày", "Mã", "Mã đơn", "Loại", "Ai huỷ", "Lý do", "Khách ghi", "Sản phẩm", "SL", "Tiền", "Hành trình", "Trạng thái", "Cập nhật", "Mã SP"];
+const cancelRowB = (id, prod, qty) => ["13/12/2026 06:54", id, id, "Huỷ sau chuẩn bị", "Khách", "Đổi ý", "", prod, String(qty), "100000", "", "Đã huỷ", "13/12/2026 07:00", "555"];
+
+t("đơn hủy chỉ có tên sản phẩm: điền màu/size từ tab Đơn hàng (đủ các dòng); đơn không có trong tab Đơn hàng thì để trống", () => {
+  const e = env({ "Huỷ": [cancelHeadB, cancelRowB("HUY1", "Áo Polo FAKE (+1)", 2), cancelRowB("HUY2", "Áo Polo KHAC", 1)], "Đơn hàng": orderTab(
+    orderRow("HUY1", "Đã huỷ", "Need", "Áo Polo FAKE", "Xanh Than,M", "1"),
+    orderRow("HUY1", "Đã huỷ", "Need", "Áo Quần FAKE", "Đen,L", "2")) }, { QLHH_TABS: "Huỷ" });
+  e.ctx.qlhhSyncToCloud(false);
+  const by = {}; e.posts.flatMap((p) => p.body.parcels).forEach((p) => { by[p.orderId] = p; });
+  assert.deepStrictEqual(by.HUY1.items.map((i) => [i.product, i.color, i.size]).sort(), [["Áo Polo FAKE", "Xanh Than", "M"], ["Áo Quần FAKE", "Đen", "L"]]);
+  assert.deepStrictEqual(by.HUY2.items.map((i) => [i.color, i.size]), [["", ""]], "không có trong tab Đơn hàng: không đoán");
+  assert.ok(!e.posts.some((p) => p.body.parcels.some((x) => x.orderId === "HUY1" && x.orderType !== "Đơn hủy")), "vẫn là đơn hủy");
+});
+
 t("tắt bằng QLHH_FAILED_DELIVERY=false, và tab Đơn hàng lỗi không làm hỏng đồng bộ", () => {
   const tabs = { "Hàng hoàn": [header, row(1)], "Đơn hàng": orderTab(orderRow("FD001", "Đã huỷ", "Failed Delivery", "Áo FAKE", "Đen,M", "1")) };
   const off = env(tabs, { QLHH_TABS: "Hàng hoàn", QLHH_FAILED_DELIVERY: "false" });
@@ -306,4 +320,4 @@ t("đơn Đã về shop cũ chưa có giờ về: lấy cột Cập nhật làm 
   assert.strictEqual(by.SP1.deadline, "", "không tự bịa hạn khiếu nại từ cột Cập nhật");
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/18 đạt`);
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/19 đạt`);

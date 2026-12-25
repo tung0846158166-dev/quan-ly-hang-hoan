@@ -8,7 +8,9 @@ const crypto = require("crypto");
 const assert = require("assert");
 
 require("child_process").execFileSync(process.execPath, [path.join(__dirname, "..", "build.js")], { stdio: "ignore" });
-const code = fs.readFileSync(path.join(__dirname, "..", "dist", "QLHH.gs"), "utf8");
+let code = fs.readFileSync(path.join(__dirname, "..", "dist", "QLHH.gs"), "utf8");
+// QLHH_APPEND=<tệp>: dán thêm tệp vào CUỐI (kiểm bản vá dán xuống cuối trên bản cũ)
+if (process.env.QLHH_APPEND) code += "\n" + fs.readFileSync(process.env.QLHH_APPEND, "utf8");
 const KEY = "khoa-bi-mat-123";
 
 function fakeSheet(name, values) {

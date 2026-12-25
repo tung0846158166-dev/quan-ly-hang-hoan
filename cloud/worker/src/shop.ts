@@ -9,7 +9,7 @@ import { Db, SCHEMA, type Row } from "./db";
 import { StockError, StockLedger } from "./stock";
 import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, DEFECTS, parseParcel, sha256Hex, type Parcel } from "./parcel";
 import { returnWatchEligible } from "./returnwatch";
-import { applyImport, type MOrder, type OtherEntry } from "../../core/src/merge";
+import { applyImport, dedupeItems as mergeDuplicateItems, type MOrder, type OtherEntry } from "../../core/src/merge";
 import { lookupKeys, orderToParcel, parcelToOrder, parseIncoming, vnToday } from "./sheetimport";
 import { applySupersede, mergeWarehouse } from "./supersede";
 import type { NewRowKind } from "../../core/src/merge";
@@ -631,6 +631,16 @@ export class ShopDO extends DurableObject<Env> {
             if (n > 0) { spare.set(k(i), n - 1); return false; }
             return true;
           });
+          // 25/12/2026: gộp tiếp các dòng cùng món do hai nguồn ghi khác nhau (tên ngắn từ Sheet + tên dài Premium từ Excel...) bằng bộ gộp chung của lõi
+          const merged = mergeDuplicateItems(p.items.map((i) => ({ product: i.product, color: i.color, size: i.size, qty: i.qty, returnedQty: i.returnedQty, sku: i.sku ?? null, skuId: i.skuId ?? null, importPrices: null })));
+          if (merged.length < p.items.length) {
+            p.items = merged.map((i) => {
+              const it: Parcel["items"][number] = { product: i.product, color: i.color, size: i.size, qty: i.qty, returnedQty: i.returnedQty };
+              if (i.sku) it.sku = i.sku;
+              if (i.skuId) it.skuId = i.skuId;
+              return it;
+            });
+          }
         });
       }
       case "absorb": {

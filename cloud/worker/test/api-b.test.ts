@@ -862,4 +862,20 @@ describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
     const p = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "q1").parcel;
     expect(p.items.map((i: any) => i.size + (i.skuId ? "+" : ""))).toEqual(["M+", "L"]);
   }, 60000);
+
+  it("dedupeItems gộp cả dòng tên ngắn từ Sheet với tên dài Premium từ Excel (25/12/2026)", async () => {
+    const long = "Áo Cardigan Len Tôn Dáng Lavi Studio / LUMI Unisex Nam Nữ - Premium Cao Cấp";
+    await importParcels([parcel("q2", { items: [
+      { product: long, color: "Đỏ", size: "L", qty: 1, returnedQty: 1 },
+      { product: "LUMI", color: "Đỏ", size: "L", qty: 1, returnedQty: 1 },
+    ] })]);
+    const before = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "q2").parcel;
+    expect(before.items).toHaveLength(2);
+    const r = await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "dedupeItems", id: "q2" }] }, owner);
+    expect(r.data.results[0].ok).toBe(true);
+    const p = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "q2").parcel;
+    expect(p.items).toHaveLength(1);
+    expect(p.items[0].product).toBe(long);
+    expect(p.items[0].returnedQty).toBe(1);
+  }, 60000);
 });

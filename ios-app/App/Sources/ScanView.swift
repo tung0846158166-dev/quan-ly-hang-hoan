@@ -137,16 +137,7 @@ struct ScanView: View {
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }
         .sheet(item: $engine.productInfoRequest) { ProductInfoSheet(request: $0).environmentObject(engine) }
         .sheet(isPresented: $showHistory) { HistoryView() }
-        .overlay {
-            // viền màu báo kết quả quét (xanh nhận được, vàng trùng/đã nhận, đỏ không có đơn): nhìn thấy cả khi không nghe, nhất là khi dùng súng bắn mã
-            if showBannerCard, let b = engine.banner {
-                Rectangle()
-                    .strokeBorder(b.color.opacity(0.9), lineWidth: 8)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
+        // 25/12/2026: bỏ viền màu nhấp nháy quanh màn hình sau mỗi lần quét (chủ dự án yêu cầu); kết quả vẫn báo bằng thẻ, tiếng bíp và rung
         .sheet(item: $orderRow) { DetailView(row: $0) }
         .onAppear {
             if engine.mode != .returnScan { engine.mode = .returnScan }

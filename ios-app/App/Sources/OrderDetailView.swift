@@ -436,7 +436,7 @@ struct DetailView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(alert.color.opacity(0.16))
+        .background(Color.white)
         .foregroundColor(alert.color)
         .clipShape(Capsule())
     }
@@ -454,8 +454,8 @@ struct DetailView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(color.opacity(0.16))
-        .foregroundColor(color)
+        .background(Color.white.opacity(0.22))
+        .foregroundColor(.white)
         .clipShape(Capsule())
     }
 

@@ -128,20 +128,35 @@ export class Matcher {
       const r = this.itemDirect(d);
       if (r !== null) return r;
     }
+    // màu có chữ chỉ độ đậm nhạt mà bảng mã không có mã riêng ("Xám Đậm" -> "Xám")
+    const cw = words(stripPremium(item.color));
+    const lessShade = cw.filter((x) => !SHADE.has(key(x)));
+    if (lessShade.length > 0 && lessShade.length < cw.length) {
+      const tag = isPremium(item) ? " Premium" : "";
+      return this.itemDirect({ ...item, color: lessShade.join(" ") + tag });
+    }
     return null;
   }
 
-  /** Tách "MÃ màu... SIZE" khi cột Màu và Size đều trống; thử cả bản bỏ chữ sắc độ (đậm/nhạt/sáng/tối). Không đoán mã mẫu: chữ đầu phải đúng một mã chính. */
+  /** Tên dính màu + size ở đuôi (cột Màu và Size trống): "... / STRIPES Nam Nữ Unisex Xám Đậm L". Thử đuôi 3, 2, 1 chữ làm màu rồi không màu; mỗi lần thử cả bản bỏ chữ sắc độ (đậm/nhạt/sáng/tối). Mã mẫu do bảng mã quyết định, không đoán. */
   private derived(item: ItemIn): ItemIn[] {
     if (stripPremium(item.color).length > 0 || stripPremium(item.size).length > 0) return [];
     const w = words(tidy(stripPremium(item.product)));
-    if (w.length < 2 || !isSize(w[w.length - 1]!) || !this.mains.get(key(w[0]!))) return [];
-    const colorWords = w.slice(1, -1);
-    const lessShade = colorWords.filter((x) => !SHADE.has(key(x)));
-    const forms = [colorWords];
-    if (lessShade.length > 0 && lessShade.length < colorWords.length) forms.push(lessShade);
+    if (w.length < 3 || !isSize(w[w.length - 1]!)) return [];
+    const size = w[w.length - 1]!;
     const tag = isPremium(item) ? " Premium" : "";
-    return forms.map((c) => ({ product: w[0]!, color: c.join(" ") + tag, size: w[w.length - 1]!, sku: item.sku }));
+    const ks: number[] = [];
+    for (let k = w.length - 4; k <= w.length - 2; k++) if (k >= 1) ks.push(k);
+    ks.push(w.length - 1);
+    const out: ItemIn[] = [];
+    for (const k of ks) {
+      const colorWords = w.slice(k, -1);
+      const lessShade = colorWords.filter((x) => !SHADE.has(key(x)));
+      const forms = [colorWords];
+      if (lessShade.length > 0 && lessShade.length < colorWords.length) forms.push(lessShade);
+      for (const c of forms) out.push({ product: w.slice(0, k).join(" "), color: c.join(" ") + tag, size, sku: item.sku });
+    }
+    return out;
   }
 
   private itemDirect(item: ItemIn): string | null {

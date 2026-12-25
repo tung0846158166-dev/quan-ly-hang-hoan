@@ -155,23 +155,43 @@ public static class SkuMatch
             if (!result.ContainsKey(key))
                 foreach (var d in Derived(item, mains))
                     if (Items([d], catalog).Values.FirstOrDefault() is { } sub) { result[key] = sub; break; }
+        // màu có chữ chỉ độ đậm nhạt mà bảng mã không có mã riêng ("Xám Đậm" -> "Xám")
+        foreach (var (key, item) in rest)
+            if (!result.ContainsKey(key) && ShadeLess(item) is { } plain && Items([plain], catalog).Values.FirstOrDefault() is { } sub2) result[key] = sub2;
         return result;
+    }
+
+    private static OrderItem? ShadeLess(OrderItem item)
+    {
+        var cw = StockRules.StripPremium(item.Color).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var less = cw.Where(x => !Shade.Contains(LegacyText.Key(x))).ToList();
+        if (less.Count == 0 || less.Count == cw.Length) return null;
+        return new OrderItem { Product = item.Product, Color = string.Join(' ', less) + (IsPremium(item) ? " Premium" : ""), Size = item.Size, Qty = 1, Sku = item.Sku };
     }
 
     private static readonly HashSet<string> Shade = ["dam", "nhat", "sang", "toi"];
 
-    /// <summary>Tách "MÃ màu... SIZE" khi cột Màu và Size đều trống; thử cả bản bỏ chữ sắc độ (đậm/nhạt/sáng/tối). Chữ đầu phải đúng một mã chính.</summary>
+    /// <summary>Tên dính màu + size ở đuôi (cột Màu và Size trống): "... / STRIPES Nam Nữ Unisex Xám Đậm L". Thử đuôi 3, 2, 1 chữ làm màu rồi không màu; mỗi lần thử cả bản bỏ chữ sắc độ. Mã mẫu do bảng mã quyết định, không đoán.</summary>
     private static List<OrderItem> Derived(OrderItem item, Dictionary<string, SkuCode> mains)
     {
         if (StockRules.StripPremium(item.Color).Length > 0 || StockRules.StripPremium(item.Size).Length > 0) return [];
         var w = ProductNames.Tidy(StockRules.StripPremium(item.Product)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (w.Length < 2 || !IsSize(w[^1]) || !mains.ContainsKey(LegacyText.Key(w[0]))) return [];
-        var colorWords = w[1..^1].ToList();
-        var lessShade = colorWords.Where(x => !Shade.Contains(LegacyText.Key(x))).ToList();
-        var forms = new List<List<string>> { colorWords };
-        if (lessShade.Count > 0 && lessShade.Count < colorWords.Count) forms.Add(lessShade);
+        if (w.Length < 3 || !IsSize(w[^1])) return [];
         var tag = IsPremium(item) ? " Premium" : "";
-        return forms.Select(f => new OrderItem { Product = w[0], Color = string.Join(' ', f) + tag, Size = w[^1], Qty = 1, Sku = item.Sku }).ToList();
+        var ks = new List<int>();
+        for (var k = w.Length - 4; k <= w.Length - 2; k++) if (k >= 1) ks.Add(k);
+        ks.Add(w.Length - 1);
+        var result = new List<OrderItem>();
+        foreach (var k in ks)
+        {
+            var colorWords = w[k..^1].ToList();
+            var lessShade = colorWords.Where(x => !Shade.Contains(LegacyText.Key(x))).ToList();
+            var forms = new List<List<string>> { colorWords };
+            if (lessShade.Count > 0 && lessShade.Count < colorWords.Count) forms.Add(lessShade);
+            foreach (var f in forms)
+                result.Add(new OrderItem { Product = string.Join(' ', w[..k]), Color = string.Join(' ', f) + tag, Size = w[^1], Qty = 1, Sku = item.Sku });
+        }
+        return result;
     }
 
     /// <summary>Màu và size của một mã phụ. Cột Màu / Size trong tệp trống hoặc lỗi thì đọc từ chính mã (MÃ_Màu_Size hoặc MÃ_Size_Màu).</summary>

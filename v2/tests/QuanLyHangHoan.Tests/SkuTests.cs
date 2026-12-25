@@ -410,7 +410,7 @@ public sealed class SkuTests : IDisposable
         store.Import([V("9", 1, "Tất Demo", "Trắng", "M")], [], Now);
         store.SaveSkus([new SkuCode("STRIPES", "Stripes_Xam_M", "Xám", "M", "Áo Demo/ STRIPES"), new SkuCode("STRIPES", "Stripes_Xam_L", "Xám", "L", "Áo Demo/ STRIPES"), new SkuCode("KODA", "KODA_M", "", "M", "Áo Demo/ KODA")]);
         var at = Now.AddMinutes(10).ToString("dd/MM/yyyy HH:mm");
-        Order Returned(string id, string size) => new() { Id = id, OrderId = id, Status = ReceiveStatus.Received, RecvDate = at, Items = [new OrderItem { Product = "STRIPES", Color = "Xám Đậm", Size = size, Qty = 1 }] };
+        Order Returned(string id, string size) => new() { Id = id, OrderId = id, Status = ReceiveStatus.Received, RecvDate = at, Items = [new OrderItem { Product = "STRIPES", Color = "Xám Khói", Size = size, Qty = 1 }] };
         Order[] orders = [Returned("C1", "M"), Returned("C2", "L")];
         var vm = new WarehouseViewModel(store, null, () => [], () => Now.AddHours(1), _ => { }, isDemo: false);
         vm.Attach(extraOrders: orders);

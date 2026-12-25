@@ -49,6 +49,8 @@ public sealed class GoldenMatchVectorsTests
         I("Áo Sweater Demo/ DOI", "Đỏ", "M"), I("DOI", "Đỏ", "M"), I("Sản phẩm không liên quan", "Đen", "M"),
         // tên dính màu + size, cột Màu/Size trống (25/12/2026)
         I("stripes xám đậm L", "", ""), I("STRIPES Xám M", "", ""), I("stripes nâu L", "", ""), I("stripes tím L", "", ""), I("Altic L", "", ""), I("stripes xám đậm L - Premium", "", ""),
+        I("Áo Polo Demo/ STRIPES Nam Nữ Unisex Xám Đậm L", "", ""), I("Áo Polo Demo/ STRIPES Nam Nữ Unisex - Premium Cao Cấp Xám Đậm M", "", ""), I("Áo Polo Demo/ STRIPES Nam Nữ Unisex Tím L", "", ""),
+        I("Áo Polo Demo/ STRIPES Nam Nữ Unisex", "Xám Đậm", "L"), I("STRIPES", "Xám Đậm - Premium", "L"), I("STRIPES", "Đậm", "L"),
     ];
 
     private static object Item(OrderItem i) => new { product = i.Product, color = i.Color, size = i.Size, sku = i.Sku ?? "" };

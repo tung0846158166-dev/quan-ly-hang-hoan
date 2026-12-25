@@ -327,7 +327,7 @@
         "size": "M",
         "sku": ""
       },
-      "sub": null,
+      "sub": "Stripes_Xam_M",
       "key": "stripes|xamdam|m|",
       "alias": "stripes|xamdam|m|"
     },
@@ -547,7 +547,7 @@
         "size": "",
         "sku": ""
       },
-      "sub": "Altic_L",
+      "sub": null,
       "key": "alticl|||",
       "alias": "DEMO-1|alticl|||"
     },
@@ -561,6 +561,72 @@
       "sub": "Stripes_Xam_L",
       "key": "stripesxamdaml|||p",
       "alias": "DEMO-1|stripesxamdaml|||p"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo/ STRIPES Nam Nữ Unisex Xám Đậm L",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_L",
+      "key": "aopolodemostripesnamnuunisexxamdaml|||",
+      "alias": "DEMO-1|aopolodemostripesnamnuunisexxamdaml|||"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo/ STRIPES Nam Nữ Unisex - Premium Cao Cấp Xám Đậm M",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_M",
+      "key": "aopolodemostripesnamnuunisexxamdamm|||p",
+      "alias": "DEMO-1|aopolodemostripesnamnuunisexxamdamm|||p"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo/ STRIPES Nam Nữ Unisex Tím L",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aopolodemostripesnamnuunisextiml|||",
+      "alias": "DEMO-1|aopolodemostripesnamnuunisextiml|||"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo/ STRIPES Nam Nữ Unisex",
+        "color": "Xám Đậm",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_L",
+      "key": "aopolodemostripesnamnuunisex|xamdam|l|",
+      "alias": "aopolodemostripesnamnuunisex|xamdam|l|"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Xám Đậm - Premium",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": "Stripes_Xam_L",
+      "key": "stripes|xamdam|l|p",
+      "alias": "stripes|xamdam|l|p"
+    },
+    {
+      "item": {
+        "product": "STRIPES",
+        "color": "Đậm",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "stripes|dam|l|",
+      "alias": "stripes|dam|l|"
     }
   ],
   "aliases": {

@@ -69,6 +69,13 @@ struct ReturnShelfCard: View {
                         .disabled(busy)
                 }
             }
+            // File Viettel Post chỉ ghi 1 dòng dù đơn có 2+ sản phẩm: thêm món còn thiếu bằng cách chọn mã
+            Button { choosing = Target(id: -1, title: "Thêm sản phẩm khác") } label: {
+                Label("Đơn còn sản phẩm khác: thêm", systemImage: "plus.circle")
+            }
+            .buttonStyle(.bordered)
+            .font(Theme.Typography.captionBold)
+            .disabled(busy)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -76,7 +83,8 @@ struct ReturnShelfCard: View {
         .sheet(item: $choosing) { target in
             SkuPicker(title: target.title) { sku in
                 choosing = nil
-                run { await engine.chooseReturnCode(index: target.id, sku: sku) }
+                if target.id < 0 { run { await engine.addReturnItem(sku: sku) } }
+                else { run { await engine.chooseReturnCode(index: target.id, sku: sku) } }
             }
         }
     }

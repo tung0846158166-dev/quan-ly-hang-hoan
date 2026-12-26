@@ -1501,6 +1501,19 @@ extension SyncEngine {
         }
     }
 
+    /// Đơn có 2+ sản phẩm nhưng file chỉ ghi 1 dòng: thêm món (tên + màu + size của mã chọn) vào đơn, rồi tải lại thẻ.
+    func addReturnItem(sku: CloudSku) async {
+        guard let api = cloud.currentAPI, let card = returnCard else { return }
+        do {
+            try await api.stockOp(["type": "addItem", "parcelId": card.parcelId, "sub": sku.sub])
+            scheduleCloudReload()
+            let view = try await api.stockReturn(parcelId: card.parcelId)
+            if returnCard?.parcelId == card.parcelId { returnCard = view }
+        } catch {
+            banner = Banner(code: sku.sub, text: (error as? CloudAPIError)?.message ?? "Chưa thêm được món, thử lại", color: Theme.danger)
+        }
+    }
+
     /// Tab Kho: sổ kho hiện tại từ cloud (nil = chưa kết nối / lỗi).
     func stockSnapshot() async -> CloudStockSnapshot? {
         guard let api = cloud.currentAPI else { return nil }

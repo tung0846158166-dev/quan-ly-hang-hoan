@@ -215,6 +215,26 @@ export class ShopDO extends DurableObject<Env> {
     }
   }
 
+  /** Đơn có 2+ sản phẩm nhưng file chỉ ghi 1 dòng: thêm một món (tên + màu + size của mã đã chọn) vào kiện, gắn luôn mã đó. Không đụng món có sẵn. */
+  private addItemFromSku(op: Record<string, unknown>, dev: Device, ledger: StockLedger): void {
+    const sub = typeof op.sub === "string" ? op.sub : "";
+    const sku = this.db.first<Row>("SELECT main, color, size, name FROM stock_skus WHERE sub = ?", sub);
+    if (!sku) throw new StockError("Mã này chưa có trong bảng mã.");
+    if (typeof op.parcelId !== "string") throw new StockError("Thiếu kiện.");
+    const product = String(sku.name || sku.main || "").trim();
+    if (!product) throw new StockError("Mã này chưa có tên sản phẩm.");
+    let newIndex = -1;
+    try {
+      this.opMutate({ id: op.parcelId }, dev, "setItemInfo", (p) => {
+        if (p.items.length >= 20) fail(409, "conflict", "Đơn đã có quá nhiều món.");
+        const back = p.items.some((i) => (Number(i.returnedQty) || 0) > 0) ? 1 : 0;   // đơn hoàn một phần: món mới tính là món hoàn
+        p.items.push({ product, color: String(sku.color ?? ""), size: String(sku.size ?? ""), qty: 1, returnedQty: back } as Parcel["items"][number]);
+        newIndex = p.items.length - 1;
+      });
+    } catch (e) { if (e instanceof StockError) throw e; throw new StockError("Chưa thêm được món vào đơn."); }
+    ledger.pinAlias(op.parcelId, newIndex, sub);
+  }
+
   private stockOps(body: Record<string, unknown>, dev: Device): Response {
     const ops = body.ops;
     if (!Array.isArray(ops) || ops.length === 0 || ops.length > 50) return fail(422, "invalid", "Cần từ 1 đến 50 thao tác.");
@@ -227,7 +247,9 @@ export class ShopDO extends DurableObject<Env> {
       if (done) return JSON.parse(String(done.result));
       try {
         return this.ctx.storage.transactionSync(() => {
-          const result = { opId, ok: true, ...ledger.apply(op, dev.deviceId + ":" + opId, Date.now()) };
+          const isAdd = op.type === "addItem";
+          if (isAdd) this.addItemFromSku(op, dev, ledger);
+          const result = { opId, ok: true, ...(isAdd ? {} : ledger.apply(op, dev.deviceId + ":" + opId, Date.now())) };
           if (op.type === "setAlias") this.fillItemFromSku(op, dev, ledger);
           this.db.run("INSERT INTO ops_done(op_id, result, at) VALUES (?, ?, ?)", "stock:" + opId, JSON.stringify(result), Date.now());
           return result;

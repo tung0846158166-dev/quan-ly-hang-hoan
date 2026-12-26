@@ -11,18 +11,43 @@ struct CancelledTableView: View {
     @State private var confirmAll = false
     @State private var detail: OrderRow?
     @State private var all: [OrderRow] = []
+    /// 26/12/2026: lọc theo ngày hủy (giống danh sách Đơn hàng chính).
+    private enum DayRange: String, CaseIterable { case all = "Mọi ngày", today = "Hôm nay", yesterday = "Hôm qua", d7 = "7 ngày", d30 = "30 ngày", month = "Tháng này" }
+    @State private var range: DayRange = .all
+
+    /// Đơn hủy trong khoảng ngày đã chọn (đơn không đọc được ngày chỉ hiện ở "Mọi ngày").
+    private var ranged: [OrderRow] {
+        guard range != .all else { return all }
+        let cal = CloudRowMapper.vietnamCalendar
+        let today = cal.startOfDay(for: Date())
+        func back(_ d: Int) -> Date { cal.date(byAdding: .day, value: -d, to: today) ?? today }
+        let (a, b): (Date, Date)
+        switch range {
+        case .all: return all
+        case .today: (a, b) = (today, today)
+        case .yesterday: (a, b) = (back(1), back(1))
+        case .d7: (a, b) = (back(6), today)
+        case .d30: (a, b) = (back(29), today)
+        case .month: (a, b) = (cal.date(from: cal.dateComponents([.year, .month], from: today)) ?? today, today)
+        }
+        return all.filter { r in
+            guard let d = OrderStats.parseDate(r.rd, calendar: cal) else { return false }
+            let day = cal.startOfDay(for: d)
+            return day >= a && day <= b
+        }
+    }
 
     private var list: [OrderRow] {
         switch show {
-        case .pending: return all.filter { !$0.rv }
-        case .received: return all.filter { $0.rv }
-        case .all: return all
+        case .pending: return ranged.filter { !$0.rv }
+        case .received: return ranged.filter { $0.rv }
+        case .all: return ranged
         }
     }
     /// Chỉ chọn được đơn có id từ máy tính (máy tính bản cũ chưa gửi id).
     private var selectable: [OrderRow] { list.filter { !$0.ci.isEmpty } }
     private var allPicked: Bool { !selectable.isEmpty && selectable.allSatisfy { picked.contains($0.ci) } }
-    private var pendingIds: [String] { all.filter { !$0.rv && !$0.ci.isEmpty }.map { $0.ci } }
+    private var pendingIds: [String] { ranged.filter { !$0.rv && !$0.ci.isEmpty }.map { $0.ci } }
     private var dataToken: String { "\(store.revision)|\(store.isDemoMode ? 1 : 0)|\(store.rows.count)" }
 
     var body: some View {
@@ -35,6 +60,16 @@ struct CancelledTableView: View {
             .pickerStyle(.segmented)
             .padding(.horizontal, 14)
             .padding(.top, 6)
+
+            HStack {
+                Image(systemName: "calendar").foregroundStyle(.secondary)
+                Picker("Ngày hủy", selection: $range) {
+                    ForEach(DayRange.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.menu)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
 
             if let b = engine.banner { BannerStrip(banner: b).padding(.horizontal, 14) }
 
@@ -107,6 +142,7 @@ struct CancelledTableView: View {
             }
             .sheet(item: $detail) { DetailView(row: $0) }
             .onChange(of: show) { _ in picked = [] }
+            .onChange(of: range) { _ in picked = [] }
             .task(id: dataToken) {
                 let rowsSnapshot = store.rows
                 let filtered = await Task.detached(priority: .userInitiated) {
@@ -124,9 +160,9 @@ struct CancelledTableView: View {
 
         private func count(_ s: Show) -> Int {
             switch s {
-            case .pending: return all.filter { !$0.rv }.count
-            case .received: return all.filter { $0.rv }.count
-            case .all: return all.count
+            case .pending: return ranged.filter { !$0.rv }.count
+            case .received: return ranged.filter { $0.rv }.count
+            case .all: return ranged.count
             }
         }
 

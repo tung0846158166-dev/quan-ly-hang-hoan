@@ -200,6 +200,16 @@ export class ShopDO extends DurableObject<Env> {
   }
 
   /** Thao tác kho từ điện thoại / máy tính. Gửi lại cùng opId trả đúng kết quả cũ, không làm lần hai; thao tác bị từ chối không ghi gì. */
+  /** Chọn mã cho món chưa nhận ra: nếu món chỉ có tên cụt (chưa có màu lẫn size, vd. file Viettel Post "Ve", "Dh") thì ghi luôn tên + màu + size của mã vào đơn. Món đã đủ thông tin thì giữ nguyên. */
+  private fillItemFromSku(op: Record<string, unknown>, dev: Device): void {
+    const sku = this.db.first<Row>("SELECT main, color, size, name FROM stock_skus WHERE sub = ?", typeof op.sub === "string" ? op.sub : "");
+    if (!sku || typeof op.parcelId !== "string" || !Number.isInteger(op.index)) return;
+    const product = String(sku.name || sku.main || "").trim();
+    if (!product) return;
+    try { this.opSetItemInfo({ type: "setItemInfo", id: op.parcelId, index: op.index, replace: true, product, color: String(sku.color ?? ""), size: String(sku.size ?? "") }, dev); }
+    catch { /* món đã đủ màu/size hoặc không có món này: bỏ qua, việc chọn mã vẫn thành công */ }
+  }
+
   private stockOps(body: Record<string, unknown>, dev: Device): Response {
     const ops = body.ops;
     if (!Array.isArray(ops) || ops.length === 0 || ops.length > 50) return fail(422, "invalid", "Cần từ 1 đến 50 thao tác.");
@@ -213,6 +223,7 @@ export class ShopDO extends DurableObject<Env> {
       try {
         return this.ctx.storage.transactionSync(() => {
           const result = { opId, ok: true, ...ledger.apply(op, dev.deviceId + ":" + opId, Date.now()) };
+          if (op.type === "setAlias") this.fillItemFromSku(op, dev);
           this.db.run("INSERT INTO ops_done(op_id, result, at) VALUES (?, ?, ?)", "stock:" + opId, JSON.stringify(result), Date.now());
           return result;
         });

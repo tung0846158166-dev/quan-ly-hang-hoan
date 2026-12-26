@@ -75,6 +75,20 @@ describe("sổ kho trên cloud", () => {
     expect((await sku("BETA_Den_M")).loose).toBe(-2);
   });
 
+  it("chọn mã cho món tên cụt (Viettel Post: \"Ve\", không màu/size): cloud tự ghi tên + màu + size của mã vào đơn (điện thoại bản cũ cũng được)", async () => {
+    await catalog();
+    await call("POST", "/import", { source: "sheet", signature: "s2", parcels: [
+      { id: "V1", orderId: "O-V1", track: "TRKV1", platform: "Ngoài sàn", orderType: "Đổi hàng", status: "Chưa trả", price: 1, items: [{ product: "Ve", color: "", size: "", qty: 1, returnedQty: 0 }] },
+      { id: "V2", orderId: "O-V2", track: "TRKV2", platform: "Ngoài sàn", orderType: "Đổi hàng", status: "Chưa trả", price: 1, items: [{ product: "Áo Cũ", color: "Đỏ", size: "L", qty: 1, returnedQty: 0 }] },
+    ] }, undefined, { "X-Import-Key": "test-import-key" });
+    const items = async (id: string) => (await call("GET", "/sync?since=0", undefined, owner)).data.changes.map((c: any) => c.parcel).find((p: any) => p.id === id).items;
+    expect((await op({ type: "setAlias", parcelId: "V1", index: 0, sub: "BETA_Den_M" })).ok).toBe(true);
+    expect(await items("V1")).toEqual([expect.objectContaining({ product: "Áo Demo/ BETA", color: "Đen", size: "M", qty: 1 })]);
+    // món đã đủ màu/size: giữ nguyên, chọn mã vẫn thành công
+    expect((await op({ type: "setAlias", parcelId: "V2", index: 0, sub: "BETA_Den_M" })).ok).toBe(true);
+    expect(await items("V2")).toEqual([expect.objectContaining({ product: "Áo Cũ", color: "Đỏ", size: "L" })]);
+  });
+
   it("quét kiện khi máy tính tắt: cloud nhận mã, vào kệ một lần, hàng hỏng không lên kệ", async () => {
     await catalog();
     const parcel = (id: string, items: unknown[]) => ({ id, orderId: "O-" + id, track: "TRK" + id, platform: "TikTok", orderType: "Trả hàng", status: "Chưa trả", price: 1, items });

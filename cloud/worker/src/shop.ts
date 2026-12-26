@@ -525,10 +525,10 @@ export class ShopDO extends DurableObject<Env> {
     return !!this.db.first<Row>("SELECT 1 AS x FROM audit_log WHERE parcel_id = ? AND action = 'setStatus' LIMIT 1", parcelId);
   }
 
-  /** Các ô của kiện đã được người dùng sửa trên cloud (sửa ô / sửa ghi chú): nhập đơn không đè các ô này. */
+  /** Các ô của kiện đã được người dùng sửa trên cloud (sửa ô / sửa ghi chú / nhập tên sản phẩm sau khi quét): nhập đơn không đè các ô này. */
   private cloudEditedFields(parcelId: string): Set<string> {
     const out = new Set<string>();
-    for (const r of this.db.all<Row>("SELECT after FROM audit_log WHERE parcel_id = ? AND action IN ('editCell','editNote')", parcelId)) {
+    for (const r of this.db.all<Row>("SELECT after FROM audit_log WHERE parcel_id = ? AND action IN ('editCell','editNote','setItemInfo')", parcelId)) {
       try { for (const k of Object.keys(JSON.parse(r.after as string) ?? {})) out.add(k); } catch { /* bỏ qua dòng hỏng */ }
     }
     return out;

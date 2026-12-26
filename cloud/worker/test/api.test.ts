@@ -562,6 +562,15 @@ describe("bổ sung tên sản phẩm cho kiện thiếu (24/12/2026)", () => {
     expect((await get("p1")).items).toEqual([expect.objectContaining({ product: "Quần jean", color: "Xanh", size: "30", qty: 2 })]);
   });
 
+  it("nhập tên xong, file đơn (Viettel Post...) nạp lại cùng kiện với dòng sản phẩm trống: KHÔNG xóa tên vừa nhập", async () => {
+    await importParcels([parcel("p1", { items: [] })]);
+    expect((await run(phoneA, { type: "setItemInfo", id: "p1", product: "Áo thun nam", color: "Đen", size: "L" })).ok).toBe(true);
+    await importParcels([parcel("p1", { items: [] })]);   // nạp lại file: dòng sản phẩm vẫn trống
+    expect((await get("p1")).items).toEqual([expect.objectContaining({ product: "Áo thun nam", color: "Đen", size: "L" })]);
+    await importParcels([parcel("p1", { items: [{ product: "", color: "", size: "", qty: 1, returnedQty: 0 }] })]);
+    expect((await get("p1")).items[0]).toMatchObject({ product: "Áo thun nam" });
+  });
+
   it("KHÔNG ghi đè tên sản phẩm đã có (không xóa/ghi đè dữ liệu cũ)", async () => {
     await importParcels([parcel("p1")]);   // đã có "Áo thun"
     const r = await run(phoneA, { type: "setItemInfo", id: "p1", product: "Tên khác", color: "Đỏ", size: "S" });

@@ -16,13 +16,15 @@ namespace QuanLyHangHoan.Core.Stats;
 public static class ProductNames
 {
     private static readonly Regex Brackets = new(@"\[[^\]]*\]", RegexOptions.CultureInvariant);
+    // TikTok: "CFV [ Lavi Studio x ... ] Áo Polo ..." — mã khuyến mãi viết hoa dính ngay trước dấu [ ở đầu tên không phải tên sản phẩm (26/12/2026)
+    private static readonly Regex TagBeforeBracket = new(@"^[A-Z0-9]{2,6}\s+(?=\[)", RegexOptions.CultureInvariant);
     private static readonly Regex AfterSlash = new(@"/\s*([^\s/\-–—]+)", RegexOptions.CultureInvariant);
 
     /// <summary>Chữ kiểu đặc biệt -> chữ thường (NFKC), bỏ tiền tố [...], gộp khoảng trắng.</summary>
     public static string Tidy(string? name)
     {
         var s = (name ?? "").Normalize(NormalizationForm.FormKC);
-        s = Brackets.Replace(s, " ");
+        s = Brackets.Replace(TagBeforeBracket.Replace(s.TrimStart(), ""), " ");
         return string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 

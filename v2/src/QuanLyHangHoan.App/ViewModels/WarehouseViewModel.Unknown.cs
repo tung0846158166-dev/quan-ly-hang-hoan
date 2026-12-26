@@ -43,6 +43,23 @@ public sealed partial class WarehouseViewModel
         _notify($"Đã gắn {sub}, đơn chuyển lên danh sách chờ xác nhận.");
     }
 
+    /// <summary>Gắn mã cho CẢ MẪU: mọi màu / size của tên đăng bán này tự nhận (chỉ khi màu + size khớp đúng một mã), đơn nào không khớp vẫn chờ chọn tay.</summary>
+    [RelayCommand]
+    private void AssignReturnModel()
+    {
+        if (SelectedUnmatched is not { ItemKey.Length: > 0 } item) { Error = "Bấm chọn một đơn trong danh sách vàng trước."; return; }
+        if (item.ModelKey.Length == 0) { Error = "Đơn này không ghi màu hay size nên không gắn theo mẫu được, dùng nút Gắn mã."; return; }
+        var sub = SubCodes.FirstOrDefault(s => s.Equals(ReturnSub.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (sub is null) { Error = "Chọn hoặc gõ đúng một mã phụ."; return; }
+        Error = "";
+        if (!Try(() => { _store.SetItemAlias(item.ItemKey, sub); _store.SetItemAlias(item.ModelKey, sub); })) return;
+        ReturnSub = "";
+        var before = Unmatched.Count;
+        Refresh();
+        var done = Math.Max(0, before - Unmatched.Count);
+        _notify($"Đã gắn {sub} cho cả mẫu: {done:N0} món tự nhận, còn {Unmatched.Count:N0} món chờ chọn.");
+    }
+
     private void RefreshUnknown(StockSnapshot snap)
     {
         if (!SubCodes.SequenceEqual(snap.SubCodes)) SubCodes = snap.SubCodes;

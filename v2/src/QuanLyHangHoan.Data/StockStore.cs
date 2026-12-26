@@ -216,7 +216,7 @@ public sealed partial class StockStore
                 var aliases = Rows(c, null, "SELECT key, sub FROM stock_item_aliases", r => (r.GetString(0), r.GetString(1))).ToDictionary(x => x.Item1, x => x.Item2);
                 var found = catalog.Count == 0 ? [] : SkuMatch.Items(orders.Where(ProductLookup.IsReceived).SelectMany(o => o.Items), catalog);
                 (matched, unmatched) = StockReturns.Match(orders, variants, links.ToLookup(x => x.Order, x => x.Variant), since, unit: Unit,
-                    chosen: catalog.Count == 0 ? null : (o, i) => (aliases.GetValueOrDefault(SkuMatch.AliasKey(o, i)) ?? SkuMatch.Sibling(i, aliases, catalog)) is { } s ? SkuPrefix + s : null,
+                    chosen: catalog.Count == 0 ? null : (o, i) => (aliases.GetValueOrDefault(SkuMatch.AliasKey(o, i)) ?? SkuMatch.Sibling(i, aliases, catalog) ?? SkuMatch.ByModel(i, aliases, catalog)) is { } s ? SkuPrefix + s : null,
                     byCatalog: catalog.Count == 0 ? null : i => found.TryGetValue(SkuMatch.ItemKey(i), out var s) ? SkuPrefix + s : null);
             }
             matched = matched.Select(x => x with { VariantId = Unit(x.VariantId) }).ToList();
@@ -247,7 +247,7 @@ public sealed partial class StockStore
                     .Select(v => new UnknownVariant(v.Id, v.Product, v.Label, toPick.GetValueOrDefault(v.Id), s30.GetValueOrDefault(v.Id)))
                     .OrderByDescending(x => x.ToPick).ThenByDescending(x => x.Sold30).ToList();
                 unmatched = unmatched.Concat(matched.Where(x => !x.VariantId.StartsWith(SkuPrefix, StringComparison.Ordinal)).Select(x =>
-                    new UnmatchedReturn(x.Order, $"{listing[x.VariantId].Product} {listing[x.VariantId].Label}", x.Qty, "Chưa nhận ra mã phụ") { ItemKey = x.Item is null ? "" : SkuMatch.AliasKey(x.Order, x.Item) })).ToList();
+                    new UnmatchedReturn(x.Order, $"{listing[x.VariantId].Product} {listing[x.VariantId].Label}", x.Qty, "Chưa nhận ra mã phụ") { ItemKey = x.Item is null ? "" : SkuMatch.AliasKey(x.Order, x.Item), ModelKey = x.Item is null ? "" : SkuMatch.ModelKey(x.Item) })).ToList();
                 matched = matched.Where(x => x.VariantId.StartsWith(SkuPrefix, StringComparison.Ordinal)).ToList();
             }
             var (queue, held) = SplitReturns(c, matched);

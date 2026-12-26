@@ -47,7 +47,8 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Visibility="{Binding HasUnmatched, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="Bấm chọn đơn bên dưới, chọn mã phụ:" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource InkPrimaryBrush}" />
                     <ComboBox ItemsSource="{Binding ReturnChoices}" Text="{Binding ReturnSub, UpdateSourceTrigger=PropertyChanged}" IsEditable="True" Width="240" Height="32" MaxDropDownHeight="300" AutomationProperties.Name="Mã phụ cho hàng hoàn" />
-                    <Button Content="Gắn mã" Command="{Binding AssignReturnSubCommand}" Style="{StaticResource PrimaryActionButtonStyle}" Padding="14,6" Margin="8,0,0,0" />
+                    <Button Content="Gắn mã" Command="{Binding AssignReturnSubCommand}" Style="{StaticResource PrimaryActionButtonStyle}" Padding="14,6" Margin="8,0,0,0" ToolTip="Chỉ gắn cho món đang chọn (đúng màu + size này)." />
+                    <Button Content="Gắn cho cả mẫu" Command="{Binding AssignReturnModelCommand}" Style="{StaticResource FilterPillButtonStyle}" Padding="14,6" Margin="8,0,0,0" ToolTip="Mọi màu và size của tên đăng bán này tự nhận mã cùng mẫu (chỉ khi màu + size khớp đúng một mã). Không khớp thì vẫn chờ bạn chọn." AutomationProperties.Name="Gắn mã cho cả mẫu" />
                 </StackPanel>
                 <ListBox ItemsSource="{Binding Unmatched}" SelectedItem="{Binding SelectedUnmatched, Mode=TwoWay}" MaxHeight="220" BorderThickness="0" Background="Transparent" AutomationProperties.Name="Hàng hoàn chưa rõ mã" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.ItemTemplate><DataTemplate>

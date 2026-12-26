@@ -9,8 +9,9 @@ struct ReturnShelfCard: View {
     @State private var busy = false
 
     private struct Target: Identifiable {
-        let id: Int        // vị trí món trên đơn
+        let id: Int        // vị trí món trên đơn (-1 = thêm món mới)
         let title: String
+        var offerModel = false   // cho chọn "áp cho cả mẫu"
     }
 
     var body: some View {
@@ -63,7 +64,7 @@ struct ReturnShelfCard: View {
                     Text("\(item.product) \(item.color) \(item.size) x\(item.qty)")
                         .font(Theme.Typography.caption)
                         .lineLimit(2)
-                    Button("Chưa nhận ra mã: chọn") { choosing = Target(id: item.index, title: "\(item.color) \(item.size)") }
+                    Button("Chưa nhận ra mã: chọn") { choosing = Target(id: item.index, title: "\(item.color) \(item.size)", offerModel: !(item.color.isEmpty && item.size.isEmpty)) }
                         .buttonStyle(.bordered)
                         .font(Theme.Typography.captionBold)
                         .disabled(busy)
@@ -81,10 +82,10 @@ struct ReturnShelfCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .sheet(item: $choosing) { target in
-            SkuPicker(title: target.title) { sku in
+            SkuPicker(title: target.title, offerModel: target.offerModel) { sku, wholeModel in
                 choosing = nil
                 if target.id < 0 { run { await engine.addReturnItem(sku: sku) } }
-                else { run { await engine.chooseReturnCode(index: target.id, sku: sku) } }
+                else { run { await engine.chooseReturnCode(index: target.id, sku: sku, model: wholeModel) } }
             }
         }
     }
@@ -102,7 +103,9 @@ struct ReturnShelfCard: View {
 /// Chọn mã phụ trong bảng mã (gõ mã, màu hoặc tên để tìm).
 private struct SkuPicker: View {
     let title: String
-    let pick: (CloudSku) -> Void
+    let offerModel: Bool
+    let pick: (CloudSku, Bool) -> Void
+    @State private var wholeModel = false
     @EnvironmentObject var engine: SyncEngine
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -110,13 +113,24 @@ private struct SkuPicker: View {
 
     var body: some View {
         NavigationStack {
-            List(skus.filter { $0.matches(query) }.prefix(200)) { sku in
-                Button {
-                    pick(sku)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(sku.sub).font(Theme.Typography.code)
-                        Text(sku.name).font(Theme.Typography.micro).foregroundStyle(.secondary).lineLimit(1)
+            List {
+                if offerModel {
+                    Section {
+                        Toggle("Áp cho cả mẫu", isOn: $wholeModel)
+                    } footer: {
+                        Text("Bật: mọi màu và size của tên đăng bán này tự nhận mã cùng mẫu (chỉ khi màu + size khớp đúng một mã). Không khớp thì vẫn chờ bạn chọn.")
+                    }
+                }
+                Section {
+                    ForEach(Array(skus.filter { $0.matches(query) }.prefix(200))) { sku in
+                        Button {
+                            pick(sku, offerModel && wholeModel)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(sku.sub).font(Theme.Typography.code)
+                                Text(sku.name).font(Theme.Typography.micro).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                        }
                     }
                 }
             }

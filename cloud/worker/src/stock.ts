@@ -1,7 +1,7 @@
 // Sổ kho trên cloud: danh sách mã (theo Salework), kệ, bao, phiếu nhập xuất và tự trừ theo đơn bán. Luật giống StockStore.cs của máy tính.
 // Số tồn = tổng stock_moves. Không sửa, không xóa phiếu cũ. Không giữ thông tin người mua: đơn bán chỉ có mã đơn, mã phân loại, số lượng, trạng thái.
 import type { Db, Row } from "./db";
-import { aliasKey, Matcher, type ItemIn } from "./match";
+import { aliasKey, Matcher, modelKey, type ItemIn } from "./match";
 import { ReceiveStatus } from "../../core/src/scan";
 
 /** 0 sạch đẹp (vào kệ), 1 rách / bẩn, 2 sai / thiếu / lỗi: cùng số với ReturnOutcome của máy tính. */
@@ -123,7 +123,7 @@ export class StockLedger {
       if (mixed && returned(it) <= 0) return [];
       const item: ItemIn = { product: String(it.product ?? ""), color: String(it.color ?? ""), size: String(it.size ?? ""), sku: String(it.sku ?? "") };
       const k = aliasKey(String(p.orderId ?? ""), item);
-      const picked = aliases.get(k) ?? matcher.sibling(item, aliases) ?? matcher.item(item);
+      const picked = aliases.get(k) ?? matcher.sibling(item, aliases) ?? matcher.byModel(item, aliases) ?? matcher.item(item);
       return [{
         index, product: item.product, color: item.color, size: item.size,
         qty: mixed ? returned(it) : Number(it.qty) > 0 ? Number(it.qty) : 1,
@@ -363,9 +363,12 @@ export class StockLedger {
       }
       case "setAlias": { // chọn mã cho món không nhận ra; đơn sau ghi giống vậy tự nhận
         const sub = this.requireSku(text(op.sub, "sub")), index = count(op.index, "index", 0);
-        const line = this.returnLines(this.parcel(text(op.parcelId, "parcelId"))).find((l) => l.index === index);
+        const p = this.parcel(text(op.parcelId, "parcelId"));
+        const line = this.returnLines(p).find((l) => l.index === index);
         if (!line) refuse("Kiện không có món này.");
         this.setAlias(line!.aliasKey, sub);
+        // gắn cho CẢ MẪU (26/12/2026): mọi màu / size của tên đăng bán này tự nhận khi khớp đúng một mã. Món không ghi màu lẫn size thì bỏ qua phần này.
+        if (op.model === true && (line!.color.trim() || line!.size.trim())) this.setAlias(modelKey({ product: line!.product, color: "", size: "" }), sub);
         return {};
       }
       default:

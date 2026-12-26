@@ -39,7 +39,7 @@ public sealed class GoldenMatchVectorsTests
     private static readonly OrderItem[] Items =
     [
         I("[ DEAL ] Áo Polo Len Demo/ ALFA Nam Nữ", "Nâu", "M"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "Nâu - Premium Cao Cấp", "M"),
-        I("ALFA", "Nâu", "M"), I("alfa", "nâu", "m"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "Đỏ", "M"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "", ""),
+        I("ALFA", "Nâu", "M"), I("alfa", "nâu", "m"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "Đỏ", "M"), I("Áo Polo Len Demo/ ALFA Nam Nữ", "", ""), I("CFV [ Lavi Studio x Demo ] Áo Polo Len Demo/ ALFA Nam Nữ - Premium Cao Cấp", "Nâu", "M"), I("CFV [ DEAL ] Áo Hoodie Demo/ BETA", "Đen", "M"),
         I("Áo Polo Len Demo/ ALFA Nam Nữ - Premium Cao Cấp", "Nâu", "M"),
         I("𝐋𝐚𝐯𝐢 Áo Hoodie Demo/ BETA", "Đen", "M"), I("Áo Polo Demo/ BETA", "Đen", "M"), I("tên lạ", "màu lạ", "M", "beta_den_m"), I("tên lạ", "", "", "KHONG_CO"),
         I("URBAN", "Nâu Urban", "M"), I("URBAN", "Đen Urban", "M"), I("STRIPES", "Nâu Mori", "L"), I("STRIPES", "Nâu", "L"), I("STRIPES", "Xám", "M"), I("STRIPES", "Xám Đậm", "M"),
@@ -67,12 +67,18 @@ public sealed class GoldenMatchVectorsTests
         var aliases = new Dictionary<string, string> { [SkuMatch.ItemKey(chosen)] = "Stripes_Xam_M" };
         var siblings = new[] { I("STRIPES", "Xám Đậm", "L"), I("STRIPES", "Xám Đậm", "XL"), I("STRIPES", "Nâu", "L"), I("STRIPES", "Xám Đậm - Premium", "L") }
             .Select(i => new { item = Item(i), sub = SkuMatch.Sibling(i, aliases, Catalog) }).ToList();
+        // 26/12/2026: gắn mã theo MẪU: một lần chọn, mọi màu / size của tên đó tự nhận khi khớp đúng một mã
+        var modelItem = I("Áo Thú Cưng Demo Form Mới Cao Cấp", "Nâu", "M");
+        var modelAliases = new Dictionary<string, string> { [SkuMatch.ModelKey(modelItem)] = "ALFA_Nau_M" };
+        var models = new[] { modelItem, I("Áo Thú Cưng Demo Form Mới Cao Cấp - Premium Cao Cấp", "Nâu - Premium Cao Cấp", "M"), I("Áo Thú Cưng Demo Form Mới Cao Cấp", "Đỏ", "M"), I("Áo Thú Cưng Demo Form Mới Cao Cấp", "Nâu", "L"),
+                I("Áo Thú Cưng Demo Form Mới Cao Cấp", "", ""), I("Tên khác hẳn", "Nâu", "M") }
+            .Select(i => new { item = Item(i), sub = SkuMatch.ByModel(i, modelAliases, Catalog), key = SkuMatch.ModelKey(i) }).ToList();
         return JsonSerializer.Serialize(new
         {
             description = "Bộ ca thử chung nhận mã phụ, do C# sinh (GoldenMatchVectorsTests). Dữ liệu giả.",
             orderId = order.OrderId,
             catalog = Catalog.Select(c => new { main = c.Main, sub = c.Sub, color = c.Color, size = c.Size, name = c.Name }),
-            cases, aliases, siblings,
+            cases, aliases, siblings, modelAliases, models,
         }, new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }).Replace("\r\n", "\n") + "\n";
     }
 

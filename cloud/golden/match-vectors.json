@@ -212,6 +212,28 @@
     },
     {
       "item": {
+        "product": "CFV [ Lavi Studio x Demo ] Áo Polo Len Demo/ ALFA Nam Nữ - Premium Cao Cấp",
+        "color": "Nâu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nau_M",
+      "key": "aopololendemoalfanamnu|nau|m|p",
+      "alias": "aopololendemoalfanamnu|nau|m|p"
+    },
+    {
+      "item": {
+        "product": "CFV [ DEAL ] Áo Hoodie Demo/ BETA",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "BETA_Den_M",
+      "key": "aohoodiedemobeta|den|m|",
+      "alias": "aohoodiedemobeta|den|m|"
+    },
+    {
+      "item": {
         "product": "Áo Polo Len Demo/ ALFA Nam Nữ - Premium Cao Cấp",
         "color": "Nâu",
         "size": "M",
@@ -668,6 +690,71 @@
         "sku": ""
       },
       "sub": null
+    }
+  ],
+  "modelAliases": {
+    "model|aothucungdemoformmoicaocap": "ALFA_Nau_M"
+  },
+  "models": [
+    {
+      "item": {
+        "product": "Áo Thú Cưng Demo Form Mới Cao Cấp",
+        "color": "Nâu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nauthuong_M",
+      "key": "model|aothucungdemoformmoicaocap"
+    },
+    {
+      "item": {
+        "product": "Áo Thú Cưng Demo Form Mới Cao Cấp - Premium Cao Cấp",
+        "color": "Nâu - Premium Cao Cấp",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "ALFA_Nau_M",
+      "key": "model|aothucungdemoformmoicaocap"
+    },
+    {
+      "item": {
+        "product": "Áo Thú Cưng Demo Form Mới Cao Cấp",
+        "color": "Đỏ",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "model|aothucungdemoformmoicaocap"
+    },
+    {
+      "item": {
+        "product": "Áo Thú Cưng Demo Form Mới Cao Cấp",
+        "color": "Nâu",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "model|aothucungdemoformmoicaocap"
+    },
+    {
+      "item": {
+        "product": "Áo Thú Cưng Demo Form Mới Cao Cấp",
+        "color": "",
+        "size": "",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "model|aothucungdemoformmoicaocap"
+    },
+    {
+      "item": {
+        "product": "Tên khác hẳn",
+        "color": "Nâu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "model|tenkhachan"
     }
   ]
 }

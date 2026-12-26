@@ -116,6 +116,28 @@ public static class SkuMatch
         return found.Count == 1 ? found.First() : null;
     }
 
+    /// <summary>
+    /// Khóa nhớ "tên đăng bán này là mẫu của mã đã chọn" (26/12/2026): người dùng chọn một lần, mọi màu / size của tên đó tự nhận.
+    /// Dạng "model|tên" nên không bao giờ lẫn với khóa món (đủ 4 phần) hay khóa riêng một đơn.
+    /// </summary>
+    public static string ModelKey(OrderItem item) => "model|" + LegacyText.Key(ProductNames.Tidy(StockRules.StripPremium(item.Product)));
+
+    /// <summary>
+    /// Mã phụ theo mẫu đã chọn: chỉ khi đơn có màu hoặc size và đúng MỘT mã của mẫu khớp. Không chắc thì null, để người dùng chọn.
+    /// </summary>
+    public static string? ByModel(OrderItem item, IReadOnlyDictionary<string, string> aliases, IReadOnlyList<SkuCode> catalog)
+    {
+        var color = StockRules.StripPremium(item.Color);
+        var size = StockRules.StripPremium(item.Size);
+        if (color.Length == 0 && size.Length == 0) return null;
+        if (!aliases.TryGetValue(ModelKey(item), out var chosen) || catalog.FirstOrDefault(c => c.Sub == chosen) is not { } picked) return null;
+        var codes = catalog.Where(c => c.Main == picked.Main).ToList();
+        var hits = Find(codes, color, size);
+        if (hits.Count == 0) hits = Find(codes, ColorWithout(color, picked.Main), size);
+        if (hits.Count > 1 && hits.Any(IsRegular) && !hits.All(IsRegular)) hits = IsPremium(item) ? hits.Where(c => !IsRegular(c)).ToList() : hits.Where(IsRegular).ToList();
+        return hits.Count == 1 ? hits[0].Sub : null;
+    }
+
     private static bool IsPremium(OrderItem item) => StockRules.IsPremium(item.Product) || StockRules.IsPremium(item.Color) || StockRules.IsPremium(item.Size);
 
     /// <summary>

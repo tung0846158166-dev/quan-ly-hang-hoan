@@ -1484,11 +1484,13 @@ extension SyncEngine {
         }
     }
 
-    func chooseReturnCode(index: Int, sku: CloudSku) async {
+    func chooseReturnCode(index: Int, sku: CloudSku, model: Bool = false) async {
         let sub = sku.sub
         guard let api = cloud.currentAPI, let card = returnCard else { return }
         do {
-            try await api.stockOp(["type": "setAlias", "parcelId": card.parcelId, "index": index, "sub": sub])
+            var aliasOp: [String: Any] = ["type": "setAlias", "parcelId": card.parcelId, "index": index, "sub": sub]
+            if model { aliasOp["model"] = true }   // 26/12/2026: gắn cho cả mẫu: mọi màu / size của tên này tự nhận (cloud chỉ nhận khi đúng một mã khớp)
+            try await api.stockOp(aliasOp)
             // 26/12/2026: đơn ngoài sàn có tên cụt ("Ve", "Dh", không màu/size): ghi luôn tên + màu + size của mã vừa chọn vào đơn để các màn Đơn / Chi tiết hiện đúng.
             // Cloud chỉ thay khi món chưa có màu lẫn size; món đã đủ thông tin thì bị từ chối và bỏ qua (không ghi đè).
             var info = CloudOps.setItemInfo(id: card.parcelId, product: sku.name.isEmpty ? sku.main : sku.name, color: sku.color, size: sku.size)

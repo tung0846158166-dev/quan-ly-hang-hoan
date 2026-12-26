@@ -131,6 +131,21 @@ describe("sổ kho trên cloud", () => {
     expect((await view()).lines.find((l: any) => l.sub === "BETA_Den_M").qty).toBe(2);
   });
 
+  it("gắn mã cho CẢ MẪU: một lần chọn, kiện khác cùng tên khác màu / size tự nhận; màu không có thì vẫn chờ chọn (26/12/2026)", async () => {
+    const pet = (sub: string, color: string, size: string) => ({ sub, main: "PET", color, size, name: "Áo Demo Thú Cưng/ PET" });
+    expect((await call("PUT", "/stock/catalog", { skus: [pet("PET_Hong_M", "Hồng", "M"), pet("PET_Hong_L", "Hồng", "L"), pet("PET_Den_M", "Đen", "M")], map: [] }, owner)).status).toBe(200);
+    const name = "Áo Thú Cưng Form Mới Cao Cấp";   // tên đăng bán không có mã mẫu: máy không tự nhận
+    const mk = (id: string, color: string, size: string) => ({ id, orderId: "O-" + id, track: "TRK" + id, platform: "Shopee", orderType: "Trả hàng", status: "Chưa trả", price: 1, items: [{ product: name, color, size, qty: 1, returnedQty: 1 }] });
+    await call("POST", "/import", { source: "sheet", signature: "s5", parcels: [mk("X1", "Hồng", "M"), mk("X2", "Hồng", "L"), mk("X3", "Đen", "M"), mk("X4", "Tím", "M"), mk("X5", "Hồng", "XL")] }, undefined, { "X-Import-Key": "test-import-key" });
+    const view = (id: string) => call("GET", "/stock/return?parcelId=" + id, undefined, owner).then((r) => r.data);
+    for (const id of ["X1", "X2", "X3", "X4", "X5"]) expect((await view(id)).unknown).toHaveLength(1);
+    expect((await op({ type: "setAlias", parcelId: "X1", index: 0, sub: "PET_Hong_M", model: true })).ok).toBe(true);
+    expect((await view("X2")).lines.map((l: any) => l.sub)).toEqual(["PET_Hong_L"]);
+    expect((await view("X3")).lines.map((l: any) => l.sub)).toEqual(["PET_Den_M"]);
+    expect((await view("X4")).unknown).toHaveLength(1);   // màu Tím không có trong mẫu: KHÔNG đoán
+    expect((await view("X5")).unknown).toHaveLength(1);   // size XL không có trong mẫu: KHÔNG đoán
+  });
+
   it("quét kiện khi máy tính tắt: cloud nhận mã, vào kệ một lần, hàng hỏng không lên kệ", async () => {
     await catalog();
     const parcel = (id: string, items: unknown[]) => ({ id, orderId: "O-" + id, track: "TRK" + id, platform: "TikTok", orderType: "Trả hàng", status: "Chưa trả", price: 1, items });

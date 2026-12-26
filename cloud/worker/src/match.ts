@@ -9,7 +9,9 @@ export const key = (s: string | undefined | null): string =>
   (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[đĐ]/g, "d").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const words = (s: string) => s.split(/\s+/).filter((w) => w.length > 0);
-const tidy = (name: string) => words(name.normalize("NFKC").replace(/\[[^\]]*\]/g, " ")).join(" ");
+// TikTok: "CFV [ Lavi Studio x ... ] Áo Polo ..." — mã khuyến mãi viết hoa dính ngay trước dấu [ ở đầu tên không phải tên sản phẩm (= ProductNames.Tidy)
+const TAG_BEFORE_BRACKET = /^[A-Z0-9]{2,6}\s+(?=\[)/;
+const tidy = (name: string) => words(name.normalize("NFKC").trimStart().replace(TAG_BEFORE_BRACKET, "").replace(/\[[^\]]*\]/g, " ")).join(" ");
 const typeKey = (name: string) => words(tidy(name)).slice(0, 2).map(key).join("");
 
 const PREMIUM = /\s*[-–—]?\s*(cotton\s+)?premium(\s+cao\s+c[aấ]p)?\s*/giu;
@@ -189,6 +191,20 @@ export class Matcher {
     return hits.length === 1 ? hits[0]!.sub : null;
   }
 
+  /** Mã phụ theo MẪU đã chọn (= SkuMatch.ByModel): chỉ khi đơn có màu hoặc size và đúng MỘT mã của mẫu khớp. */
+  byModel(item: ItemIn, aliases: Map<string, string>): string | null {
+    const color = stripPremium(item.color), size = stripPremium(item.size);
+    if (color.length === 0 && size.length === 0) return null;
+    const chosen = aliases.get(modelKey(item));
+    const picked = chosen === undefined ? undefined : this.catalog.find((c) => c.sub === chosen);
+    if (!picked) return null;
+    const codes = this.byMain.get(picked.main) ?? [];
+    let hits = find(codes, color, size);
+    if (hits.length === 0) hits = find(codes, colorWithout(color, picked.main), size);
+    if (hits.length > 1 && hits.some(isRegular) && !hits.every(isRegular)) hits = hits.filter((c) => (isPremium(item) ? !isRegular(c) : isRegular(c)));
+    return hits.length === 1 ? hits[0]!.sub : null;
+  }
+
   /** Đã chọn mã cho một size thì size khác cùng tên + màu dùng chung mẫu và màu đã chọn. */
   sibling(item: ItemIn, aliases: Map<string, string>): string | null {
     const want = itemKey(item).split("|");
@@ -208,6 +224,9 @@ export class Matcher {
     return found.size === 1 ? [...found][0]! : null;
   }
 }
+
+/** Khóa nhớ "tên đăng bán này là mẫu của mã đã chọn" (= SkuMatch.ModelKey). Dạng "model|tên": không lẫn với khóa món (4 phần). */
+export const modelKey = (i: ItemIn): string => "model|" + key(tidy(stripPremium(i.product)));
 
 /** Khóa của một món trên đơn (tên + màu + size + Premium). */
 export const itemKey = (i: ItemIn): string =>

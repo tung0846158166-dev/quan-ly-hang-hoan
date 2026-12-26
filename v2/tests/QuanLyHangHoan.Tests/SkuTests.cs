@@ -427,6 +427,39 @@ public sealed class SkuTests : IDisposable
     }
 
     [Fact]
+    public void Choosing_a_code_for_the_whole_model_clears_every_colour_and_size_that_fits_and_leaves_the_rest_waiting()
+    {
+        var store = new StockStore(Path.Combine(_folder, "stock.db"));
+        store.Import([V("9", 1, "Tất Demo", "Trắng", "M")], [], Now);
+        store.SaveSkus([new SkuCode("PET", "PET_Hong_M", "Hồng", "M", "Áo Demo Thú Cưng/ PET"), new SkuCode("PET", "PET_Hong_L", "Hồng", "L", "Áo Demo Thú Cưng/ PET"),
+            new SkuCode("PET", "PET_Den_M", "Đen", "M", "Áo Demo Thú Cưng/ PET")]);
+        var at = Now.AddMinutes(10).ToString("dd/MM/yyyy HH:mm");
+        Order Returned(string id, string color, string size, string name = "Áo Thú Cưng Form Mới Cao Cấp") => new()
+        {
+            Id = id, OrderId = id, Status = ReceiveStatus.Received, RecvDate = at,
+            Items = [new OrderItem { Product = name, Color = color, Size = size, Qty = 1 }],
+        };
+        Order[] orders = [Returned("D1", "Hồng", "M"), Returned("D2", "Hồng", "L"), Returned("D3", "Đen", "M"), Returned("D4", "Tím", "M"), Returned("D5", "Hồng", "M", "Logo Thêu"), Returned("D6", "", "")];
+        var vm = new WarehouseViewModel(store, null, () => [], () => Now.AddHours(1), _ => { }, isDemo: false);
+        vm.Attach(extraOrders: orders);
+        vm.SetShown(true);
+        Assert.Equal(6, vm.Unmatched.Count);
+
+        vm.SelectedUnmatched = vm.Unmatched.Single(u => u.Order.OrderId == "D1");
+        vm.ReturnSub = "PET_Hong_M";
+        vm.AssignReturnModelCommand.Execute(null);
+
+        Assert.Equal(new[] { "D4", "D5", "D6" }, vm.Unmatched.Select(u => u.Order.OrderId).Order());   // tím: không có mã; tên khác; không ghi màu/size
+        Assert.Equal(new[] { "sku:PET_Den_M", "sku:PET_Hong_L", "sku:PET_Hong_M" }, vm.ReturnRows.Select(r => r.Item.VariantId).Order());
+
+        vm.SelectedUnmatched = vm.Unmatched.Single(u => u.Order.OrderId == "D6");   // đơn không ghi màu/size: không gắn theo mẫu được
+        vm.ReturnSub = "PET_Hong_M";
+        vm.AssignReturnModelCommand.Execute(null);
+        Assert.Contains("không gắn theo mẫu", vm.Error);
+        Assert.Equal(3, vm.Unmatched.Count);
+    }
+
+    [Fact]
     public void Simple_mode_shows_only_returns_and_shelves_and_still_puts_returns_on_the_shelf_with_just_a_code_list()
     {
         var store = new StockStore(Path.Combine(_folder, "stock.db"));

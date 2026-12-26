@@ -126,6 +126,9 @@ public sealed record UnmatchedReturn(Order Order, string ItemText, int Qty, stri
 {
     /// <summary>Để gắn mã tay và nhớ cho lần sau; rỗng = chưa có bảng mã.</summary>
     public string ItemKey { get; init; } = "";
+
+    /// <summary>Để gắn mã cho CẢ MẪU (mọi màu / size của tên đăng bán này); rỗng = đơn không ghi màu lẫn size.</summary>
+    public string ModelKey { get; init; } = "";
 }
 
 public static class StockReturns
@@ -167,7 +170,7 @@ public static class StockReturns
                 else if (byCatalog?.Invoke(item) is { } code) ok.Add(new StockReturn(code, qty, o.Defect.Length > 0, o, item));
                 else if (listed is not null) ok.Add(new StockReturn(listed, qty, o.Defect.Length > 0, o, item));
                 else bad.Add(new UnmatchedReturn(o, $"{item.Product} {item.Color} {item.Size}".Trim(), qty,
-                    hits.Count == 0 ? "Không tìm thấy mẫu / màu / size này trong kho" : $"Khớp {hits.Count} mẫu, chưa rõ mẫu nào") { ItemKey = byCatalog is null ? "" : SkuMatch.AliasKey(o, item) });
+                    hits.Count == 0 ? "Không tìm thấy mẫu / màu / size này trong kho" : $"Khớp {hits.Count} mẫu, chưa rõ mẫu nào") { ItemKey = byCatalog is null ? "" : SkuMatch.AliasKey(o, item), ModelKey = byCatalog is null || (color.Length == 0 && size.Length == 0) ? "" : SkuMatch.ModelKey(item) });
             }
         }
         return (ok, bad);

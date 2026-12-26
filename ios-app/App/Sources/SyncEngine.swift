@@ -1471,6 +1471,18 @@ extension SyncEngine {
         returnCard = view.needsAttention ? view : nil
     }
 
+    /// Mở lại thẻ "Cho vào kệ" từ màn chi tiết đơn (đã bấm "Để sau" hoặc đã quét sang kiện khác). nil = đã mở; ngược lại là câu báo cho người dùng.
+    func openReturnCard(parcelId: String) async -> String? {
+        guard let api = cloud.currentAPI else { return "Chưa kết nối cloud, thử lại sau." }
+        do {
+            let view = try await api.stockReturn(parcelId: parcelId)
+            if view.needsAttention { returnCard = view; return nil }
+            return view.ready ? "Kiện này đã xử lý xong, không còn món nào chờ vào kệ." : "Kiện này chưa nhận, hoặc nhận trước khi bắt đầu sổ kho."
+        } catch {
+            return (error as? CloudAPIError)?.message ?? "Chưa hỏi được cloud, thử lại."
+        }
+    }
+
     func decideReturn(sub: String, outcome: String) async {
         guard let api = cloud.currentAPI, let card = returnCard else { return }
         do {

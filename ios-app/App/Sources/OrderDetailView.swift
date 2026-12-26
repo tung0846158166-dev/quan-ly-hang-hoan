@@ -17,6 +17,8 @@ struct DetailView: View {
 
     @State private var copiedCode: String?
     @State private var showNoteSheet = false
+    @State private var shelfBusy = false
+    @State private var shelfMessage: String?
     @State private var showComplaintNote = false
     @State private var complaintNoteDraft = ""
     @State private var askRemoveComplaint = false
@@ -114,6 +116,7 @@ struct DetailView: View {
                         returnJourneyCard
                     }
                     quickActionsBar
+                    if engine.cloudActive && live.rv { shelfCard }   // đã nhận: cho vào kệ bất cứ lúc nào (26/12/2026)
                     if engine.cloudActive || !live.df.isEmpty { defectCard }   // bẩn / rách: ngay dưới nút nhanh cho dễ thấy (09/12/2026)
                     productsCard
                     photosCard
@@ -1304,6 +1307,35 @@ struct DetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
+    }
+
+    // MARK: - Thẻ "Cho vào kệ" (26/12/2026: mở lại được sau khi bấm "Để sau")
+    @ViewBuilder private var shelfCard: some View {
+        if let card = engine.returnCard, card.parcelId == live.cloudId {
+            ReturnShelfCard(view: card)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Button {
+                    Haptics.tap()
+                    shelfBusy = true
+                    shelfMessage = nil
+                    let id = live.cloudId
+                    Task { @MainActor in
+                        shelfMessage = await engine.openReturnCard(parcelId: id)
+                        shelfBusy = false
+                    }
+                } label: {
+                    Label("Cho vào kệ", systemImage: "tray.and.arrow.down").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .disabled(shelfBusy)
+                if let shelfMessage {
+                    Text(shelfMessage).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
+        }
     }
 
     // MARK: - Thẻ "Khiếu nại" (chủ dự án 26/11/2026)

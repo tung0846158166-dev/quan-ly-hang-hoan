@@ -48,6 +48,11 @@ struct OrdersView: View {
     @State private var platform = ""
     @State private var showScanner = false
     @State private var shown: [OrderRow] = []
+    /// 26/12/2026: chỉ dựng 200 đơn đầu, cuộn tới cuối thì hiện thêm. Trước đây đưa cả ~12.000 đơn vào List một lần: lần dựng đầu tiên SwiftUI
+    /// phải xử lý hết trên luồng chính nên mở tab Đơn phải chờ. Số đếm, tìm kiếm, "Chọn hết" vẫn tính trên TOÀN BỘ đơn (`shown`).
+    @State private var visibleCount = OrdersView.pageSize
+    private static let pageSize = 200
+    private var visibleRows: [OrderRow] { shown.count <= visibleCount ? shown : Array(shown.prefix(visibleCount)) }
     @State private var replaced: [String: [String]] = [:]   // nghi sàn đổi mã vận đơn (29/11/2026)
     @State private var counts: [OrderFilter: Int] = [:]
     @State private var scanned: Set<String> = []
@@ -252,7 +257,7 @@ struct OrdersView: View {
                     }
                 }
 
-                List(shown) { r in
+                List(visibleRows) { r in
                     Button {
                         Haptics.tap()
                         if selecting { if picked.contains(r.id) { picked.remove(r.id) } else { picked.insert(r.id) } }
@@ -273,6 +278,12 @@ struct OrdersView: View {
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 5, leading: Theme.screenPadding, bottom: 5, trailing: Theme.screenPadding))
+                    .onAppear {
+                        // tới dòng gần cuối thì hiện thêm một trang
+                        if visibleCount < shown.count, let i = visibleRows.firstIndex(where: { $0.id == r.id }), i >= visibleRows.count - 20 {
+                            visibleCount += OrdersView.pageSize
+                        }
+                    }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
@@ -304,6 +315,12 @@ struct OrdersView: View {
             .navigationTitle("Đơn hàng")
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { applyPendingNavigation() }
+            // đổi bộ lọc / tìm kiếm thì quay về trang đầu (dữ liệu tự làm mới thì KHÔNG đặt lại, để khỏi nhảy vị trí cuộn)
+            .onChange(of: query) { _ in visibleCount = OrdersView.pageSize }
+            .onChange(of: filter) { _ in visibleCount = OrdersView.pageSize }
+            .onChange(of: platform) { _ in visibleCount = OrdersView.pageSize }
+            .onChange(of: dateField) { _ in visibleCount = OrdersView.pageSize }
+            .onChange(of: dateRange) { _ in visibleCount = OrdersView.pageSize }
             .onChange(of: router.pendingOrdersFilter) { _ in applyPendingNavigation() }
             .onChange(of: router.pendingOrdersPlatform) { _ in applyPendingNavigation() }
             // Chỉ tính lại số liệu chip lối tắt + danh sách sàn + số mặt hàng khi dữ liệu đơn đổi (không tính lại khi gõ tìm kiếm).

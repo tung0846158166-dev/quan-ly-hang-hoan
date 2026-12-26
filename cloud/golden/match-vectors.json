@@ -141,6 +141,76 @@
       "color": "",
       "size": "",
       "name": "Áo Sweater Demo/ DOI"
+    },
+    {
+      "main": "zipdemo",
+      "sub": "zipdemo_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"
+    },
+    {
+      "main": "zipdemo",
+      "sub": "zipdemo_TieuDam_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"
+    },
+    {
+      "main": "zipdemo",
+      "sub": "zipdemo_XamTieu_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"
+    },
+    {
+      "main": "zipdemo",
+      "sub": "zipdemo_XamTieu_L",
+      "color": "",
+      "size": "",
+      "name": "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"
+    },
+    {
+      "main": "PIKO",
+      "sub": "PIKO_XamTieuDam_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Hoodie Demo/ PIKO"
+    },
+    {
+      "main": "PIKO",
+      "sub": "PIKO_XamTieu_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Hoodie Demo/ PIKO"
+    },
+    {
+      "main": "cardi",
+      "sub": "cardi_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Cardigan Len Demo Organic/ Logo Thêu"
+    },
+    {
+      "main": "polot",
+      "sub": "polot_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Demo Shop/ Logo thêu"
+    },
+    {
+      "main": "polonu",
+      "sub": "polonu_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Polo Nữ Demo/ Logo Thêu"
+    },
+    {
+      "main": "Bee",
+      "sub": "Bee_Den_M",
+      "color": "",
+      "size": "",
+      "name": "Áo Babytee Demo / Bee Logo Đứng Form Ôm"
     }
   ],
   "cases": [
@@ -649,6 +719,171 @@
       "sub": null,
       "key": "stripes|dam|l|",
       "alias": "stripes|dam|l|"
+    },
+    {
+      "item": {
+        "product": "Áo Khoác Zip Trơn Vải Demo Ch",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "zipdemo_Den_M",
+      "key": "aokhoacziptronvaidemoch|den|m|",
+      "alias": "aokhoacziptronvaidemoch|den|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Khoác",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aokhoac|den|m|",
+      "alias": "aokhoac|den|m|"
+    },
+    {
+      "item": {
+        "product": "[Nhãn Khác] Áo Khoác Zip Trơn Vải Demo Ch",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aokhoacziptronvaidemoch|den|m|",
+      "alias": "aokhoacziptronvaidemoch|den|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Khoác Zip Trơn Vải Demo Ch",
+        "color": "Xám Tiêu Đậm",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "zipdemo_TieuDam_M",
+      "key": "aokhoacziptronvaidemoch|xamtieudam|m|",
+      "alias": "aokhoacziptronvaidemoch|xamtieudam|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Khoác Zip Trơn Vải Demo Ch",
+        "color": "X.Tiêu Đậm",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "zipdemo_TieuDam_M",
+      "key": "aokhoacziptronvaidemoch|xtieudam|m|",
+      "alias": "aokhoacziptronvaidemoch|xtieudam|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Khoác Zip Trơn Vải Demo Ch",
+        "color": "Xám Tiêu",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "zipdemo_XamTieu_M",
+      "key": "aokhoacziptronvaidemoch|xamtieu|m|",
+      "alias": "aokhoacziptronvaidemoch|xamtieu|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Khoác Zip Trơn Vải Demo Ch",
+        "color": "Xám Tiêu Đậm",
+        "size": "L",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aokhoacziptronvaidemoch|xamtieudam|l|",
+      "alias": "aokhoacziptronvaidemoch|xamtieudam|l|"
+    },
+    {
+      "item": {
+        "product": "PIKO",
+        "color": "Tiêu Đậm",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "PIKO_XamTieuDam_M",
+      "key": "piko|tieudam|m|",
+      "alias": "piko|tieudam|m|"
+    },
+    {
+      "item": {
+        "product": "PIKO",
+        "color": "Xám Tiêu (Lông Cáo)",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "PIKO_XamTieu_M",
+      "key": "piko|xamtieulongcao|m|",
+      "alias": "piko|xamtieulongcao|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Cardigan Len Demo Hàn Quốc Local Brand / Logo Thêu Unisex Nam Nữ",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "cardi_Den_M",
+      "key": "aocardiganlendemohanquoclocalbrandlogotheuunisexnamnu|den|m|",
+      "alias": "aocardiganlendemohanquoclocalbrandlogotheuunisexnamnu|den|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Hoodie Demo / Logo Thêu",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "aohoodiedemologotheu|den|m|",
+      "alias": "aohoodiedemologotheu|den|m|"
+    },
+    {
+      "item": {
+        "product": "LOGO THÊU",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "logotheu|den|m|",
+      "alias": "logotheu|den|m|"
+    },
+    {
+      "item": {
+        "product": "Áo Polo Demo Shop/ Logo thêu Full Cotton Oversize",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "polot_Den_M",
+      "key": "aopolodemoshoplogotheufullcottonoversize|den|m|",
+      "alias": "aopolodemoshoplogotheufullcottonoversize|den|m|"
+    },
+    {
+      "item": {
+        "product": "BEE LOGO ĐỨNG",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": "Bee_Den_M",
+      "key": "beelogodung|den|m|",
+      "alias": "beelogodung|den|m|"
+    },
+    {
+      "item": {
+        "product": "BEE 12OZ",
+        "color": "Đen",
+        "size": "M",
+        "sku": ""
+      },
+      "sub": null,
+      "key": "bee12oz|den|m|",
+      "alias": "bee12oz|den|m|"
     }
   ],
   "aliases": {

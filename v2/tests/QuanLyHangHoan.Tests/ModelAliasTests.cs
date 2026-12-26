@@ -68,4 +68,37 @@ public sealed class ModelAliasTests
         var aliases = new Dictionary<string, string> { [SkuMatch.ModelKey(I(name, "Hồng", "M"))] = "PET_Hong_M" };
         Assert.Null(SkuMatch.Sibling(I(name, "Hồng", "L"), aliases, Codes));
     }
+
+    private static SkuCode S(string main, string rest, string name) => new(main, main + "_" + rest, "", "", name);
+
+    private static readonly SkuCode[] Loose =
+    [
+        S("zip", "Den_M", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"), S("zip", "TieuDam_M", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"),
+        S("zip", "XamTieu_M", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"), S("zip", "XamTieu_L", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"),
+        S("PIKO", "XamTieuDam_M", "Áo Hoodie Demo/ PIKO"), S("PIKO", "XamTieu_M", "Áo Hoodie Demo/ PIKO"),
+        S("cardi", "Den_M", "Áo Cardigan Len Demo Organic/ Logo Thêu"), S("polot", "Den_M", "Áo Polo Demo Shop/ Logo thêu"), S("polonu", "Den_M", "Áo Polo Nữ Demo/ Logo Thêu"),
+        S("Bee", "Den_M", "Áo Babytee Demo / Bee Logo Đứng Form Ôm"),
+    ];
+
+    [Theory]
+    // sàn cắt cụt tên: chỉ nhận khi đúng một mẫu bắt đầu như vậy
+    [InlineData("Áo Khoác Zip Trơn Vải Demo Ch", "Đen", "M", "zip_Den_M")]
+    [InlineData("Áo Khoác", "Đen", "M", null)]
+    [InlineData("[Nhãn Khác] Áo Khoác Zip Trơn Vải Demo Ch", "Đen", "M", null)]
+    // Xám Tiêu Đậm = Tiêu Đậm, KHÔNG BAO GIỜ là Xám Tiêu nhạt
+    [InlineData("Áo Khoác Zip Trơn Vải Demo Ch", "Xám Tiêu Đậm", "M", "zip_TieuDam_M")]
+    [InlineData("Áo Khoác Zip Trơn Vải Demo Ch", "X.Tiêu Đậm", "M", "zip_TieuDam_M")]
+    [InlineData("Áo Khoác Zip Trơn Vải Demo Ch", "Xám Tiêu Đậm", "L", null)]
+    [InlineData("PIKO", "Tiêu Đậm", "M", "PIKO_XamTieuDam_M")]
+    [InlineData("PIKO", "Xám Tiêu (Lông Cáo)", "M", "PIKO_XamTieu_M")]
+    // "Logo Thêu" dùng chung cho nhiều loại: phải đúng loại hàng
+    [InlineData("Áo Cardigan Len Demo Hàn Quốc Local Brand / Logo Thêu Unisex Nam Nữ", "Đen", "M", "cardi_Den_M")]
+    [InlineData("Áo Hoodie Demo / Logo Thêu", "Đen", "M", null)]
+    [InlineData("LOGO THÊU", "Đen", "M", null)]
+    [InlineData("Áo Polo Demo Shop/ Logo thêu Full Cotton Oversize", "Đen", "M", "polot_Den_M")]
+    // tên chỉ ghi phần sau dấu /
+    [InlineData("BEE LOGO ĐỨNG", "Đen", "M", "Bee_Den_M")]
+    [InlineData("BEE 12OZ", "Đen", "M", null)]
+    public void Shortened_names_and_dark_greys_are_matched_only_when_certain(string product, string color, string size, string? expected) =>
+        Assert.Equal(expected, SkuMatch.Items([I(product, color, size)], Loose).Values.SingleOrDefault());
 }

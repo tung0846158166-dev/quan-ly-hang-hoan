@@ -209,6 +209,18 @@ public sealed class StockStoreTests : IDisposable
     }
 
     [Fact]
+    public void A_parcel_already_booked_under_another_code_is_not_asked_again()
+    {
+        static Order R1(string size, int qty = 1) { var o = Returned("R1", "Đen", size, qty); o.Id = "p1"; return o; }
+        _store.Import([V("a", "M", 0), V("b", "L", 0)], [], Day0);
+        var doc = _store.DecideReturn(Assert.Single(_store.Load([R1("M")], Day0).ReturnQueue), ReturnOutcome.Clean, Day0)!;
+        Assert.Empty(_store.Load([R1("L")], Day0).ReturnQueue);   // giờ nhận ra mã khác: đã đếm đủ 1 cái, không cộng lần hai
+        Assert.Equal(2, Assert.Single(_store.Load([R1("L", 2)], Day0).ReturnQueue).Qty);   // còn cái chưa đếm thì vẫn hỏi
+        Assert.True(_store.Undo(doc, Day0));
+        Assert.Single(_store.Load([R1("L")], Day0).ReturnQueue);
+    }
+
+    [Fact]
     public void Returns_have_three_outcomes_and_each_is_recorded_once()
     {
         _store.Import([V("a", "M", 0)], [], Day0);

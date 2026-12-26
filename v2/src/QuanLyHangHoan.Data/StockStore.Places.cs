@@ -281,6 +281,11 @@ public sealed partial class StockStore
         var queue = matched.GroupBy(m => m.Order.Id + "|" + m.VariantId)
             .Where(g => !done.Contains(g.Key))
             .Select(g => new PendingReturn(g.Key, g.First().VariantId, g.Sum(x => x.Qty), g.Any(x => x.Damaged), g.First().Order)).ToList();
+        // kiện đã xác nhận dưới mã khác (luật nhận mã / mã chọn tay đổi sau đó) mà đủ số cái: không hỏi lại, không cộng tồn lần hai
+        var current = matched.Select(m => m.Order.Id + "|" + m.VariantId).ToHashSet(StringComparer.Ordinal);
+        var elsewhere = decided.Where(d => !current.Contains(d.Key) && d.Key.EndsWith("|" + d.VariantId, StringComparison.Ordinal))
+            .GroupBy(d => d.Key[..^(d.VariantId.Length + 1)]).ToDictionary(g => g.Key, g => g.Sum(d => d.Qty), StringComparer.Ordinal);
+        queue = queue.GroupBy(q => q.Order.Id).Where(g => g.Sum(q => q.Qty) > elsewhere.GetValueOrDefault(g.Key)).SelectMany(g => g).ToList();
         return (queue, decided.Where(d => d.Outcome != ReturnOutcome.Clean).ToList());
     }
 }

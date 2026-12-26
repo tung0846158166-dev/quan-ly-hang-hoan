@@ -157,7 +157,8 @@ export class StockLedger {
   returnOf(parcelId: string): Record<string, unknown> {
     const p = this.parcel(parcelId);
     const lines = this.returnLines(p);
-    const done = new Map(this.db.all<Row>("SELECT sub, outcome FROM stock_returns WHERE parcel_id = ?", parcelId).map((r) => [String(r.sub), OUTCOMES[Number(r.outcome)]]));
+    const booked = this.db.all<Row>("SELECT sub, qty, outcome FROM stock_returns WHERE parcel_id = ?", parcelId);
+    const done = new Map(booked.map((r) => [String(r.sub), OUTCOMES[Number(r.outcome)]]));
     const shelves = new Map(this.db.all<Row>("SELECT code, sub FROM stock_shelves").map((r) => [String(r.sub), String(r.code)]));
     const bySub = new Map<string, { qty: number; indexes: number[] }>();
     for (const l of lines) {
@@ -165,6 +166,11 @@ export class StockLedger {
       const c = bySub.get(l.sub) ?? { qty: 0, indexes: [] };
       bySub.set(l.sub, { qty: c.qty + l.qty, indexes: [...c.indexes, l.index] });
     }
+    // đã xác nhận dưới mã khác (luật nhận mã / mã chọn tay đổi sau đó) mà đủ số cái: coi như xong, không cộng tồn lần hai
+    const elsewhere = booked.filter((r) => !bySub.has(String(r.sub)));
+    const open = [...bySub].filter(([sub]) => !done.has(sub));
+    if (elsewhere.length > 0 && open.reduce((n, [, c]) => n + c.qty, 0) <= elsewhere.reduce((n, r) => n + Number(r.qty), 0))
+      for (const [sub] of open) done.set(sub, OUTCOMES[Number(elsewhere[0]!.outcome)]);
     const baseline = Number(this.meta("stock_baseline"));
     const at = vnMillis(String(p.recvDate ?? ""));
     const ready = baseline > 0 && p.status === ReceiveStatus.received && !(at !== null && at + 60_000 < baseline);
@@ -333,8 +339,9 @@ export class StockLedger {
         let qty: number;
         if (op.qty !== undefined) qty = count(op.qty, "qty");
         else {
-          const view = this.returnOf(parcel) as { ready: boolean; why: string; lines: { sub: string; qty: number }[] };
+          const view = this.returnOf(parcel) as { ready: boolean; why: string; lines: { sub: string; qty: number; done: string }[] };
           if (!view.ready) refuse(view.why);
+          if (view.lines.find((l) => l.sub === sub)?.done) return { already: true };
           qty = view.lines.find((l) => l.sub === sub)?.qty ?? refuse(`Kiện này không có mã ${sub}.`);
         }
         this.db.run("INSERT INTO stock_returns(parcel_id, sub, qty, outcome, at) VALUES (?, ?, ?, ?, ?)", parcel, sub, qty, outcome, now);

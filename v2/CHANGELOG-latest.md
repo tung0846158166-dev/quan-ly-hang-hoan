@@ -1,3 +1,5 @@
-Bản 2.7.5 — hàng hoàn chưa rõ mã: gắn một lần cho cả mẫu:
-- Kho hàng, tab "Hàng hoàn chờ xác nhận": thêm nút "Gắn cho cả mẫu". Chọn mã một lần cho một tên đăng bán, mọi màu và size của tên đó tự nhận mã cùng mẫu, miễn màu + size khớp đúng một mã. Không khớp thì vẫn chờ bạn chọn, không đoán. Nút "Gắn mã" cũ vẫn gắn riêng một món.
-- Sửa tên TikTok có chữ thừa đứng trước dấu [ ở đầu tên (ví dụ "CFV [ ... ] Áo Polo ... / MASON"): trước đây app tưởng là loại sản phẩm khác nên không nhận ra mã.
+Bản 2.7.6 — hàng hoàn tự nhận mã nhiều hơn và đúng hơn:
+- Tự nhận mã khi sàn cắt cụt tên ("Áo Hoodie Zip Trơn Vải 2 Da Ch"), khi tên chỉ còn phần đuôi ("BASIC LOGO THÊU ĐỨNG") và áo cardigan / polo "Logo Thêu". Chỉ nhận khi đúng một mẫu hợp, không đoán.
+- Sửa lỗi "Xám Tiêu Đậm" bị ghi vào tồn "Xám Tiêu" nhạt.
+- Kho hàng, tab "Hàng hoàn chờ xác nhận": nút "Gắn cho cả mẫu", chọn mã một lần cho mọi màu và size của một tên đăng bán.
+- Kiện đã xác nhận vào kho rồi thì không bao giờ bị hỏi lại hay cộng tồn lần hai khi mã sản phẩm được nhận khác đi.

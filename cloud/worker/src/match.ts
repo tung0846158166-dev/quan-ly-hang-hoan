@@ -57,8 +57,13 @@ function orders(words: string[]): string[][] {
   return words.flatMap((w, i) => orders(words.filter((_, j) => j !== i)).map((rest) => [w, ...rest]));
 }
 
-function find(codes: SkuCode[], color: string, size: string): SkuCode[] {
-  const hits = findExact(codes, key(color), size);
+const DARK_GREY = ["tieudam", "xamtieudam", "xtieudam"];
+
+function find(codes: SkuCode[], rawColor: string, size: string): SkuCode[] {
+  const color = rawColor.replace(/\([^)]*\)/g, " ").trim();   // "Xanh Than (Lông Cáo)"
+  let hits = findExact(codes, key(color), size);
+  if (hits.length === 0 && DARK_GREY.includes(key(color)))   // Xám Tiêu Đậm = X.Tiêu Đậm = Tiêu Đậm
+    hits = [...new Map(DARK_GREY.flatMap((c) => findExact(codes, c, size)).map((x) => [x.sub, x])).values()];
   if (hits.length > 0) return hits;
   // sàn ghi "Nâu Kem", Salework ghi "KemNâu": chỉ khi đúng một mã khớp với thứ tự chữ đảo
   const words = color.split(/[ \-,]+/).map(key).filter((w) => w.length > 0);
@@ -89,7 +94,28 @@ function token(name: string): string {
   return GENERIC.has(k) ? "" : k;
 }
 
+const tail = (tidied: string) => { const at = tidied.indexOf("/"); return at < 0 ? "" : tidied.slice(at + 1); };
+const head = (s: string, n: number) => words(s).slice(0, n).map(key).join("");
+
+/** = SkuMatch.Loosely: tên sàn / Sheet cắt bớt, chỉ nhận khi đúng MỘT mẫu hợp. */
+function loosely(name: string, products: SkuCode[]): string | null {
+  const t = tidy(name), k = key(t), tagged = name.includes("[");   // "[Logo Kim Loại] ..." cụt đuôi: nhãn có thể là mẫu khác, không suy
+  const only = (fits: (n: string) => boolean): string | null => {
+    const mains = new Set(products.filter((p) => fits(tidy(p.name))).map((p) => p.main));
+    return mains.size === 1 ? [...mains][0]! : null;
+  };
+  if (k.length >= 15) {
+    const same = only((n) => { const c = key(n); return c.length >= 15 && ((!tagged && c.startsWith(k)) || k.startsWith(c)); });
+    if (same !== null) return same;
+  }
+  if (!t.includes("/")) return k.length >= 8 && t.includes(" ") ? only((n) => key(tail(n)).startsWith(k)) : null;
+  if (token(name).length > 0) return null;
+  const kind = head(t, 3), label = head(tail(t), 2);
+  return label.length === 0 ? null : only((n) => head(tail(n), 2) === label && head(n, 3) === kind);
+}
+
 export class Matcher {
+  private readonly products: SkuCode[];
   private readonly byMain: Map<string, SkuCode[]>;
   private readonly bySub: Map<string, string | null>;
   private readonly mains: Map<string, SkuCode | null>;
@@ -99,7 +125,7 @@ export class Matcher {
   constructor(private readonly catalog: SkuCode[]) {
     this.byMain = group(catalog, (c) => c.main);
     this.bySub = new Map([...group(catalog, (c) => key(c.sub))].map(([k, g]) => [k, g.length === 1 ? g[0]!.sub : null]));
-    const products = [...this.byMain.values()].map((g) => g[0]!);
+    const products = this.products = [...this.byMain.values()].map((g) => g[0]!);
     this.mains = new Map([...group(products, (p) => key(p.main))].map(([k, g]) => [k, g.length === 1 ? g[0]! : null]));
     this.byName = new Map([...group(products, (p) => key(tidy(p.name)))].map(([k, g]) => [k, [...new Set(g.map((p) => p.main))]]));
     this.byToken = new Map();
@@ -118,7 +144,7 @@ export class Matcher {
       if (name.includes(" ")) candidates = candidates.filter((p) => typeKey(p.name) === typeKey(name));
       hits = [...new Set(candidates.map((p) => p.main))];
     }
-    return hits.length === 1 ? hits[0]! : null;
+    return hits.length === 1 ? hits[0]! : loosely(name, this.products);
   }
 
   /** Mã phụ của một món trên đơn, hoặc null nếu không chắc. */
@@ -132,6 +158,7 @@ export class Matcher {
     }
     // màu có chữ chỉ độ đậm nhạt mà bảng mã không có mã riêng ("Xám Đậm" -> "Xám")
     const cw = words(stripPremium(item.color));
+    if (key(cw.join("")).includes("tieu")) return null;   // Tiêu Đậm và Xám Tiêu là hai mã khác nhau: không bỏ chữ "Đậm"
     const lessShade = cw.filter((x) => !SHADE.has(key(x)));
     if (lessShade.length > 0 && lessShade.length < cw.length) {
       const tag = isPremium(item) ? " Premium" : "";
@@ -166,7 +193,8 @@ export class Matcher {
     if (bySku) return bySku;
     const asWritten = tidy(stripPremium(item.product));
     const own = this.mains.get(key(asWritten)) ?? null;
-    const product = own ? own.name : asWritten; // đơn chỉ ghi đúng mã chính: dùng tên đầy đủ trong bảng mã
+    const marked = asWritten.includes(" ") && item.product.includes("[") ? "[] " + asWritten : asWritten; // giữ dấu vết nhãn [..] cho loosely
+    const product = own ? own.name : marked; // đơn chỉ ghi đúng mã chính: dùng tên đầy đủ trong bảng mã
     const color = stripPremium(item.color), size = stripPremium(item.size), premium = isPremium(item);
     const main = own ? own.main : this.model(product);
 

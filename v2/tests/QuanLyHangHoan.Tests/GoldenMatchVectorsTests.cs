@@ -32,6 +32,11 @@ public sealed class GoldenMatchVectorsTests
         C("LEM", "LEM_KemNau_S", "Áo Polo Demo/ LEM"), C("LEM", "LEM_XanhNau_S", "Áo Polo Demo/ LEM"),
         C("TWIN", "TWIN_NauKem_S", "Áo Polo Demo/ TWIN"), C("TWIN", "TWIN_KemNau_S", "Áo Polo Demo/ TWIN"),
         C("DOI", "DOI_Do_M", "Áo Sweater Demo/ DOI"), C("DOI2", "DOI2_Do_M", "Áo Sweater Demo/ DOI"),
+        // 26/12/2026: tên cụt, tên đuôi, "Logo Thêu" theo loại hàng, màu Tiêu Đậm
+        C("zipdemo", "zipdemo_Den_M", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"), C("zipdemo", "zipdemo_TieuDam_M", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"), C("zipdemo", "zipdemo_XamTieu_M", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"),
+        C("zipdemo", "zipdemo_XamTieu_L", "Áo Khoác Zip Trơn Vải Demo Chống Nắng Form Rộng"), C("PIKO", "PIKO_XamTieuDam_M", "Áo Hoodie Demo/ PIKO"), C("PIKO", "PIKO_XamTieu_M", "Áo Hoodie Demo/ PIKO"),
+        C("cardi", "cardi_Den_M", "Áo Cardigan Len Demo Organic/ Logo Thêu"), C("polot", "polot_Den_M", "Áo Polo Demo Shop/ Logo thêu"), C("polonu", "polonu_Den_M", "Áo Polo Nữ Demo/ Logo Thêu"),
+        C("Bee", "Bee_Den_M", "Áo Babytee Demo / Bee Logo Đứng Form Ôm"),
     ];
 
     private static OrderItem I(string product, string color, string size, string? sku = null) => new() { Product = product, Color = color, Size = size, Qty = 1, Sku = sku };
@@ -51,6 +56,11 @@ public sealed class GoldenMatchVectorsTests
         I("stripes xám đậm L", "", ""), I("STRIPES Xám M", "", ""), I("stripes nâu L", "", ""), I("stripes tím L", "", ""), I("Altic L", "", ""), I("stripes xám đậm L - Premium", "", ""),
         I("Áo Polo Demo/ STRIPES Nam Nữ Unisex Xám Đậm L", "", ""), I("Áo Polo Demo/ STRIPES Nam Nữ Unisex - Premium Cao Cấp Xám Đậm M", "", ""), I("Áo Polo Demo/ STRIPES Nam Nữ Unisex Tím L", "", ""),
         I("Áo Polo Demo/ STRIPES Nam Nữ Unisex", "Xám Đậm", "L"), I("STRIPES", "Xám Đậm - Premium", "L"), I("STRIPES", "Đậm", "L"),
+        // 26/12/2026
+        I("Áo Khoác Zip Trơn Vải Demo Ch", "Đen", "M"), I("Áo Khoác", "Đen", "M"), I("[Nhãn Khác] Áo Khoác Zip Trơn Vải Demo Ch", "Đen", "M"), I("Áo Khoác Zip Trơn Vải Demo Ch", "Xám Tiêu Đậm", "M"), I("Áo Khoác Zip Trơn Vải Demo Ch", "X.Tiêu Đậm", "M"),
+        I("Áo Khoác Zip Trơn Vải Demo Ch", "Xám Tiêu", "M"), I("Áo Khoác Zip Trơn Vải Demo Ch", "Xám Tiêu Đậm", "L"), I("PIKO", "Tiêu Đậm", "M"), I("PIKO", "Xám Tiêu (Lông Cáo)", "M"),
+        I("Áo Cardigan Len Demo Hàn Quốc Local Brand / Logo Thêu Unisex Nam Nữ", "Đen", "M"), I("Áo Hoodie Demo / Logo Thêu", "Đen", "M"), I("LOGO THÊU", "Đen", "M"),
+        I("Áo Polo Demo Shop/ Logo thêu Full Cotton Oversize", "Đen", "M"), I("BEE LOGO ĐỨNG", "Đen", "M"), I("BEE 12OZ", "Đen", "M"),
     ];
 
     private static object Item(OrderItem i) => new { product = i.Product, color = i.Color, size = i.Size, sku = i.Sku ?? "" };

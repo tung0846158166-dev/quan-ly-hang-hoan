@@ -45,10 +45,31 @@ public static class SkuMatch
                 if (name.Contains(' ')) candidates = candidates.Where(p => ProductNames.TypeKey(p.Name) == ProductNames.TypeKey(name)).ToList();
                 hits = candidates.Select(p => p.Main).Distinct().ToList();
             }
+            if (hits.Count != 1 && Loosely(name, products) is { } loose) hits = [loose];
             if (hits.Count == 1) result[item.Key] = hits[0];
         }
         return result;
     }
+
+    /// <summary>
+    /// Tên sàn / Sheet cắt bớt (26/12/2026), chỉ nhận khi đúng MỘT mẫu hợp: tên cụt đuôi hoặc thêm đuôi so với bảng mã; tên chỉ còn phần sau dấu "/"
+    /// ("BASIC LOGO THÊU ĐỨNG"); chữ sau "/" chung chung ("Logo Thêu") thì phải cùng loại hàng (3 chữ đầu).
+    /// </summary>
+    private static string? Loosely(string name, List<(string Main, string Name)> products)
+    {
+        var tidy = ProductNames.Tidy(name);
+        var key = LegacyText.Key(tidy);
+        var tagged = name.Contains('[');   // "[Logo Kim Loại] Áo Sweater ..." cụt đuôi: nhãn trong ngoặc có thể là mẫu khác, không suy từ phần đầu tên
+        string? Only(Func<string, bool> fits) => products.Where(p => fits(ProductNames.Tidy(p.Name))).Select(p => p.Main).Distinct().Take(2).ToList() is [var one] ? one : null;
+        if (key.Length >= 15 && Only(n => LegacyText.Key(n) is { Length: >= 15 } k && ((!tagged && k.StartsWith(key, StringComparison.Ordinal)) || key.StartsWith(k, StringComparison.Ordinal))) is { } same) return same;
+        if (!tidy.Contains('/')) return key.Length >= 8 && tidy.Contains(' ') ? Only(n => LegacyText.Key(Tail(n)).StartsWith(key, StringComparison.Ordinal)) : null;
+        if (Token(name).Length > 0) return null;
+        var (kind, label) = (Head(tidy, 3), Head(Tail(tidy), 2));
+        return label.Length == 0 ? null : Only(n => Head(Tail(n), 2) == label && Head(n, 3) == kind);
+    }
+
+    private static string Tail(string tidy) => tidy.IndexOf('/') is var at and >= 0 ? tidy[(at + 1)..] : "";
+    private static string Head(string text, int count) => string.Concat(text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(count).Select(LegacyText.Key));
 
     /// <summary>
     /// variantId -> mã phụ, chỉ khi đúng một mã khớp màu + size. Màu và size đọc ngay từ mã phụ (MÃ_Màu_Size, có mẫu ghi Size trước Màu).
@@ -161,6 +182,7 @@ public static class SkuMatch
             // đơn chỉ ghi đúng mã chính ("URBAN"): dùng tên đầy đủ trong bảng mã để biết loại hàng
             var own = mains.GetValueOrDefault(LegacyText.Key(product));
             if (own is not null) product = own.Name;
+            else if (product.Contains(' ') && (item.Product ?? "").Contains('[')) product = "[] " + product;   // giữ dấu vết nhãn [..] cho Loosely
             var color = StockRules.StripPremium(item.Color);
             var size = StockRules.StripPremium(item.Size);
             pseudo.Add(new StockVariant(key, key, product, color, size, IsPremium(item), 0, 0, ""));
@@ -186,6 +208,7 @@ public static class SkuMatch
     private static OrderItem? ShadeLess(OrderItem item)
     {
         var cw = StockRules.StripPremium(item.Color).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (LegacyText.Key(string.Concat(cw)).Contains("tieu", StringComparison.Ordinal)) return null;   // Tiêu Đậm và Xám Tiêu là hai mã khác nhau: không bỏ chữ "Đậm"
         var less = cw.Where(x => !Shade.Contains(LegacyText.Key(x))).ToList();
         if (less.Count == 0 || less.Count == cw.Length) return null;
         return new OrderItem { Product = item.Product, Color = string.Join(' ', less) + (IsPremium(item) ? " Premium" : ""), Size = item.Size, Qty = 1, Sku = item.Sku };
@@ -242,10 +265,16 @@ public static class SkuMatch
     public static string ColorWithout(string color, string main) =>
         SplitModel(color) is var (rest, code) && code == LegacyText.Key(main) ? rest : color;
 
+    private static readonly Regex Parens = new(@"\([^)]*\)", RegexOptions.CultureInvariant);
+    private static readonly string[] DarkGrey = ["tieudam", "xamtieudam", "xtieudam"];
+
     private static List<SkuCode> Find(IEnumerable<SkuCode> codes, string color, string size)
     {
         var list = codes as IReadOnlyList<SkuCode> ?? codes.ToList();
+        color = Parens.Replace(color, " ").Trim();   // "Xanh Than (Lông Cáo)"
         var hits = FindExact(list, LegacyText.Key(color), size);
+        if (hits.Count == 0 && DarkGrey.Contains(LegacyText.Key(color)))   // Xám Tiêu Đậm = X.Tiêu Đậm = Tiêu Đậm
+            hits = DarkGrey.SelectMany(c => FindExact(list, c, size)).DistinctBy(x => x.Sub).ToList();
         if (hits.Count > 0) return hits;
         // sàn ghi "Nâu Kem", Salework ghi "KemNâu": chỉ khi đúng một mã khớp với thứ tự chữ đảo
         var words = color.Split([' ', '-', ','], StringSplitOptions.RemoveEmptyEntries).Select(LegacyText.Key).Where(w => w.Length > 0).ToList();

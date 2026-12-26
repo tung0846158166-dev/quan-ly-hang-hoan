@@ -146,6 +146,24 @@ describe("sổ kho trên cloud", () => {
     expect((await view("X5")).unknown).toHaveLength(1);   // size XL không có trong mẫu: KHÔNG đoán
   });
 
+  it("kiện đã xác nhận đủ số cái mà sau đó nhận ra mã khác: KHÔNG hỏi lại, KHÔNG cộng tồn lần hai (26/12/2026)", async () => {
+    await catalog();
+    const imp = (sig: string, parcels: unknown[]) => call("POST", "/import", { source: "sheet", signature: sig, parcels }, undefined, { "X-Import-Key": "test-import-key" });
+    await imp("z1", [{ id: "Z1", orderId: "O-Z1", track: "TRKZ1", platform: "TikTok", orderType: "Trả hàng", status: "Chưa trả", price: 1, items: [{ product: "Tên Lạ Z", color: "Xanh", size: "M", qty: 1, returnedQty: 0 }] }]);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "TRKZ1" }] }, owner);
+    const view = () => call("GET", "/stock/return?parcelId=Z1", undefined, owner).then((r) => r.data);
+    await op({ type: "setAlias", parcelId: "Z1", index: 0, sub: "BETA_Den_M" });
+    await op({ type: "returnIn", parcelId: "Z1", sub: "BETA_Den_M" });
+    await op({ type: "setAlias", parcelId: "Z1", index: 0, sub: "ALFA_Nau_M" });
+    expect((await view()).lines).toMatchObject([{ sub: "ALFA_Nau_M", qty: 1, done: "clean" }]);
+    expect((await op({ type: "returnIn", parcelId: "Z1", sub: "ALFA_Nau_M" })).already).toBe(true);
+    expect(await sku("ALFA_Nau_M")).toMatchObject({ shelf: 0 });
+    await op({ type: "returnUndo", parcelId: "Z1", sub: "BETA_Den_M" });
+    expect((await view()).lines).toMatchObject([{ sub: "ALFA_Nau_M", done: "" }]);   // hoàn tác thì xác nhận lại được
+    expect((await op({ type: "returnIn", parcelId: "Z1", sub: "ALFA_Nau_M" })).ok).toBe(true);
+    expect(await sku("ALFA_Nau_M")).toMatchObject({ shelf: 1 });
+  });
+
   it("quét kiện khi máy tính tắt: cloud nhận mã, vào kệ một lần, hàng hỏng không lên kệ", async () => {
     await catalog();
     const parcel = (id: string, items: unknown[]) => ({ id, orderId: "O-" + id, track: "TRK" + id, platform: "TikTok", orderType: "Trả hàng", status: "Chưa trả", price: 1, items });

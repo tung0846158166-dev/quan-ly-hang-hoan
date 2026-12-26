@@ -26,7 +26,7 @@ env:
 
 jobs:
   build-v2:
-    runs-on: macos-15
+    runs-on: macos-15-intel   # 27/12/2026: nhom macos-15 (arm64) het may 2 lan lien tiep
     steps:
       - uses: actions/checkout@v4
 

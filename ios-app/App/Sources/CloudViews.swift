@@ -114,6 +114,8 @@ struct CloudQuotaSection: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Lượt ghi: \(Int(quota.rowsWrittenPercent.rounded()))%").font(.footnote)
                 ProgressView(value: min(1, quota.rowsWrittenPercent / 100)).tint(color)
+                Text("Lượt đọc: \(Int(quota.rowsReadPercent.rounded()))%").font(.footnote)
+                ProgressView(value: min(1, quota.rowsReadPercent / 100)).tint(color)
                 Text("Yêu cầu: \(Int(quota.requestsPercent.rounded()))%").font(.footnote)
                 ProgressView(value: min(1, quota.requestsPercent / 100)).tint(color)
             }

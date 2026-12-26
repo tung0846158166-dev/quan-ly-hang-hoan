@@ -13,15 +13,19 @@ struct StockView: View {
     @State private var selected: CloudStockSku?
     @State private var selectedBag: CloudStockBag?
     @State private var notFound: String?
+    /// Cài đặt > Kho: mặc định tắt (chủ dự án 27/12/2026: làm xong nhưng chưa bật ra).
+    @AppStorage("stockFull") private var stockFull = false
+    private var parts: [Part] { Part.allCases.filter { stockFull || $0 != .count } }
+    private var nowMs: Int { Int(Date().timeIntervalSince1970 * 1000) }
 
     enum Part: String, CaseIterable, Identifiable {
-        case skus = "Mã hàng", pick = "Cần lấy", bags = "Bao"
+        case skus = "Mã hàng", pick = "Cần lấy", bags = "Bao", count = "Kiểm kê"
         var id: String { rawValue }
     }
 
     private var skus: [CloudStockSku] {
         guard let s = snapshot else { return [] }
-        let base = section == .pick ? s.skus.filter { $0.toPick > 0 } : s.skus.filter { $0.total > 0 || $0.damaged > 0 || $0.toPick > 0 || !$0.shelfCode.isEmpty }
+        let base = section == .count ? s.shelvesToCount(now: nowMs) : section == .pick ? s.skus.filter { $0.toPick > 0 } : s.skus.filter { $0.total > 0 || $0.damaged > 0 || $0.toPick > 0 || !$0.shelfCode.isEmpty }
         let q = query.trimmingCharacters(in: .whitespaces)
         return q.isEmpty ? base : base.filter { $0.matches(q) }
     }
@@ -30,7 +34,7 @@ struct StockView: View {
         NavigationStack {
             VStack(spacing: 8) {
                 Picker("", selection: $section) {
-                    ForEach(Part.allCases) { Text($0.rawValue).tag($0) }
+                    ForEach(parts) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, Theme.screenPadding)
@@ -49,6 +53,10 @@ struct StockView: View {
                     }
                     .padding(.horizontal, Theme.screenPadding)
                 }
+                if section == .count, let p = snapshot?.countProgress(now: nowMs) {
+                    Text("Đã đếm \(p.done)/\(p.total) kệ trong \(CloudStockSnapshot.countEveryDays) ngày. Bấm vào kệ, gõ số đếm được rồi chọn Đếm lại.")
+                        .font(Theme.Typography.caption).foregroundStyle(.secondary).padding(.horizontal, Theme.screenPadding)
+                }
                 if let n = notFound {
                     Text("Không thấy mã/kệ \(n) trong kho.").font(Theme.Typography.caption).foregroundColor(Theme.warning)
                 }
@@ -62,7 +70,7 @@ struct StockView: View {
                     Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading)
                 }
             }
-            .task { await reload() }
+            .task { if !stockFull && section == .count { section = .skus }; await reload() }
             .sheet(isPresented: $showScan) {
                 ScanSearchSheet(onCode: { code in
                     showScan = false
@@ -109,7 +117,7 @@ struct StockView: View {
             .refreshable { await reload() }
         } else {
             List {
-                if skus.isEmpty { Text(section == .pick ? "Không có mã nào đang cần lấy." : "Không có mã nào khớp.").foregroundStyle(.secondary) }
+                if skus.isEmpty { Text(section == .count ? "Không còn kệ nào cần đếm." : section == .pick ? "Không có mã nào đang cần lấy." : "Không có mã nào khớp.").foregroundStyle(.secondary) }
                 ForEach(skus) { sku in
                     Button { selected = sku } label: { StockSkuRow(sku: sku) }.buttonStyle(.plain)
                 }

@@ -13,6 +13,8 @@ public struct CloudStockSku: Equatable, Identifiable {
     public let bagged: Int
     public let damaged: Int
     public let toPick: Int
+    /// Lần đếm gần nhất (mili-giây); 0 = chưa đếm.
+    public var countedAt: Int = 0
     public var id: String { sub }
 
     /// Tổng hàng tốt đang giữ (kệ + lẻ + trong bao).
@@ -51,7 +53,7 @@ public struct CloudStockSnapshot: Equatable {
         skus = ((json["skus"] as? [[String: Any]]) ?? []).map {
             CloudStockSku(sub: $0["sub"] as? String ?? "", main: $0["main"] as? String ?? "", color: $0["color"] as? String ?? "",
                           size: $0["size"] as? String ?? "", name: $0["name"] as? String ?? "", shelfCode: $0["shelfCode"] as? String ?? "",
-                          shelf: int($0["shelf"]), loose: int($0["loose"]), bagged: int($0["bagged"]), damaged: int($0["damaged"]), toPick: int($0["toPick"]))
+                          shelf: int($0["shelf"]), loose: int($0["loose"]), bagged: int($0["bagged"]), damaged: int($0["damaged"]), toPick: int($0["toPick"]), countedAt: int($0["countedAt"]))
         }
         bags = ((json["bags"] as? [[String: Any]]) ?? []).map { b in
             CloudStockBag(no: int(b["no"]), location: b["location"] as? String ?? "",
@@ -59,9 +61,35 @@ public struct CloudStockSnapshot: Equatable {
         }
     }
 
+    /// Tem kệ in từ máy tính: QR "QLK:K:K-05" hoặc mã vạch "900005" -> "K-05". Chữ khác giữ nguyên (viết hoa).
+    static func shelfCode(_ raw: String) -> String {
+        let c = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if c.hasPrefix("QLK:K:") { return String(c.dropFirst(6)) }
+        if c.count == 6, c.hasPrefix("9"), let n = Int(c.dropFirst()), n > 0 { return "K-" + (n < 10 ? "0\(n)" : "\(n)") }
+        return c
+    }
+
+    /// Đếm lại một vòng trong bấy nhiêu ngày (giống máy tính).
+    public static let countEveryDays = 30
+
+    private static func fresh(_ s: CloudStockSku, _ now: Int) -> Bool { s.countedAt > now - countEveryDays * 86_400_000 }
+
+    /// Kệ cần đếm: chưa đếm bao giờ trước, rồi đếm lâu nhất trước; cùng nhau thì kệ nhiều hàng trước.
+    public func shelvesToCount(now: Int) -> [CloudStockSku] {
+        skus.filter { !$0.shelfCode.isEmpty && !Self.fresh($0, now) }.sorted {
+            $0.countedAt != $1.countedAt ? $0.countedAt < $1.countedAt : $0.shelf != $1.shelf ? $0.shelf > $1.shelf : $0.shelfCode < $1.shelfCode
+        }
+    }
+
+    /// (đã đếm trong vòng này, tổng số kệ)
+    public func countProgress(now: Int) -> (done: Int, total: Int) {
+        let shelves = skus.filter { !$0.shelfCode.isEmpty }
+        return (shelves.filter { Self.fresh($0, now) }.count, shelves.count)
+    }
+
     /// Quét / gõ mã: khớp đúng số kệ hoặc mã hàng trước.
     public func find(code: String) -> CloudStockSku? {
-        let c = code.trimmingCharacters(in: .whitespaces).uppercased()
+        let c = Self.shelfCode(code)
         guard !c.isEmpty else { return nil }
         return skus.first { $0.shelfCode.uppercased() == c } ?? skus.first { $0.sub.uppercased() == c }
     }

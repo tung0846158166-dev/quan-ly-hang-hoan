@@ -163,7 +163,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/sync") return this.sync(url);
     if (m === "GET" && path === "/stock") return json(new StockLedger(this.db).snapshot());
     if (m === "GET" && path === "/stock/skus") return json(new StockLedger(this.db).skus());
-    if (m === "GET" && path === "/stock/decisions") return json(new StockLedger(this.db).decisions(Number(url.searchParams.get("since")) || 0));
+    if (m === "GET" && path === "/stock/decisions") return json(this.ctx.storage.transactionSync(() => new StockLedger(this.db).decisions(Number(url.searchParams.get("since")) || 0, Number(url.searchParams.get("docs")) || 0)));
     if (m === "GET" && path === "/stock/return") {
       try { return json(new StockLedger(this.db).returnOf(url.searchParams.get("parcelId") ?? "")); }
       catch (e) { if (e instanceof StockError) return fail(422, "invalid", e.message); throw e; }
@@ -249,7 +249,7 @@ export class ShopDO extends DurableObject<Env> {
         return this.ctx.storage.transactionSync(() => {
           const isAdd = op.type === "addItem";
           if (isAdd) this.addItemFromSku(op, dev, ledger);
-          const result = { opId, ok: true, ...(isAdd ? {} : ledger.apply(op, dev.deviceId + ":" + opId, Date.now())) };
+          const result = { opId, ok: true, ...(isAdd ? {} : ledger.record(op, dev.deviceId + ":" + opId, dev.name, Date.now())) };
           if (op.type === "setAlias") this.fillItemFromSku(op, dev, ledger);
           this.db.run("INSERT INTO ops_done(op_id, result, at) VALUES (?, ?, ?)", "stock:" + opId, JSON.stringify(result), Date.now());
           return result;
@@ -334,6 +334,20 @@ export class ShopDO extends DurableObject<Env> {
       const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
       const limit = Math.min(500, Math.max(1, Number(url.searchParams.get("limit")) || 200));
       const order = table === "parcel_codes" ? "code, kind, parcel_id" : table === "meta" ? "k" : "rowid";
+      const after = url.searchParams.get("after");
+      if (after !== null) {
+        // Lấy tiếp TỪ dòng cuối của trang trước. OFFSET thì cloud phải đọc lại mọi dòng đã qua: một lần sao lưu tốn 2 triệu lượt đọc thay vì 86 nghìn (27/12/2026).
+        const cols = order.split(", ");
+        let from: SqlStorageValue[] = [];
+        if (after) {
+          try { from = JSON.parse(after) as SqlStorageValue[]; } catch { /* báo lỗi ở dưới */ }
+          if (!Array.isArray(from) || from.length !== cols.length || !from.every((v) => typeof v === "string" || typeof v === "number")) return fail(422, "invalid", "Mốc trang không hợp lệ.");
+        }
+        const rows = this.db.all<Row>(`SELECT ${order === "rowid" ? "rowid AS _rid, " : ""}* FROM ${table} ${after ? `WHERE (${order}) > (${cols.map(() => "?").join(", ")})` : ""} ORDER BY ${order} LIMIT ?`, ...from, limit + 1);
+        const page = rows.slice(0, limit), last = page[page.length - 1];
+        const next = last ? JSON.stringify(cols.map((c) => last[c === "rowid" ? "_rid" : c])) : "";
+        return json({ rows: page.map(({ _rid, ...r }) => r), more: rows.length > limit, next });
+      }
       const rows = this.db.all<Row>(`SELECT * FROM ${table} ORDER BY ${order} LIMIT ? OFFSET ?`, limit + 1, offset);
       return json({ rows: rows.slice(0, limit), more: rows.length > limit });
     }
@@ -612,7 +626,7 @@ export class ShopDO extends DurableObject<Env> {
         if (op.type !== "scan" && quota.level === "stop")
           fail(429, "quota_exceeded", "Hết hạn mức hôm nay: thao tác ghi tạm dừng tới 07:00 sáng mai (giờ Việt Nam).");
         if (op.type === "scan" && quota.scanStop)
-          fail(429, "quota_exceeded", "Cloud sắp hết lượt ghi hôm nay: tạm dừng quét tới 07:00 sáng (giờ Việt Nam) để tránh khóa cả cloud.");
+          fail(429, "quota_exceeded", "Cloud sắp hết hạn mức hôm nay: tạm dừng quét tới 07:00 sáng (giờ Việt Nam) để tránh khóa cả cloud.");
         const before = this.currentRev();
         const result = this.ctx.storage.transactionSync(() => this.runOp(op, dev));
         const rev = this.currentRev();
@@ -1245,7 +1259,7 @@ export class ShopDO extends DurableObject<Env> {
       }
       for (const a of res.ambiguous)
         this.db.run("INSERT INTO import_issues(at, source, data) VALUES (?,?,?)", now, source, JSON.stringify(a));
-      this.db.run("DELETE FROM import_issues WHERE id NOT IN (SELECT id FROM import_issues ORDER BY id DESC LIMIT 500)");
+      this.db.run("DELETE FROM import_issues WHERE id <= (SELECT MAX(id) FROM import_issues) - 500");
       this.logImport(source, list.length, res.added.length, res.updated.length, res.skippedDeleted, res.ambiguous.length);
       const sig = typeof b.signature === "string" ? b.signature.slice(0, 200) : "";
       this.db.run("INSERT INTO import_state(source, signature, last_run_at) VALUES (?,?,?) ON CONFLICT(source) DO UPDATE SET signature = excluded.signature, last_run_at = excluded.last_run_at", source, sig, now);
@@ -1261,7 +1275,7 @@ export class ShopDO extends DurableObject<Env> {
   private logImport(source: string, sent: number, added: number, updated: number, skipped: number, ambiguous: number): void {
     this.db.run("INSERT INTO import_log(at, source, sent, added, updated, skipped, ambiguous) VALUES (?,?,?,?,?,?,?)",
       Date.now(), source, sent, added, updated, skipped, ambiguous);
-    this.db.run("DELETE FROM import_log WHERE id NOT IN (SELECT id FROM import_log ORDER BY id DESC LIMIT 2000)");
+    this.db.run("DELETE FROM import_log WHERE id <= (SELECT MAX(id) FROM import_log) - 2000");
   }
 
   /** Lịch sử đồng bộ: các lô cùng nguồn cách nhau < 3 phút gộp thành MỘT lượt (Apps Script gửi theo lô 50). Mới nhất trước. */

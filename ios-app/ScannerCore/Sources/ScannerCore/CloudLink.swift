@@ -26,6 +26,7 @@ public struct CloudQuota: Equatable {
         self.level = level
     }
     public var requestsPercent: Double { requestsLimit <= 0 ? 0 : Double(requestsUsed) * 100 / Double(requestsLimit) }
+    public var rowsReadPercent: Double { rowsReadLimit <= 0 ? 0 : Double(rowsReadUsed) * 100 / Double(rowsReadLimit) }
     public var rowsWrittenPercent: Double { rowsWrittenLimit <= 0 ? 0 : Double(rowsWrittenUsed) * 100 / Double(rowsWrittenLimit) }
 }
 

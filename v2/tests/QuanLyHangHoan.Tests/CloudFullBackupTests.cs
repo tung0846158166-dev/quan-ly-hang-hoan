@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using System.Text.Json.Nodes;
 using QuanLyHangHoan.Data.Cloud;
 
@@ -12,22 +13,37 @@ public sealed class CloudFullBackupTests : IDisposable
 
     private int _blobCalls;
 
-    private Task<(JsonArray, bool)> Export(string table, int offset, CancellationToken _)
+    private readonly List<(string Table, int Offset, string After)> _asked = [];
+    private Task<(JsonArray, bool, string)> Export(string table, int offset, string after, CancellationToken _)
     {
+        _asked.Add((table, offset, after));
         // parcels: 3 dòng, trả từng trang 2 dòng; photos: 1 ảnh còn, 1 ảnh đã xóa
         if (table == "parcels")
         {
             var all = new[] { "a", "b", "c" };
             var page = new JsonArray(all.Skip(offset).Take(2).Select(id => (JsonNode)new JsonObject { ["id"] = id }).ToArray());
-            return Task.FromResult((page, offset + 2 < all.Length));
+            return Task.FromResult((page, offset + 2 < all.Length, "moc-" + offset));
         }
         if (table == "photos")
-            return Task.FromResult((new JsonArray(new JsonObject { ["photo_id"] = "ph1", ["deleted_at"] = 0 }, new JsonObject { ["photo_id"] = "ph2", ["deleted_at"] = 5 }), false));
-        return Task.FromResult((new JsonArray(), false));
+            return Task.FromResult((new JsonArray(new JsonObject { ["photo_id"] = "ph1", ["deleted_at"] = 0 }, new JsonObject { ["photo_id"] = "ph2", ["deleted_at"] = 5 }), false, ""));
+        return Task.FromResult((new JsonArray(), false, ""));
     }
 
     private Task<byte[]?> Blob(string key, CancellationToken _) { _blobCalls++; return Task.FromResult<byte[]?>(key.StartsWith("t/") ? null : new byte[] { 1, 2, 3 }); }
     private static Task<JsonObject> Counts(CancellationToken _) => Task.FromResult(new JsonObject { ["parcels"] = 3 });
+
+    [Fact]
+    public async Task Next_page_is_asked_from_the_last_row_and_a_broken_backup_resumes_without_reading_tables_again()
+    {
+        var day = new DateTime(2026, 12, 27, 0, 16, 0);
+        await Assert.ThrowsAsync<HttpRequestException>(() => CloudFullBackup.RunAsync(_root, day, Export, (_, _) => throw new HttpRequestException("rớt mạng"), Counts));
+        Assert.Equal([("parcels", 0, ""), ("parcels", 2, "moc-0")], _asked.Where(a => a.Table == "parcels"));
+        var asked = _asked.Count;
+        var r = await CloudFullBackup.RunAsync(_root, day.AddMinutes(30), Export, Blob, Counts);
+        Assert.Equal(asked, _asked.Count);   // 27/12/2026: làm lại thì chỉ tải nốt ảnh, không đọc lại các bảng
+        Assert.Equal((5, 1), (r.Rows, r.Photos));
+        Assert.True(CloudFullBackup.DoneFor(_root, day));
+    }
 
     [Fact]
     public async Task Backup_writes_every_table_in_transfer_format_downloads_photos_once_and_keeps_seven_days()

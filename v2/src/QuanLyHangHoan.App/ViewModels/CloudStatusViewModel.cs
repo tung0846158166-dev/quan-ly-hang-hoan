@@ -103,6 +103,8 @@ public sealed partial class CloudStatusViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(RowsWrittenPercent))]
     [NotifyPropertyChangedFor(nameof(RequestsQuotaText))]
     [NotifyPropertyChangedFor(nameof(RowsWrittenQuotaText))]
+    [NotifyPropertyChangedFor(nameof(RowsReadQuotaText))]
+    [NotifyPropertyChangedFor(nameof(RowsReadPercent))]
     [NotifyPropertyChangedFor(nameof(QuotaDayText))]
     [NotifyPropertyChangedFor(nameof(QuotaWarningText))]
     [NotifyPropertyChangedFor(nameof(HasQuotaWarning))]
@@ -279,14 +281,23 @@ public sealed partial class CloudStatusViewModel : ObservableObject, IDisposable
         ? "—"
         : FormatQuotaLine(Quota.RowsWrittenUsed, Quota.RowsWrittenLimit, Quota.RowsWrittenPercent, "hàng ghi");
 
+    public double RowsReadPercent => Quota is null ? 0 : Math.Clamp(Quota.RowsReadPercent, 0, 100);
+    public string RowsReadQuotaText => Quota is null
+        ? "—"
+        : FormatQuotaLine(Quota.RowsReadUsed, Quota.RowsReadLimit, Quota.RowsReadPercent, "hàng đọc");
+
+    /// <summary>Loại lượt dùng nhiều nhất: nói rõ vì sao cloud báo hết (27/12/2026: yêu cầu 6%, ghi 19% nhưng đọc 96%).</summary>
+    private string QuotaCause => Quota is null ? "" : new[] { (Name: "yêu cầu", Pct: Quota.RequestsPercent), (Name: "lượt ghi", Pct: Quota.RowsWrittenPercent), (Name: "lượt đọc", Pct: Quota.RowsReadPercent) }
+        .MaxBy(x => x.Pct) is var top ? $"Đã dùng {Math.Round(top.Pct, MidpointRounding.AwayFromZero):0}% {top.Name}." : "";
+
     public string QuotaDayText => Quota is null || string.IsNullOrWhiteSpace(Quota.Day)
         ? "Hạn mức hôm nay"
         : $"Hạn mức ngày {Quota.Day} (ước lượng)";
 
     public string QuotaWarningText => QuotaLevel switch
     {
-        "stop" => QuotaStopMessage,
-        "warn" => "Đã dùng quá 70% hạn mức hôm nay — hạn chế nạp hàng loạt không cần thiết.",
+        "stop" => $"{QuotaStopMessage}. {QuotaCause}",
+        "warn" => $"Sắp hết hạn mức hôm nay, hạn chế nạp hàng loạt không cần thiết. {QuotaCause}",
         _ => string.Empty
     };
 
@@ -308,7 +319,7 @@ public sealed partial class CloudStatusViewModel : ObservableObject, IDisposable
             }
             if (Quota is not null)
             {
-                lines.Add($"Hạn mức hôm nay: {RequestsQuotaText} • {RowsWrittenQuotaText}");
+                lines.Add($"Hạn mức hôm nay: {RequestsQuotaText} • {RowsWrittenQuotaText} • {RowsReadQuotaText}");
                 if (IsQuotaStop)
                 {
                     lines.Add(QuotaStopMessage);

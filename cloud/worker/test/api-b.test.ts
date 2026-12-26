@@ -676,6 +676,30 @@ describe("chuyển cloud sang tài khoản khác (/admin/transfer/*, 27/11/2026)
     .filter((c: any) => c.type === "parcel").map((c: any) => { const { rev, updatedAt, ...p } = c.parcel; return p; })
     .sort((a: any, b: any) => a.id.localeCompare(b.id));
 
+  it("lấy trang sau không đọc lại các trang trước (27/12/2026: sao lưu từng ngốn 2 triệu lượt đọc mỗi ngày)", async () => {
+    for (let i = 0; i < 4; i++) await importParcels(Array.from({ length: 50 }, (_, k) => parcel(`big${i}_${k}`)));
+    const reads = async () => (await call("GET", "/quota", undefined, owner)).data.rowsRead.used as number;
+    for (const t of ["parcels", "parcel_codes", "meta", "devices", "import_log", "audit_log"]) {
+      const old: any[] = [];
+      for (let offset = 0; ; ) {
+        const r = await call("GET", `/admin/transfer/export?table=${t}&offset=${offset}&limit=10`, undefined, owner);
+        old.push(...r.data.rows);
+        if (!r.data.more) break;
+        offset += r.data.rows.length;
+      }
+      const from = await reads(), rows: any[] = [];
+      for (let after = ""; ; ) {
+        const r = await call("GET", `/admin/transfer/export?table=${t}&offset=${rows.length}&limit=10&after=${encodeURIComponent(after)}`, undefined, owner);
+        rows.push(...r.data.rows);
+        if (!r.data.more) break;
+        after = r.data.next;
+      }
+      const used = (await reads()) - from;
+      expect(rows).toEqual(old);
+      expect(used, t).toBeLessThan(rows.length * 1.5 + 400);   // mỗi yêu cầu kèm vài lượt xác thực
+    }
+  }, 60_000);
+
   it("chỉ chủ cửa hàng xuất được; bảng lạ bị từ chối", async () => {
     expect((await call("GET", "/admin/transfer/export?table=parcels", undefined, phoneA)).status).toBe(403);
     expect((await call("GET", "/admin/transfer/export?table=quota", undefined, owner)).status).toBe(422);

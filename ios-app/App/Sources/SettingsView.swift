@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var confirmDiscardStaleTemp = false
     @AppStorage("soundOn") private var soundOn = true
     @AppStorage("hapticOn") private var hapticOn = true
+    @AppStorage("stockFull") private var stockFull = false
     @AppStorage("sendPhoto") private var sendPhoto = true
     @AppStorage("minCodeSize") private var minCodeSize = 0.12
     @AppStorage("photoCleanupDays") private var cleanupDays = 30
@@ -232,6 +233,17 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     .padding(.vertical, 2)
+                }
+                .listRowBackground(Theme.cardBackground)
+
+                // MARK: - Kho
+                Section("Kho") {
+                    Toggle("Hiện đầy đủ tính năng kho", isOn: $stockFull)
+                        .font(Theme.Typography.primary)
+                        .tint(Theme.accent)
+                    Text("Bật thì tab Kho có thêm mục Kiểm kê: kệ nào cần đếm và đã đếm được bao nhiêu.")
+                        .font(Theme.Typography.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .listRowBackground(Theme.cardBackground)
 

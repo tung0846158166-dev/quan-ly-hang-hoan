@@ -23,10 +23,10 @@ public enum SaleStage { InWarehouse, Left, Cancelled, Unknown }
 public static class StockMoveKind
 {
     public const string Opening = "opening", In = "in", Sold = "sold", Count = "count", Damaged = "damaged", Undo = "undo";
-    public const string Shelve = "shelve", ShelfCount = "shelfcount", Return = "return", Repaired = "repaired", Unshelve = "unshelve";
+    public const string Shelve = "shelve", ShelfCount = "shelfcount", Return = "return", Repaired = "repaired", Unshelve = "unshelve", Out = "out", BagLocation = "bagloc";
     public static string Text(string kind) => kind switch
     {
-        Opening => "Đầu kỳ", In => "Nhập kho", Sold => "Bán ra", Count => "Kiểm kê", Unshelve => "Xóa kệ", Damaged => "Báo hỏng", Shelve => "Ra kệ", ShelfCount => "Đếm kệ", Return => "Hàng hoàn", Repaired => "Đã xử lý hàng bẩn", Undo => "Hoàn tác", _ => kind,
+        Out => "Xuất kho", BagLocation => "Đổi vị trí bao", Opening => "Đầu kỳ", In => "Nhập kho", Sold => "Bán ra", Count => "Kiểm kê", Unshelve => "Xóa kệ", Damaged => "Báo hỏng", Shelve => "Ra kệ", ShelfCount => "Đếm kệ", Return => "Hàng hoàn", Repaired => "Đã xử lý hàng bẩn", Undo => "Hoàn tác", _ => kind,
     };
 }
 
@@ -81,6 +81,67 @@ public static class StockRules
         if (Thousands.IsMatch(s)) s = s.Replace(".", "").Replace(",", "");
         return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && Math.Abs(d) < int.MaxValue ? (int)Math.Round(d) : null;
     }
+
+    /// <summary>Trạng thái đơn TikTok / Salework (Việt, Anh); còn lại theo <see cref="Stage"/>. Lạ thì Unknown, không đoán.</summary>
+    public static SaleStage OtherStage(string? status) => LegacyText.Key(status) switch
+    {
+        "unpaid" or "chuathanhtoan" or "onhold" or "tamgiu" or "toship" or "awaitingshipment" or "awaitingcollection" or "cangui" or "chovanchuyen" or "chogiaohang" or "dangxuly" => SaleStage.InWarehouse,
+        "shipped" or "intransit" or "delivered" or "completed" or "davanchuyen" or "dangvanchuyen" or "dagui" or "dagiao" or "dagiaohang" or "hoantat" or "dahoantat" => SaleStage.Left,
+        "canceled" or "cancelled" or "dahuydon" => SaleStage.Cancelled,
+        _ => Stage(status),
+    };
+
+    private static readonly string[][] OtherColumns =
+    [
+        ["Order ID", "Mã đơn hàng", "Mã đơn", "ID đơn hàng"], ["Order Status", "Trạng thái đơn hàng", "Trạng thái"], ["Quantity", "Số lượng", "SL"],
+        ["Product Name", "Tên sản phẩm trên sàn", "Tên sản phẩm"], ["Variation", "SKU Name", "Tên phân loại trên sàn", "Tên phân loại", "Phân loại"],
+        ["Seller SKU", "Mã sản phẩm Salework", "SKU phân loại"], ["Created Time", "Ngày tạo đơn", "Ngày đặt", "Thời gian tạo đơn"],
+    ];
+
+    /// <summary>Tệp có đủ mã đơn, trạng thái, số lượng, tên sản phẩm và ngày tạo thì đọc được như tệp đơn bán.</summary>
+    public static bool IsOtherSales(IReadOnlyCollection<string> headers) => new[] { 0, 1, 2, 3, 6 }.All(i => OtherColumns[i].Any(headers.Contains));
+
+    /// <summary>
+    /// Đơn bán ngoài Shopee (tệp xuất từ TikTok Shop hoặc Salework). Seller SKU trùng mã phụ thì vào thẳng mã đó; không thì mỗi tên + phân loại là
+    /// một "bài đăng", để ghép mã tự động hoặc gắn tay như bài Shopee.
+    /// </summary>
+    public static (List<StockVariant> Variants, List<SaleLine> Lines, int Skipped) ReadOtherSales(IEnumerable<Dictionary<string, string>> rows, IEnumerable<string> subs)
+    {
+        var bySub = subs.GroupBy(s => s, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var variants = new Dictionary<string, StockVariant>(StringComparer.Ordinal);
+        var map = new Dictionary<(string, string), SaleLine>();
+        var skipped = 0;
+        foreach (var r in rows)
+        {
+            string Get(int i) => OtherColumns[i].Select(h => Cell(r, h)).FirstOrDefault(v => v.Length > 0) ?? "";
+            var (order, product, variation) = (Get(0), ProductNames.Tidy(Get(3)), Get(4));
+            if (order.Length == 0 || ParseInt(Get(2)) is not (> 0 and var qty)) { skipped++; continue; }
+            string id;
+            if (bySub.TryGetValue(Get(5), out var sub)) id = "sku:" + sub;
+            else if (product.Length == 0) { skipped++; continue; }
+            else
+            {
+                var (color, size, premium) = ParseVariation(variation);
+                id = "ngoai:" + Short(LegacyText.Key(product) + "|" + LegacyText.Key(variation));
+                variants[id] = new StockVariant(id, "ngoai:" + Short(LegacyText.Key(product)), product, color, size, premium || IsPremium(product), 0, 0, "");
+            }
+            // trạng thái đưa về chữ của Shopee để sổ, phiếu nhặt và báo sắp hết đọc chung
+            var status = OtherStage(Get(1)) switch { SaleStage.Left => "Đang giao", SaleStage.Cancelled => "Đã hủy", SaleStage.InWarehouse => LegacyText.Key(Get(1)) is "unpaid" or "chuathanhtoan" ? "Chờ thanh toán" : "Chờ lấy hàng", _ => Get(1) };
+            var line = new SaleLine(order, id, qty, status, SheetPipeline.ParseFullDate(Get(6)));
+            map[(order, id)] = map.TryGetValue((order, id), out var old) ? line with { Qty = old.Qty + qty } : line;
+        }
+        return (variants.Values.ToList(), map.Values.ToList(), skipped);
+    }
+
+    private static string Short(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..20];
+
+    /// <summary>Đếm lại một vòng trong bấy nhiêu ngày.</summary>
+    public const int CountEveryDays = 30;
+
+    /// <summary>Loại nên đếm hôm nay: chưa đếm bao giờ trước, rồi tới loại đã quá hạn; trong mỗi nhóm hàng bán chạy trước, rồi đếm lâu nhất trước.</summary>
+    public static List<string> ToCount(IEnumerable<string> variants, IReadOnlyDictionary<string, DateTime> counted, IReadOnlyDictionary<string, int> sold30, DateTime now, int max) =>
+        variants.Where(v => !counted.TryGetValue(v, out var at) || at <= now.AddDays(-CountEveryDays))
+            .OrderBy(v => counted.ContainsKey(v)).ThenByDescending(v => sold30.GetValueOrDefault(v)).ThenBy(v => counted.GetValueOrDefault(v)).Take(max).ToList();
 
     private static string Cell(IReadOnlyDictionary<string, string> row, string name) => row.TryGetValue(name, out var v) ? (v ?? "").Trim() : "";
 

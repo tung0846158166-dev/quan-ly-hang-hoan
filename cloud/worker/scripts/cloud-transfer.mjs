@@ -77,11 +77,11 @@ async function backup(o) {
   const tableRows = {};
   for (const t of TABLES) {
     const rows = [];
-    for (let offset = 0; ; ) {
-      const r = await c.json("GET", `/admin/transfer/export?table=${t}&offset=${offset}&limit=500`);
+    for (let offset = 0, after = ""; ; ) {
+      const r = await c.json("GET", `/admin/transfer/export?table=${t}&offset=${offset}&limit=500&after=${encodeURIComponent(after)}`);
       rows.push(...r.rows);
       if (!r.more) break;
-      offset += r.rows.length;
+      offset += r.rows.length; after = r.next ?? "";
     }
     fs.writeFileSync(path.join(out, "tables", `${t}.json`), JSON.stringify(rows));
     tableRows[t] = rows.length;

@@ -379,8 +379,23 @@ public sealed class T041CloudStatusUiTests
                 lastSync: FixedNow);
             Assert.Equal("Red", vm.CloudVm.QuotaColorKey);
             Assert.True(vm.CloudVm.IsQuotaStop);
-            Assert.Equal("Hết hạn mức hôm nay: thao tác ghi tạm dừng tới 07:00 sáng mai (giờ Việt Nam)", vm.CloudVm.QuotaWarningText);
+            Assert.Equal("Hết hạn mức hôm nay: thao tác ghi tạm dừng tới 07:00 sáng mai (giờ Việt Nam). Đã dùng 99% yêu cầu.", vm.CloudVm.QuotaWarningText);
             Assert.Contains("Hết hạn mức hôm nay: thao tác ghi tạm dừng tới 07:00 sáng mai (giờ Việt Nam)", vm.CloudVm.StatusTooltip);
+        });
+    }
+
+    [Fact]
+    public void Quota_names_the_reads_when_they_are_what_ran_out()
+    {
+        // 27/12/2026: yêu cầu 6%, ghi 19% mà vẫn báo hết, vì lượt đọc 96% không hiện
+        var q = new CloudQuota("2026-12-26", 5954, 100000, 18990, 100000, 4775763, 5000000, "stop");
+        Assert.Equal(96, Math.Round(q.RowsReadPercent));
+        WpfTestHost.Run(() =>
+        {
+            var cloud = new FakeCloudLink(); cloud.Set(CloudState.Connected, quota: q, lastSync: FixedNow); using var main = CreateRig(cloud).Vm; var vm = main.CloudVm;
+            Assert.EndsWith("Đã dùng 96% lượt đọc.", vm.QuotaWarningText);
+            Assert.Contains("(96%)", vm.RowsReadQuotaText);
+            Assert.Contains(vm.RowsReadQuotaText, vm.StatusTooltip);
         });
     }
 

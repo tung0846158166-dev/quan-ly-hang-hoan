@@ -61,7 +61,7 @@ public sealed partial class StockStore
             foreach (var s in page["shelves"] as JsonArray ?? [])
             {
                 var (code, sub) = (s!["code"]!.GetValue<string>(), s["sub"]!.GetValue<string>());
-                if (!known.Contains(sub)) continue;   // số trùng hoặc mã đã có kệ thì giữ của máy tính, lần gửi sau cloud theo
+                if (!known.Contains(sub) || Rows(c, tx, "SELECT 1 FROM stock_docs WHERE kind='unshelve' AND extra LIKE $x LIMIT 1", x => 1, ("$x", $"%\"{code}\"%")).Count > 0) continue;   // đã xóa ở máy này; số trùng hoặc mã đã có kệ thì giữ của máy tính, lần gửi sau cloud theo
                 changed += Exec(c, tx, "INSERT INTO stock_shelves (code, variant_id) SELECT $c,$v WHERE NOT EXISTS (SELECT 1 FROM stock_shelves WHERE code=$c OR variant_id=$v)",
                     ("$c", code), ("$v", SkuPrefix + sub));
             }
@@ -89,6 +89,7 @@ public sealed partial class StockStore
                 Exec(c, tx, "INSERT OR IGNORE INTO stock_cloud VALUES ($k,$o)", ("$k", key), ("$o", (int)outcome));
                 since = Math.Max(since, r["at"]!.GetValue<long>());
             }
+            changed += ApplyDocs(c, tx, page["docs"] as JsonArray);
             SetMeta(c, tx, "cloud_since", since.ToString(System.Globalization.CultureInfo.InvariantCulture));
             return "";
         });

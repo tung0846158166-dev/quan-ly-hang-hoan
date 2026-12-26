@@ -36,4 +36,25 @@ final class CloudStockTests: XCTestCase {
         XCTAssertTrue(s.skus[0].matches("K12"))
         XCTAssertFalse(s.skus[0].matches("quan"))
     }
+
+    // 27/12/2026: tem kệ in từ máy tính và kiểm kê dần
+    func testPrintedShelfLabelsAreFound() {
+        let s = CloudStockSnapshot(json: ["skus": [["sub": "A", "shelfCode": "K-05"], ["sub": "B", "shelfCode": "K-12"]]])
+        XCTAssertEqual(s.find(code: "QLK:K:K-05")?.sub, "A")
+        XCTAssertEqual(s.find(code: "900012")?.sub, "B")
+        XCTAssertEqual(s.find(code: "k-05")?.sub, "A")
+        XCTAssertNil(s.find(code: "900099"))
+        XCTAssertNil(s.find(code: "QLK:B:5"))
+    }
+
+    func testShelvesToCountNeverCountedFirstThenOldest() {
+        let day = 86_400_000, now = 100 * 86_400_000
+        let s = CloudStockSnapshot(json: ["skus": [
+            ["sub": "CU", "shelfCode": "K-01", "countedAt": now - 40 * day], ["sub": "MOI", "shelfCode": "K-02", "countedAt": now - 2 * day],
+            ["sub": "CHUA", "shelfCode": "K-03", "shelf": 1], ["sub": "CHUANHIEU", "shelfCode": "K-04", "shelf": 9], ["sub": "KHONGKE", "shelfCode": ""],
+        ]])
+        XCTAssertEqual(s.shelvesToCount(now: now).map(\.sub), ["CHUANHIEU", "CHUA", "CU"])
+        XCTAssertEqual(s.countProgress(now: now).done, 1)
+        XCTAssertEqual(s.countProgress(now: now).total, 4)
+    }
 }

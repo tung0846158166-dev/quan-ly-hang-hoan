@@ -549,7 +549,24 @@
                                 </ProgressBar.Style>
                             </ProgressBar>
                             <TextBlock Text="{Binding CloudVm.RowsWrittenQuotaText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,3" />
-                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding CloudVm.RowsWrittenPercent, Mode=OneWay}" Height="6"
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding CloudVm.RowsWrittenPercent, Mode=OneWay}" Height="6" Margin="0,0,0,6"
+                                         Background="{DynamicResource SurfaceSubtleBgBrush}" BorderThickness="0">
+                                <ProgressBar.Style>
+                                    <Style TargetType="ProgressBar">
+                                        <Setter Property="Foreground" Value="#16A34A" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CloudVm.QuotaColorKey}" Value="Yellow">
+                                                <Setter Property="Foreground" Value="#D97706" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding CloudVm.QuotaColorKey}" Value="Red">
+                                                <Setter Property="Foreground" Value="#DC2626" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ProgressBar.Style>
+                            </ProgressBar>
+                            <TextBlock Text="{Binding CloudVm.RowsReadQuotaText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,0,0,3" />
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding CloudVm.RowsReadPercent, Mode=OneWay}" Height="6"
                                          Background="{DynamicResource SurfaceSubtleBgBrush}" BorderThickness="0">
                                 <ProgressBar.Style>
                                     <Style TargetType="ProgressBar">

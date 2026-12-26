@@ -354,8 +354,9 @@ public partial class App : Application
                     {
                         var now = DateTime.Now;
                         if (QuanLyHangHoan.Data.Cloud.CloudFullBackup.DoneFor(backupRoot, now) || cloud.Link.Api is not { } api) return;
+                        if (cloud.Link.Quota is { RowsReadPercent: >= 50 }) return;   // để dành lượt đọc cho việc quét; sau 07:00 có hạn mức mới thì sao lưu
                         var r = await QuanLyHangHoan.Data.Cloud.CloudFullBackup.RunAsync(backupRoot, now,
-                            (t, off, ct) => api.TransferExportAsync(t, off, ct), (k, ct) => api.TransferBlobAsync(k, ct), ct => api.TransferCountsAsync(ct));
+                            (t, off, after, ct) => api.TransferExportAsync(t, off, after, ct), (k, ct) => api.TransferBlobAsync(k, ct), ct => api.TransferCountsAsync(ct));
                         _ = Dispatcher.BeginInvoke(() => notifCenter?.Add(NotificationLevel.Info, "backup", "💾 Đã sao lưu cloud về máy",
                             $"{r.Rows:N0} dòng dữ liệu, {r.Photos:N0} tệp ảnh ({r.NewPhotos:N0} ảnh mới) -> {r.Folder}"));
                     }

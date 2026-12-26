@@ -194,7 +194,8 @@ public sealed class StockStoreTests : IDisposable
         Assert.Equal((8, 5, 0, 3), Where());
         _store.CountShelf("1:a", 12, Day0);
         Assert.Equal((12, 12, 0, 0), Where());
-        Assert.Null(_store.CountShelf("1:a", 12, Day0));
+        Assert.NotNull(_store.CountShelf("1:a", 12, Day0));   // 27/12/2026: đếm đúng vẫn ghi phiếu chênh 0 để biết đã đếm
+        Assert.Equal((12, 12, 0, 0), Where());
     }
 
     [Fact]

@@ -124,10 +124,11 @@ final class CloudActionsTests: XCTestCase {
     }
 
     func testQuotaNotes() {
-        func q(_ level: String, _ used: Int) -> CloudQuota {
+        func q(_ level: String, _ used: Int, read: Int = 0) -> CloudQuota {
             CloudQuota(day: "2026-11-26", requestsUsed: 0, requestsLimit: 100_000, rowsWrittenUsed: used, rowsWrittenLimit: 100_000,
-                       rowsReadUsed: 0, rowsReadLimit: 5_000_000, level: level)
+                       rowsReadUsed: read, rowsReadLimit: 5_000_000, level: level)
         }
+        XCTAssertTrue(CloudStatusText.quotaNote(q("stop", 19_000, read: 4_775_763))?.contains("96% lượt đọc") ?? false)
         XCTAssertNil(CloudStatusText.quotaNote(nil))
         XCTAssertNil(CloudStatusText.quotaNote(q("ok", 1000)))
         XCTAssertEqual(CloudStatusText.quotaNote(q("warn", 55_000)), "Sắp hết hạn mức hôm nay (55% lượt ghi).")

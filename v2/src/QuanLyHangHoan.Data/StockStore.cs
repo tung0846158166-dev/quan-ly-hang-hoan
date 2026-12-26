@@ -8,11 +8,12 @@ namespace QuanLyHangHoan.Data;
 
 public sealed record StockImportResult(bool First, int Variants, int NewVariants, int SoldUnits, int SoldOrders, IReadOnlyList<string> UnknownStatuses);
 
-public sealed record StockDoc(string Id, string Kind, DateTime At, string Note, int Variants, int Units, int DamagedUnits, DateTime? UndoneAt)
+public sealed record StockDoc(string Id, string Kind, DateTime At, string Note, int Variants, int Units, int DamagedUnits, DateTime? UndoneAt, string Who = "")
 {
     public string KindText => StockMoveKind.Text(Kind);
+    public string NoteText => Who.Length == 0 ? Note : Note.Length == 0 ? Who : $"{Note} · {Who}";
     public bool CanUndo => UndoneAt is null && Kind is StockMoveKind.In or StockMoveKind.Count or StockMoveKind.Damaged
-        or StockMoveKind.Shelve or StockMoveKind.ShelfCount or StockMoveKind.Return or StockMoveKind.Repaired;
+        or StockMoveKind.Out or StockMoveKind.Shelve or StockMoveKind.ShelfCount or StockMoveKind.Return or StockMoveKind.Repaired;
 }
 
 public sealed record UnknownVariant(string VariantId, string Product, string Label, int ToPick, int Sold30);
@@ -23,6 +24,8 @@ public sealed record StockSnapshot(IReadOnlyList<StockCell> Cells, IReadOnlyList
     public IReadOnlyList<string> SubCodes { get; init; } = [];
     /// <summary>Phân loại Shopee chưa nhận ra mã phụ mà đang có đơn hoặc hàng hoàn: không nằm trong kho, chờ gắn mã.</summary>
     public IReadOnlyList<UnknownVariant> Unknown { get; init; } = [];
+    /// <summary>Lần đếm gần nhất của từng loại (kiểm kê hoặc đếm kệ, trừ phiếu đã hoàn tác).</summary>
+    public IReadOnlyDictionary<string, DateTime> Counted { get; init; } = new Dictionary<string, DateTime>();
     /// <summary>Bao còn hàng, số nhỏ (cũ) trước.</summary>
     public IReadOnlyList<StockBag> Bags { get; init; } = [];
     public IReadOnlyList<StockShelf> Shelves { get; init; } = [];
@@ -66,6 +69,7 @@ public sealed partial class StockStore
         Exec(c, null, SkuTables);
         Exec(c, null, LowTables);
         Exec(c, null, CloudTables);
+        CreateSharedColumns(c);
     }
 
     /// <summary>
@@ -75,6 +79,24 @@ public sealed partial class StockStore
     public StockImportResult Import(IReadOnlyList<StockVariant> variants, IReadOnlyList<SaleLine> sales, DateTime now)
     {
         if (variants.Count == 0) throw new InvalidOperationException("Không đọc được sản phẩm nào, sổ kho giữ nguyên.");
+        return Import(variants, sales, now, hasOpening: true);
+    }
+
+    /// <summary>
+    /// Đơn bán ngoài Shopee (27/12/2026). Tệp này không có số tồn nên không tạo đầu kỳ: chỉ đơn tạo sau ngày mở sổ mới bị trừ, kể cả khi mẫu mới gặp lần đầu.
+    /// </summary>
+    public StockImportResult ImportSales(IReadOnlyList<StockVariant> variants, IReadOnlyList<SaleLine> sales, DateTime now)
+    {
+        if (sales.Count == 0) throw new InvalidOperationException("Tệp không có đơn bán nào đọc được, sổ kho giữ nguyên.");
+        if (SubCodes().Count == 0) throw new InvalidOperationException("Nhập bảng mã SKU trước rồi mới nạp đơn bán ngoài Shopee.");
+        return Import(variants, sales, now, hasOpening: false);
+    }
+
+    /// <summary>Mọi mã phụ trong bảng mã.</summary>
+    public IReadOnlyList<string> SubCodes() { lock (_lock) { using var c = Open(); return Rows(c, null, "SELECT sub FROM stock_skus", r => r.GetString(0)); } }
+
+    private StockImportResult Import(IReadOnlyList<StockVariant> variants, IReadOnlyList<SaleLine> sales, DateTime now, bool hasOpening)
+    {
         lock (_lock)
         {
             using var c = Open();
@@ -104,11 +126,11 @@ public sealed partial class StockStore
                 var stage = StockRules.Stage(s.Status);
                 if (stage == SaleStage.Unknown) unknown.Add(s.Status);
                 var seen = booked.TryGetValue((s.OrderId, s.VariantId), out var state);   // 0 = chưa rời kho, 1 = rời trước khi có sổ, 2 = đã trừ kho
-                if (stage == SaleStage.InWarehouse && fresh.Contains(s.VariantId))
+                if (hasOpening && stage == SaleStage.InWarehouse && fresh.Contains(s.VariantId))
                     pendingFresh[s.VariantId] = pendingFresh.GetValueOrDefault(s.VariantId) + s.Qty;
                 if (stage == SaleStage.Left && state == 0)
                 {
-                    var before = fresh.Contains(s.VariantId) || !seen && (s.CreatedAt is null || s.CreatedAt < baseline);
+                    var before = hasOpening && fresh.Contains(s.VariantId) || !seen && (s.CreatedAt is null || s.CreatedAt < baseline);
                     state = before ? 1 : 2;
                     if (!before) sold.Add((s.VariantId, s.Qty, s.OrderId));
                 }
@@ -139,7 +161,7 @@ public sealed partial class StockStore
     /// <summary>Phiếu nhập / báo hỏng: số cái của từng ô. Kiểm kê: ghi phần chênh giữa số đếm được và số sổ (kể cả chênh 0, để biết đã đếm).</summary>
     public string Post(string kind, IReadOnlyList<StockLine> lines, string note, DateTime now)
     {
-        if (kind is not (StockMoveKind.In or StockMoveKind.Count or StockMoveKind.Damaged)) throw new ArgumentException("Loại phiếu không hợp lệ.", nameof(kind));
+        if (kind is not (StockMoveKind.In or StockMoveKind.Count or StockMoveKind.Damaged or StockMoveKind.Out)) throw new ArgumentException("Loại phiếu không hợp lệ.", nameof(kind));
         if (lines.Count == 0) throw new InvalidOperationException("Phiếu chưa có dòng nào.");
         if (lines.Any(l => l.Qty < 0 || kind != StockMoveKind.Count && l.Qty == 0)) throw new InvalidOperationException("Số lượng phải lớn hơn 0.");
         lock (_lock)
@@ -151,6 +173,10 @@ public sealed partial class StockStore
                 switch (kind)
                 {
                     case StockMoveKind.In: Move(c, tx, doc, l.VariantId, l.Qty, 0, ""); break;
+                    case StockMoveKind.Out:
+                        if (l.Qty > l.OnHand) throw new InvalidOperationException($"Trong kho chỉ còn {l.OnHand} cái, không xuất được {l.Qty}.");
+                        Draw(c, tx, doc, l.VariantId, l.Qty, "", SoldOrder);
+                        break;
                     case StockMoveKind.Damaged:
                         Draw(c, tx, doc, l.VariantId, l.Qty, "", SoldOrder);
                         Move(c, tx, doc, l.VariantId, 0, l.Qty, "");
@@ -173,7 +199,7 @@ public sealed partial class StockStore
         {
             using var c = Open();
             using var tx = c.BeginTransaction();
-            if (Exec(c, tx, "UPDATE stock_docs SET undone_at=$t WHERE id=$d AND undone_at IS NULL AND kind IN ('in','count','damaged','shelve','shelfcount','return','repaired')", ("$t", T(now)), ("$d", docId)) != 1) return false;
+            if (Exec(c, tx, "UPDATE stock_docs SET undone_at=$t WHERE id=$d AND undone_at IS NULL AND kind IN ('in','out','count','damaged','shelve','shelfcount','return','repaired')", ("$t", T(now)), ("$d", docId)) != 1) return false;
             var kind = Rows(c, tx, "SELECT kind FROM stock_docs WHERE id=$d", r => r.GetString(0), ("$d", docId)).Single();
             var undo = NewDoc(c, tx, StockMoveKind.Undo, now, "Hoàn tác phiếu " + StockMoveKind.Text(kind).ToLowerInvariant());
             Exec(c, tx, "INSERT INTO stock_moves (doc_id, variant_id, good, damaged, ref, place) SELECT $u, variant_id, -good, -damaged, $d, place FROM stock_moves WHERE doc_id=$d", ("$u", undo), ("$d", docId));
@@ -252,7 +278,7 @@ public sealed partial class StockStore
             }
             var (queue, held) = SplitReturns(c, matched);
             return new StockSnapshot(cells, unmatched, baseline, Meta(c, null, "last_import") is { } l ? P(l) : null)
-                { SubCodes = codes.Select(x => x.Sub).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(), Unknown = unknown, Bags = places.Bags, Shelves = places.Shelves, ReturnQueue = queue, Held = held };
+                { Counted = LastCounted(c, Unit), SubCodes = codes.Select(x => x.Sub).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(), Unknown = unknown, Bags = places.Bags, Shelves = places.Shelves, ReturnQueue = queue, Held = held };
         }
     }
 
@@ -262,9 +288,9 @@ public sealed partial class StockStore
         {
             using var c = Open();
             return Rows(c, null, $"""
-                SELECT d.id, d.kind, d.at, d.note, COUNT(DISTINCT m.variant_id), COALESCE(SUM(m.good),0), COALESCE(SUM(m.damaged),0), d.undone_at
+                SELECT d.id, d.kind, d.at, d.note, COUNT(DISTINCT m.variant_id), COALESCE(SUM(m.good),0), COALESCE(SUM(m.damaged),0), d.undone_at, d.who
                 FROM stock_docs d LEFT JOIN stock_moves m ON m.doc_id=d.id GROUP BY d.id ORDER BY d.at DESC, d.rowid DESC LIMIT {limit}
-                """, r => new StockDoc(r.GetString(0), r.GetString(1), P(r.GetString(2))!.Value, r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.IsDBNull(7) ? null : P(r.GetString(7))));
+                """, r => new StockDoc(r.GetString(0), r.GetString(1), P(r.GetString(2))!.Value, r.GetString(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6), r.IsDBNull(7) ? null : P(r.GetString(7)), r.GetString(8)));
         }
     }
 
@@ -276,7 +302,7 @@ public sealed partial class StockStore
     private static string NewDoc(SqliteConnection c, SqliteTransaction tx, string kind, DateTime at, string note)
     {
         var id = Guid.NewGuid().ToString("N");
-        Exec(c, tx, "INSERT INTO stock_docs (id, kind, at, note) VALUES ($i,$k,$a,$n)", ("$i", id), ("$k", kind), ("$a", T(at)), ("$n", note));
+        Exec(c, tx, "INSERT INTO stock_docs (id, kind, at, note, who) VALUES ($i,$k,$a,$n,(SELECT COALESCE((SELECT v FROM stock_meta WHERE k='who'),'')))", ("$i", id), ("$k", kind), ("$a", T(at)), ("$n", note));
         return id;
     }
 

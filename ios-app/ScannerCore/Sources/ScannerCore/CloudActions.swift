@@ -205,8 +205,13 @@ public enum CloudStatusText {
     /// Câu hạn mức cho chủ cửa hàng (nil = bình thường).
     public static func quotaNote(_ q: CloudQuota?) -> String? {
         guard let q else { return nil }
-        if q.level == "stop" { return "Hết hạn mức hôm nay: thao tác ghi tạm dừng tới 07:00 sáng mai (giờ Việt Nam)." }
-        if q.level == "warn" { return "Sắp hết hạn mức hôm nay (\(Int(q.rowsWrittenPercent.rounded()))% lượt ghi)." }
+        // nói đúng loại lượt dùng nhiều nhất (27/12/2026: ghi mới 19% nhưng đọc đã 96%)
+        var top = (name: "lượt ghi", pct: q.rowsWrittenPercent)
+        if q.rowsReadPercent > top.pct { top = ("lượt đọc", q.rowsReadPercent) }
+        if q.requestsPercent > top.pct { top = ("yêu cầu", q.requestsPercent) }
+        let used = "\(Int(top.pct.rounded()))% \(top.name)"
+        if q.level == "stop" { return "Hết hạn mức hôm nay (\(used)): thao tác ghi tạm dừng tới 07:00 sáng mai (giờ Việt Nam)." }
+        if q.level == "warn" { return "Sắp hết hạn mức hôm nay (\(used))." }
         return nil
     }
 }

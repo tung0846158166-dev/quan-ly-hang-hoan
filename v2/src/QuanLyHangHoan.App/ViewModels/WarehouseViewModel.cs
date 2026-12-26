@@ -116,7 +116,7 @@ public sealed partial class WarehouseViewModel : ObservableObject
     private readonly Func<DateTime> _now;
     private readonly Action<string> _notify;
     private readonly Dictionary<string, Dictionary<string, string>> _drafts = new()   // loại phiếu -> ô -> chữ đã gõ
-        { [StockMoveKind.In] = new(), [StockMoveKind.Count] = new(), [StockMoveKind.Damaged] = new() };
+        { [StockMoveKind.In] = new(), [StockMoveKind.Count] = new(), [StockMoveKind.Damaged] = new(), [StockMoveKind.Out] = new() };
     private IReadOnlyList<Order> _orders = [];
     private IReadOnlyList<WarehouseModelRow> _all = [];
     private Dictionary<string, StockCell> _cells = new();
@@ -125,7 +125,7 @@ public sealed partial class WarehouseViewModel : ObservableObject
     public WarehouseViewModel(StockStore store, Func<string, Task<string>>? fetchTab, Func<IReadOnlyList<string>> pickFiles, Func<DateTime> now, Action<string> notify, bool isDemo)
     {
         _store = store; _fetchTab = fetchTab; _pickFiles = pickFiles; _now = now; _notify = notify; IsDemoMode = isDemo;
-        Tabs = [new("stock", "Tồn kho"), new(StockMoveKind.In, "Nhập kho"), new("bags", "Bao hàng"), new("shelves", "Kệ hàng"), new("returns", "Hàng hoàn chờ xác nhận"), new("pick", "Nhặt hàng"), new("low", "Sắp hết"), new("unknown", "Chưa nhận ra mã"), new(StockMoveKind.Count, "Kiểm kê"), new(StockMoveKind.Damaged, "Báo hỏng"), new("history", "Lịch sử")];
+        Tabs = [new("stock", "Tồn kho"), new(StockMoveKind.In, "Nhập kho"), new("bags", "Bao hàng"), new("shelves", "Kệ hàng"), new("returns", "Hàng hoàn chờ xác nhận"), new("pick", "Nhặt hàng"), new("low", "Sắp hết"), new("unknown", "Chưa nhận ra mã"), new(StockMoveKind.Count, "Kiểm kê"), new(StockMoveKind.Out, "Xuất kho"), new(StockMoveKind.Damaged, "Báo hỏng"), new("history", "Lịch sử")];
         Filters = [new("active", "Đang có hàng"), new("need", "Cần nhập"), new("idle", "Tồn lâu"), new("diff", "Lệch Shopee"), new("all", "Tất cả")];
         Tabs[0].IsSelected = true; Filters[0].IsSelected = true;
     }
@@ -143,6 +143,7 @@ public sealed partial class WarehouseViewModel : ObservableObject
     {
         foreach (var t in Tabs) t.IsHidden = !value && !BasicTabs.Contains(t.Key);
         Tab = value ? "stock" : "returns";
+        if (!value) CountTodayOnly = false;
         OnPropertyChanged(nameof(ShowFetch));
         OnPropertyChanged(nameof(PlaceText));
         Refresh();
@@ -180,11 +181,12 @@ public sealed partial class WarehouseViewModel : ObservableObject
     public bool HasDraft => IsEntry && (Tab == StockMoveKind.In ? DraftBags.Any(b => b.Entries.Count > 0) : _drafts[Tab].Count > 0);
     /// <summary>Ô đã gõ của tab đang mở; tab Nhập kho là của bao đang chọn.</summary>
     private Dictionary<string, string>? Draft => Tab == StockMoveKind.In ? Bag().Entries : _drafts.GetValueOrDefault(Tab);
-    public string SaveText => Tab switch { StockMoveKind.In => "Lưu phiếu nhập", StockMoveKind.Count => "Lưu kiểm kê", _ => "Lưu báo hỏng" };
+    public string SaveText => Tab switch { StockMoveKind.In => "Lưu phiếu nhập", StockMoveKind.Count => "Lưu kiểm kê", StockMoveKind.Out => "Lưu phiếu xuất", _ => "Lưu báo hỏng" };
     public string EntryHint => Tab switch
     {
         StockMoveKind.In => "Chọn bao ở trên, chọn mẫu bên trái rồi gõ số vào ô màu / size. Một bao có thể có nhiều mẫu.",
         StockMoveKind.Count => "Gõ TỔNG số đếm được (trên kệ, trong bao và chỗ khác), gồm cả hàng của đơn chưa gửi. Ô không đếm thì để trống. Chỉ đếm một kệ thì dùng tab Kệ hàng.",
+        StockMoveKind.Out => "Hàng lấy ra KHÔNG theo đơn trên sàn: bán ngoài, làm mẫu, tặng, trả xưởng. Ghi lý do vào ô ghi chú.",
         StockMoveKind.Damaged => "Gõ số cái bị hỏng. Số này được trừ khỏi hàng bán được và ghi riêng vào hàng hỏng.",
         _ => "",
     };
@@ -256,7 +258,7 @@ public sealed partial class WarehouseViewModel : ObservableObject
             .OrderByDescending(m => m.OutCount > 0).ThenByDescending(m => m.Sold30).ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         IsEmpty = snap.Baseline is null && snap.SubCodes.Count == 0;
         Unmatched = snap.Unmatched;
-        Docs = _store.Docs();
+        Docs = ShowAll ? _store.Docs() : _store.Docs().Select(d => d with { Who = "" }).ToList();
         SummaryText = !ShowAll ? "Quét hàng hoàn như cũ, rồi bấm cho hàng vào kệ ở đây" : IsEmpty ? "Sổ kho chưa có số liệu" : string.Format(Vi, "{0:N0} mẫu, {1:N0} cái trong kho, {2:N0} cái chờ gửi, {3:N0} cái hỏng. Cập nhật {4:HH:mm dd/MM}",
             _all.Count, _all.Sum(m => m.OnHand), _all.Sum(m => m.Pending), _all.Sum(m => m.Damaged), snap.LastImport);
         if (Filter == "active" && _all.Count > 0 && !_all.Any(m => m.IsActive)) Filter = "all";   // chưa nhập / đếm gì thì vẫn thấy danh sách
@@ -351,15 +353,17 @@ public sealed partial class WarehouseViewModel : ObservableObject
         var lines = DraftLines();
         if (lines is null) { Error = "Có ô gõ chưa đúng, chỉ gõ số nguyên."; return; }
         if (lines.Count == 0) { Error = "Phiếu chưa có số nào."; return; }
-        if (Tab == StockMoveKind.Damaged && lines.FirstOrDefault(l => l.Qty > l.OnHand) is { } over)
+        if (Tab == StockMoveKind.Out && Note.Trim().Length == 0) { Error = "Ghi lý do xuất vào ô ghi chú."; return; }
+        if (Tab is StockMoveKind.Damaged or StockMoveKind.Out && lines.FirstOrDefault(l => l.Qty > l.OnHand) is { } over)
         {
-            Error = $"{_cells[over.VariantId].Variant.Label}: báo hỏng {over.Qty} nhưng trong kho chỉ có {over.OnHand}.";
+            Error = $"{_cells[over.VariantId].Variant.Label}: {(Tab == StockMoveKind.Out ? "xuất" : "báo hỏng")} {over.Qty} nhưng trong kho chỉ có {over.OnHand}.";
             return;
         }
         if (!Try(() => _store.Post(Tab, lines, Note, _now()))) return;
         var done = DraftText;
         _drafts[Tab].Clear(); Note = "";
         Refresh();
+        _ = SyncCloudAsync();
         _notify($"Đã lưu. {done}. Nhầm thì vào Lịch sử bấm Hoàn tác.");
     }
 
@@ -413,6 +417,18 @@ public sealed partial class WarehouseViewModel : ObservableObject
         await RunImportAsync(() => Task.Run(() => files.Select(f => (Path.GetFileName(f), File.ReadAllBytes(f))).ToList()));
     }
 
+    /// <summary>Tệp đơn bán của TikTok Shop / Salework (nhiều kiểu tên cột); null = không phải.</summary>
+    private static List<Dictionary<string, string>>? OtherSales(string name, byte[] bytes) =>
+        new[] { new[] { "Order ID", "Order Status" }, ["Mã đơn hàng", "Tên sản phẩm"], ["Mã đơn hàng", "Tên sản phẩm trên sàn"], ["ID đơn hàng", "Tên sản phẩm"] }
+            .Select(h => SpreadsheetReader.ReadTableWith(name, bytes, h)).FirstOrDefault(t => t is { Count: > 0 } && StockRules.IsOtherSales(t[0].Keys));
+
+    /// <summary>Tên người đang làm, ghi vào từng phiếu.</summary>
+    public string Who
+    {
+        get => _store.Who;
+        set { if (value.Trim() == _store.Who) return; Try(() => _store.Who = value); OnPropertyChanged(); }
+    }
+
     private async Task RunImportAsync(Func<Task<List<(string Name, byte[] Bytes)>>> load)
     {
         IsBusy = true; Error = "";
@@ -422,6 +438,12 @@ public sealed partial class WarehouseViewModel : ObservableObject
             var r = await Task.Run(() =>
             {
                 List<Dictionary<string, string>>? Find(string[] headers) => files.Select(f => SpreadsheetReader.ReadTableWith(f.Name, f.Bytes, headers)).FirstOrDefault(t => t is not null);
+                var other = files.Select(f => OtherSales(f.Name, f.Bytes)).FirstOrDefault(t => t is not null);
+                if (other is not null)
+                {
+                    var (variants, lines, _) = StockRules.ReadOtherSales(other, _store.SubCodes());
+                    return _store.ImportSales(variants, lines, _now());
+                }
                 var products = Find(StockRules.ProductHeaders) ?? throw new InvalidOperationException($"Không thấy tab \"{ProductTab}\".");
                 var orders = Find(StockRules.SaleHeaders) ?? throw new InvalidOperationException($"Không thấy tab \"{OrderTab}\".");
                 return _store.Import(StockRules.ReadProducts(products).Variants, StockRules.ReadSales(orders).Lines, _now());

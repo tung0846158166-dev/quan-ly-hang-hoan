@@ -180,8 +180,8 @@ public sealed class CloudApi
     }
 
     // ---- sổ kho
-    public async Task<JsonObject> StockDecisionsAsync(long since, CancellationToken ct = default) =>
-        (await JsonAsync(HttpMethod.Get, $"/stock/decisions?since={since}", null, ct).ConfigureAwait(false)).AsObject();
+    public async Task<JsonObject> StockDecisionsAsync(long since, long docsSince = 0, CancellationToken ct = default) =>
+        (await JsonAsync(HttpMethod.Get, $"/stock/decisions?since={since}&docs={docsSince}", null, ct).ConfigureAwait(false)).AsObject();
 
     public async Task PutStockCatalogAsync(JsonObject body, CancellationToken ct = default) =>
         await JsonAsync(HttpMethod.Put, "/stock/catalog", body, ct).ConfigureAwait(false);
@@ -216,10 +216,11 @@ public sealed class CloudApi
     }
 
     // ---- sao lưu toàn bộ cloud về máy (28/11/2026): chỉ ĐỌC, chỉ chủ cửa hàng
-    public async Task<(JsonArray Rows, bool More)> TransferExportAsync(string table, int offset, CancellationToken ct = default)
+    /// <summary>Một trang của bảng; <paramref name="after"/> = mốc "next" của trang trước (cloud cũ chưa biết mốc thì dùng offset).</summary>
+    public async Task<(JsonArray Rows, bool More, string Next)> TransferExportAsync(string table, int offset, string after = "", CancellationToken ct = default)
     {
-        var n = await JsonAsync(HttpMethod.Get, $"/admin/transfer/export?table={Uri.EscapeDataString(table)}&offset={offset}&limit=500", null, ct).ConfigureAwait(false);
-        return (n["rows"] as JsonArray ?? new JsonArray(), n["more"] is JsonValue v && v.TryGetValue<bool>(out var more) && more);
+        var n = await JsonAsync(HttpMethod.Get, $"/admin/transfer/export?table={Uri.EscapeDataString(table)}&offset={offset}&limit=500&after={Uri.EscapeDataString(after)}", null, ct).ConfigureAwait(false);
+        return (n["rows"] as JsonArray ?? new JsonArray(), n["more"] is JsonValue v && v.TryGetValue<bool>(out var more) && more, n["next"]?.GetValue<string>() ?? "");
     }
 
     public async Task<JsonObject> TransferCountsAsync(CancellationToken ct = default) =>

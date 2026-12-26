@@ -28,7 +28,7 @@ const line = (orderId: string, qty: number, status: string, over: Record<string,
 beforeEach(async () => {
   const s = E.SHOP.get(E.SHOP.idFromName("main"));
   await runInDurableObject(s, (_i: ShopDO, state: DurableObjectState) => {
-    for (const t of ["devices", "pair_codes", "ops_done", "quota", "stock_skus", "stock_map", "stock_moves", "stock_sales", "stock_shelves", "stock_bags", "stock_returns", "stock_aliases", "parcels", "parcel_codes", "audit_log", "scans", "return_watch"])
+    for (const t of ["devices", "pair_codes", "ops_done", "quota", "stock_skus", "stock_map", "stock_moves", "stock_sales", "stock_shelves", "stock_bags", "stock_returns", "stock_aliases", "stock_docs", "parcels", "parcel_codes", "audit_log", "scans", "return_watch"])
       state.storage.sql.exec(`DELETE FROM ${t}`);
     state.storage.sql.exec("DELETE FROM meta WHERE k LIKE 'stock_%'");
   });
@@ -52,6 +52,63 @@ describe("sổ kho trên cloud", () => {
     expect((await op({ type: "shelfRemove", sub: "ALFA_Nau_M", qty: 20 })).ok).toBe(false);
     await op({ type: "shelfRemove", sub: "ALFA_Nau_M", qty: 2 });
     expect(await sku()).toMatchObject({ shelf: 10, bagged: 25 });
+  });
+
+  // 27/12/2026: một sổ chung cho máy tính và điện thoại
+  const doc = (docId: string, over: Record<string, unknown> = {}) => op({ type: "postDoc", docId, kind: "in", at: 1000, note: "xưởng giao", who: "Máy kho",
+    moves: [{ sub: "ALFA_Nau_M", good: 10, damaged: 0, place: "B7", ref: "" }], extra: { bags: [{ no: 7, location: "A-03" }] }, ...over });
+  const docs = async (since = 0) => (await call("GET", "/stock/decisions?since=0&docs=" + since, undefined, owner)).data.docs as any[];
+
+  it("phiếu của máy tính vào sổ chung đúng một lần, kèm bao và vị trí", async () => {
+    await catalog();
+    expect((await doc("pcdoc-0001")).ok).toBe(true);
+    expect((await doc("pcdoc-0001")).already).toBe(true);   // opId khác nhưng cùng số phiếu
+    expect(await sku()).toMatchObject({ bagged: 10, shelf: 0 });
+    expect((await call("GET", "/stock", undefined, owner)).data.bags).toMatchObject([{ no: 7, location: "A-03", lines: [{ sub: "ALFA_Nau_M", qty: 10 }] }]);
+    await doc("pcdoc-0002", { kind: "bagloc", moves: [], extra: { bags: [{ no: 7, location: "C-01" }] } });
+    expect((await call("GET", "/stock", undefined, owner)).data.bags[0].location).toBe("C-01");
+    expect((await op({ type: "receiveBag", lines: [{ sub: "ALFA_Nau_M", qty: 1 }] })).bag).toBe(8);   // số bao không trùng với máy tính
+  });
+
+  it("việc làm trên điện thoại trả về cho máy tính: đủ dòng, có tên máy, chỉ lấy phần mới; hàng hoàn không gửi lặp", async () => {
+    await catalog();
+    await op({ type: "shelfAdd", sub: "ALFA_Nau_M", qty: 5 });
+    await op({ type: "shelfCount", sub: "ALFA_Nau_M", qty: 5 });
+    const all = await docs();
+    expect(all.map((d) => [d.kind, d.who, d.moves.length, d.moves[0].good])).toEqual([["in", "Máy chủ", 1, 5], ["count", "Máy chủ", 1, 0]]);
+    expect(await docs(all[0].seq)).toHaveLength(1);
+    expect((await sku()).countedAt).toBeGreaterThan(0);
+    expect((await sku("BETA_Den_M")).countedAt).toBe(0);
+  });
+
+  it("thao tác cũ trước khi có sổ phiếu vẫn được gửi về máy tính", async () => {
+    await catalog();
+    await runInDurableObject(E.SHOP.get(E.SHOP.idFromName("main")), (_i: ShopDO, state: DurableObjectState) => {
+      state.storage.sql.exec("INSERT INTO stock_moves(doc, kind, sub, good, damaged, place, ref, at) VALUES ('cu:1','in','ALFA_Nau_M',4,0,'K','',500), ('cu:2','return','ALFA_Nau_M',1,0,'K','P1',600)");
+    });
+    expect((await docs()).map((d) => d.id)).toEqual(["cu:1"]);
+  });
+
+  it("xóa kệ ở máy tính thì kệ mất hẳn, số cũ không cấp lại", async () => {
+    await catalog();
+    await op({ type: "addShelf", sub: "ALFA_Nau_M" });
+    await doc("pcdoc-0003", { kind: "unshelve", moves: [], extra: { removed: ["K-01"] } });
+    expect((await call("GET", "/stock/decisions?since=0", undefined, owner)).data.shelves).toEqual([]);
+    expect((await op({ type: "addShelf", sub: "ALFA_Nau_M" })).shelf).toBe("K-02");
+  });
+
+  it("đơn bán chỉ một nơi trừ: máy tính đã trừ thì Sheet không trừ nữa, và ngược lại", async () => {
+    await catalog();
+    await doc("pcdoc-0004", { kind: "sold", moves: [{ sub: "ALFA_Nau_M", good: -2, damaged: 0, place: "", ref: "A" }], extra: {} });
+    expect((await sales([line("A", 2, "Đang giao")])).status).toBe(422);
+    expect(await sku()).toMatchObject({ loose: -2 });
+  });
+
+  it("phiếu sai không ghi gì", async () => {
+    await catalog();
+    for (const bad of [{ kind: "return" }, { moves: [{ sub: "ALFA_Nau_M", good: 1.5, damaged: 0, place: "K", ref: "" }] }, { moves: [{ sub: "ALFA_Nau_M", good: 1, damaged: 0, place: "Z", ref: "" }] }])
+      expect((await doc("pcdoc-bad1", bad)).ok).toBe(false);
+    expect(await docs()).toEqual([]);
   });
 
   it("đơn bán trừ kệ trước, một lần duy nhất; đơn cũ và đơn chưa gửi không trừ", async () => {

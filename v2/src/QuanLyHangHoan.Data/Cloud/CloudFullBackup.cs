@@ -26,16 +26,23 @@ public static class CloudFullBackup
 
     public static string BlobFile(string root, string key) => Path.Combine(root, "blobs", key.Replace("/", "_"));
 
-    /// <summary>Chạy một lần sao lưu. <paramref name="exportPage"/>(bảng, offset) -> (rows, more); <paramref name="getBlob"/>(khóa) -> byte[] hoặc null.</summary>
+    private static async Task<JsonArray?> ReadDoneAsync(string file, CancellationToken ct)
+    {
+        if (!File.Exists(file)) return null;
+        try { return JsonNode.Parse(await File.ReadAllTextAsync(file, ct).ConfigureAwait(false)) as JsonArray; }
+        catch (JsonException) { return null; }   // tệp hỏng: tải lại bảng này
+    }
+
+    /// <summary>Chạy một lần sao lưu. <paramref name="exportPage"/>(bảng, offset, mốc trang trước) -> (rows, more, mốc); <paramref name="getBlob"/>(khóa) -> byte[] hoặc null.</summary>
     public static async Task<Result> RunAsync(string root, DateTime now,
-        Func<string, int, CancellationToken, Task<(JsonArray Rows, bool More)>> exportPage,
+        Func<string, int, string, CancellationToken, Task<(JsonArray Rows, bool More, string Next)>> exportPage,
         Func<string, CancellationToken, Task<byte[]?>> getBlob,
         Func<CancellationToken, Task<JsonObject>> counts,
         CancellationToken ct = default)
     {
         var day = DayFolder(root, now);
         var tmp = day + ".dang-chay";
-        if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+        // bản dở của CÙNG ngày: giữ các bảng đã tải xong, chỉ làm nốt phần còn thiếu (đọc lại từ đầu rất tốn hạn mức cloud)
         Directory.CreateDirectory(Path.Combine(tmp, "tables"));
         Directory.CreateDirectory(Path.Combine(root, "blobs"));
 
@@ -44,15 +51,23 @@ public static class CloudFullBackup
         JsonArray photos = new();
         foreach (var t in Tables)
         {
-            var rows = new JsonArray();
-            for (var offset = 0; ; )
+            var file = Path.Combine(tmp, "tables", t + ".json");
+            var rows = await ReadDoneAsync(file, ct).ConfigureAwait(false);
+            var done = rows is not null;
+            rows ??= new JsonArray();
+            var after = "";
+            for (var offset = 0; !done; )
             {
-                var (page, more) = await exportPage(t, offset, ct).ConfigureAwait(false);
+                (var page, var more, after) = await exportPage(t, offset, after, ct).ConfigureAwait(false);
                 foreach (var r in page.ToList()) { page.Remove(r); rows.Add(r); }
                 offset = rows.Count;
                 if (!more) break;
             }
-            await File.WriteAllTextAsync(Path.Combine(tmp, "tables", t + ".json"), rows.ToJsonString(), ct).ConfigureAwait(false);
+            if (!done)
+            {
+                await File.WriteAllTextAsync(file + ".tmp", rows.ToJsonString(), ct).ConfigureAwait(false);
+                File.Move(file + ".tmp", file, true);
+            }
             tableRows[t] = rows.Count;
             total += rows.Count;
             if (t == "photos") photos = rows;

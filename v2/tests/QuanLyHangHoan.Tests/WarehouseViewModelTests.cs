@@ -227,4 +227,71 @@ public sealed class WarehouseViewModelTests : IDisposable
         vm.ClearSearchCommand.Execute(null);
         Assert.Single(vm.ShelfRows);
     }
+
+    // ---- 27/12/2026: kiểm kê dần, xuất kho, đơn TikTok; tất cả ẩn khi chưa bật đủ tính năng kho
+
+    [Fact]
+    public void Counting_a_shelf_moves_it_out_of_todays_list()
+    {
+        _store.AddShelf("1:1"); _store.AddShelf("1:2");
+        var vm = Vm();
+        vm.OpenTabCommand.Execute("shelves");
+        Assert.Equal("Đã đếm 0/2 kệ trong 30 ngày qua", vm.CountProgress);
+        vm.CountTodayOnly = true;
+        Assert.Equal(2, vm.ShelfRows.Count);
+        vm.SelectedShelf = vm.ShelfRows.First(r => r.Code == "K-01");
+        Assert.Equal("Kệ này chưa đếm lần nào", vm.LastCountText);
+        vm.ShelfCount = "0";
+        vm.SaveShelfCountCommand.Execute(null);
+        Assert.Equal("Đã đếm 1/2 kệ trong 30 ngày qua", vm.CountProgress);
+        Assert.Equal("K-02", Assert.Single(vm.ShelfRows).Code);
+        vm.ShelfScan = "QLK:K:K-01";                     // quét kệ đã đếm vẫn mở được
+        Assert.True(vm.OpenScannedShelf());
+        Assert.Equal("K-01", vm.SelectedShelf!.Code);
+    }
+
+    [Fact]
+    public void Stock_out_needs_a_reason_and_cannot_exceed_what_is_there()
+    {
+        var vm = Vm();
+        vm.OpenTabCommand.Execute("out");
+        Type(vm, "M", "3");
+        vm.SaveDraftCommand.Execute(null);
+        Assert.Contains("lý do", vm.Error);
+        vm.Note = "tặng khách"; Type(vm, "M", "99");
+        vm.SaveDraftCommand.Execute(null);
+        Assert.Contains("chỉ có 10", vm.Error);
+        Type(vm, "M", "3");
+        vm.SaveDraftCommand.Execute(null);
+        Assert.Equal("", vm.Error);
+        Assert.Equal(7, Cell("1:1").OnHand);
+    }
+
+    [Fact]
+    public async Task Tiktok_file_is_recognised_and_staff_name_is_written_on_documents()
+    {
+        _store.SaveSkus([new SkuCode("ALPHA", "ALPHA_Den_M", "Đen", "M", "Áo thử/ ALPHA")], Now);
+        var path = Path.Combine(_folder, "tiktok.csv");
+        File.WriteAllText(path, "Order ID,Order Status,Seller SKU,Product Name,Variation,Quantity,Created Time\nT1,Shipped,,Áo thử/ ALPHA,\"Đen, M\",2,19/12/2026 12:00:00\n");
+        _files.Add(path);
+        var vm = Vm();
+        vm.Who = "Bạn A";
+        await vm.UpdateFromFileCommand.ExecuteAsync(null);
+        Assert.Equal("", vm.Error);
+        var sold = vm.Docs.Single(d => d.Kind == StockMoveKind.Sold);
+        Assert.Equal(-2, sold.Units);
+        Assert.EndsWith("Bạn A", sold.NoteText);
+    }
+
+    [Fact]
+    public void Everything_new_stays_hidden_until_the_full_warehouse_is_switched_on()
+    {
+        var vm = Vm();
+        vm.CountTodayOnly = true;
+        vm.ShowAll = false;
+        Assert.Equal(["shelves", "returns", "history"], vm.Tabs.Where(t => !t.IsHidden).Select(t => t.Key));
+        Assert.False(vm.CountTodayOnly);
+        Assert.All(vm.Docs, d => Assert.Equal("", d.Who));
+        Assert.False(new AppSettings().WarehouseFull);
+    }
 }

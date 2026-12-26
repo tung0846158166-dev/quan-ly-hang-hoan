@@ -119,6 +119,11 @@ public sealed partial class WarehouseViewModel
         var chosen = _returns.Where(r => r.IsChosen).Select(r => r.Item.Key).ToHashSet(StringComparer.Ordinal);
         _returns = snap.ReturnQueue.Select(r => new ReturnRow(r, NameOf(r.VariantId)) { IsChosen = chosen.Contains(r.Key) }).ToList();
         foreach (var row in _returns) row.PropertyChanged += (_, _) => RefreshChosen();
+        var sold = _cells.ToDictionary(x => x.Key, x => x.Value.Sold30, StringComparer.Ordinal);
+        _toCount = StockRules.ToCount(_shelves.Select(s => s.Shelf.VariantId), snap.Counted, sold, _now(), CountPerDay).ToHashSet(StringComparer.Ordinal);
+        _countedRecently = _shelves.Count(s => snap.Counted.TryGetValue(s.Shelf.VariantId, out var at) && at > _now().AddDays(-StockRules.CountEveryDays));
+        OnPropertyChanged(nameof(CountProgress));
+        OnPropertyChanged(nameof(CountTodayText));
         ApplyPlaceSearch();
         HeldRows = snap.Held.Select(h => new HeldRow(h, NameOf(h.VariantId))).ToList();
 
@@ -144,7 +149,7 @@ public sealed partial class WarehouseViewModel
         var keepShelf = SelectedShelf?.Code;
         BagRows = _bags.Where(b => Hit($"bao {b.No} {b.Bag.Location} {b.Contents} {string.Join(" ", b.Bag.Lines.Select(l => FullName(l.VariantId)))}")).ToList();
         SelectedBagRow = BagRows.FirstOrDefault(b => b.No == keepBag) ?? BagRows.FirstOrDefault();
-        ShelfRows = _shelves.Where(r => Hit($"{r.Code} {r.Name} {FullName(r.Shelf.VariantId)}")).ToList();
+        ShelfRows = _shelves.Where(r => (!CountTodayOnly || _toCount.Contains(r.Shelf.VariantId)) && Hit($"{r.Code} {r.Name} {FullName(r.Shelf.VariantId)}")).ToList();
         SelectedShelf = ShelfRows.FirstOrDefault(r => r.Code == keepShelf);
         BuildShelfLines();
         ReturnRows = _returns.Where(r => Hit($"{r.Tracking} {r.Name} {r.Item.Order.OrderId} {FullName(r.Item.VariantId)}")).ToList();
@@ -367,6 +372,7 @@ public sealed partial class WarehouseViewModel
     partial void OnSelectedShelfChanged(ShelfRow? value)
     {
         ShelfCount = "";
+        OnPropertyChanged(nameof(LastCountText));
         DeleteArmed = false;
         var found = value is null || _snapshot is null ? []
             : _snapshot.Bags.SelectMany(b => b.Lines.Where(l => l.VariantId == value.Shelf.VariantId).Select(l => (Bag: b, l.Qty))).ToList();
@@ -386,6 +392,7 @@ public sealed partial class WarehouseViewModel
         if (Qty(ShelfCount) is not { } n) { Error = "Gõ số đếm được trên kệ."; return; }
         if (!Try(() => _store.CountShelf(shelf.Shelf.VariantId, n, _now()))) return;
         Refresh();
+        _ = SyncCloudAsync();
         _notify($"Kệ {shelf.Code} đã ghi {n} cái.");
     }
 
@@ -405,6 +412,19 @@ public sealed partial class WarehouseViewModel
         _notify($"Đã tạo {wanted.Count - had.Count} kệ mới cho {name}." + (had.Count > 0 ? $" {had.Count} loại đã có kệ từ trước." : "") + " Vào tab Kệ hàng để in tem.");
     }
 
+    // ---- kiểm kê dần từng kệ: mỗi ngày vài kệ, hết một vòng trong 30 ngày
+    public const int CountPerDay = 10;
+    private HashSet<string> _toCount = [];
+    private int _countedRecently;
+
+    /// <summary>Chỉ hiện các kệ nên đếm hôm nay.</summary>
+    [ObservableProperty] private bool _countTodayOnly;
+    partial void OnCountTodayOnlyChanged(bool value) => ApplyPlaceSearch();
+
+    public string CountProgress => _shelves.Count == 0 ? "" : string.Format(Vi, "Đã đếm {0:N0}/{1:N0} kệ trong {2} ngày qua", _countedRecently, _shelves.Count, StockRules.CountEveryDays);
+    public string CountTodayText => _toCount.Count == 0 ? "Không có kệ nào cần đếm" : $"Kệ nên đếm hôm nay ({_toCount.Count})";
+    public string LastCountText => SelectedShelf is not { } s || _snapshot is null ? "" : _snapshot.Counted.TryGetValue(s.Shelf.VariantId, out var at) ? $"Đếm lần cuối {at:HH:mm dd/MM/yyyy}" : "Kệ này chưa đếm lần nào";
+
     // ---- quét mã kệ rồi gõ số
     [ObservableProperty] private string _shelfScan = "";
     [ObservableProperty] private string _shelfAdd = "";
@@ -418,7 +438,7 @@ public sealed partial class WarehouseViewModel
         var digits = new string((text.Length == 6 && text[0] == '9' && text.All(char.IsAsciiDigit) ? text[1..] : text.Split(':')[^1]).Where(char.IsAsciiDigit).ToArray());
         var row = int.TryParse(digits, out var no) ? _shelves.FirstOrDefault(r => int.Parse(r.Code[2..]) == no) : null;
         if (row is null) { Error = $"Không có kệ nào mang mã {text}."; return false; }
-        if (!ShelfRows.Contains(row)) SearchText = "";
+        if (!ShelfRows.Contains(row)) { CountTodayOnly = false; SearchText = ""; }
         SelectedShelf = ShelfRows.FirstOrDefault(r => r.Code == row.Code);
         ShelfAdd = "";
         return true;

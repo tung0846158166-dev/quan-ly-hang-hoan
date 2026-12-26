@@ -106,14 +106,21 @@ public sealed partial class StockStore
                     Move(c, tx, doc, l.VariantId, l.Qty, 0, "", "B" + no);
                 }
             }
+            SetExtra(c, tx, doc, "bags", bags.Select((b, i) => (System.Text.Json.Nodes.JsonNode)BagJson(numbers[i], b.Location)));
             return (IReadOnlyList<int>)numbers;
         });
     }
 
-    public void SetBagLocation(int no, string location)
+    public void SetBagLocation(int no, string location, DateTime? now = null)
     {
         if (location.Trim().Length == 0) throw new InvalidOperationException("Chưa ghi vị trí.");
-        Write((c, tx) => Exec(c, tx, "UPDATE stock_bags SET location=$l WHERE no=$n", ("$l", location.Trim().ToUpperInvariant()), ("$n", no)));
+        Write((c, tx) =>
+        {
+            if (Exec(c, tx, "UPDATE stock_bags SET location=$l WHERE no=$n AND location<>$l", ("$l", location.Trim().ToUpperInvariant()), ("$n", no)) == 0) return 0;
+            var doc = NewDoc(c, tx, StockMoveKind.BagLocation, now ?? DateTime.Now, $"Bao {no} chuyển tới {location.Trim().ToUpperInvariant()}");
+            SetExtra(c, tx, doc, "bags", [BagJson(no, location)]);
+            return 1;
+        });
     }
 
     // ---- kệ
@@ -145,6 +152,7 @@ public sealed partial class StockStore
             Move(c, tx, doc, variantId, -qty, 0, codes[0], ShelfPlace);
             Move(c, tx, doc, variantId, qty, 0, codes[0]);
         }
+        SetExtra(c, tx, doc, "removed", codes.Select(x => (System.Text.Json.Nodes.JsonNode)System.Text.Json.Nodes.JsonValue.Create(x)!));
         var used = Math.Max(codes.Max(x => int.Parse(x[2..])), int.TryParse(Meta(c, tx, "last_shelf"), out var last) ? last : 0);
         SetMeta(c, tx, "last_shelf", used.ToString(CultureInfo.InvariantCulture));
         Exec(c, tx, $"DELETE FROM stock_shelves WHERE variant_id IN {SameUnit}", ("$v", variantId));
@@ -200,7 +208,7 @@ public sealed partial class StockStore
         {
             var code = ShelfOf(c, tx, variantId);
             var diff = counted - PlaceQty(c, tx, variantId, ShelfPlace);
-            if (diff == 0) return null;
+            // đếm đúng bằng sổ vẫn ghi phiếu (chênh 0) để biết kệ này đã đếm
             var doc = NewDoc(c, tx, StockMoveKind.ShelfCount, now, $"Kệ {code}: đếm {counted}");
             if (diff > 0 && Math.Min(diff, Math.Max(0, PlaceQty(c, tx, variantId, ""))) is > 0 and var loose)
                 Move(c, tx, doc, variantId, -loose, 0, code);

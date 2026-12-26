@@ -48,6 +48,11 @@ const list = (v: unknown, name: string, max: number): Record<string, unknown>[] 
   return v as Record<string, unknown>[];
 };
 
+/** Loại phiếu máy tính được gửi vào sổ chung. Hàng hoàn đi đường riêng (stock_returns) nên không có ở đây. */
+const POSTED = ["in", "out", "sold", "count", "damaged", "undo", "shelve", "shelfcount", "unshelve", "bagloc"];
+/** Phiếu hàng hoàn: hai bên đã trao đổi qua "returns". */
+const RETURN_KINDS = "'return','repaired','undo-return'";
+
 /** Kệ trước, rồi hàng chưa xếp, sau cùng tới bao. */
 const SHELF = "K";
 const LOOSE = "";
@@ -189,8 +194,9 @@ export class StockLedger {
   }
 
   /** Cho máy tính: những món đã xử lý trên điện thoại (hoặc máy khác) và các mã đã chọn tay. */
-  decisions(since: number): Record<string, unknown> {
+  decisions(since: number, docsSince = 0): Record<string, unknown> {
     return {
+      docs: this.docs(docsSince),
       returns: this.db.all<Row>("SELECT parcel_id, sub, qty, outcome, at FROM stock_returns WHERE at > ? ORDER BY at LIMIT 2000", since)
         .map((r) => ({ parcelId: r.parcel_id, sub: r.sub, qty: Number(r.qty), outcome: OUTCOMES[Number(r.outcome)], at: Number(r.at) })),
       aliases: this.db.all<Row>("SELECT key, sub FROM stock_aliases").map((r) => ({ key: r.key, sub: r.sub })),
@@ -204,6 +210,58 @@ export class StockLedger {
   }
 
   // ---------------------------------------------------------------- phiếu
+  /** Chạy một thao tác và ghi lại phiếu (ai làm, lúc nào) nếu nó có đổi sổ. */
+  record(op: Record<string, unknown>, doc: string, who: string, now: number): Record<string, unknown> {
+    const result = this.apply(op, doc, now);
+    if (op.type === "postDoc") return result;
+    const kind = op.type === "bagLocation" ? "bagloc" : this.db.first<Row>("SELECT kind FROM stock_moves WHERE doc = ? LIMIT 1", doc)?.kind;
+    if (!kind) return result;
+    const bag = op.type === "receiveBag" ? Number(result.bag) : op.type === "bagLocation" ? Number(op.bag) : 0;
+    this.addDoc(doc, op.type === "returnUndo" ? "undo-return" : String(kind), now, optional(op.note), who, bag > 0 ? { bags: [{ no: bag, location: optional(op.location) }] } : {});
+    return result;
+  }
+
+  private addDoc(id: string, kind: string, at: number, note: string, who: string, extra: unknown): void {
+    this.db.run("INSERT OR IGNORE INTO stock_docs(id, kind, at, note, who, extra) VALUES (?, ?, ?, ?, ?, ?)", id, kind, at, note, who, JSON.stringify(extra));
+  }
+
+  /** Các phiếu sau số thứ tự đã biết, để máy tính ghi vào sổ của nó (nhận ra phiếu trùng theo id). */
+  private docs(since: number): Record<string, unknown>[] {
+    if (!this.meta("stock_docs_filled")) {   // việc làm trên điện thoại trước khi có sổ phiếu
+      this.db.run("INSERT OR IGNORE INTO stock_docs(id, kind, at, note, who, extra) SELECT doc, MIN(kind), MIN(at), '', '', '{}' FROM stock_moves WHERE kind NOT IN ('sold','undo','return','repaired') GROUP BY doc ORDER BY MIN(id)");
+      this.setMeta("stock_docs_filled", "1");
+    }
+    return this.db.all<Row>(`SELECT seq, id, kind, at, note, who, extra FROM stock_docs WHERE seq > ? AND kind NOT IN (${RETURN_KINDS}) ORDER BY seq LIMIT 200`, since).map((d) => ({
+      seq: Number(d.seq), id: d.id, kind: d.kind, at: Number(d.at), note: d.note, who: d.who, extra: JSON.parse(String(d.extra)),
+      moves: this.db.all<Row>("SELECT sub, good, damaged, place, ref FROM stock_moves WHERE doc = ? ORDER BY id", d.id as string)
+        .map((m) => ({ sub: m.sub, good: Number(m.good), damaged: Number(m.damaged), place: m.place, ref: m.ref })),
+    }));
+  }
+
+  /** Nhận một phiếu của máy tính. Cùng số phiếu chỉ ghi một lần; dòng nào sai thì từ chối cả phiếu. */
+  private postDoc(op: Record<string, unknown>): Record<string, unknown> {
+    const id = text(op.docId, "docId", 80), kind = text(op.kind, "kind", 20);
+    if (!POSTED.includes(kind)) refuse("Loại phiếu không hợp lệ.");
+    if (this.db.first("SELECT 1 AS x FROM stock_docs WHERE id = ?", id)) return { already: true };
+    if (kind === "sold" && this.db.first("SELECT 1 AS x FROM stock_moves WHERE kind = 'sold' AND doc LIKE 'sale:%' LIMIT 1")) refuse("Đơn bán đã được trừ trên cloud, máy tính không trừ thêm.");
+    const at = typeof op.at === "number" && op.at > 0 ? Math.floor(op.at) : refuse("Phiếu thiếu giờ.");
+    const whole = (v: unknown): number => (typeof v === "number" && Number.isInteger(v) && Math.abs(v) <= 1_000_000 ? v : refuse("Phiếu có số lượng sai."));
+    for (const m of list(op.moves, "moves", 20000)) {
+      const place = typeof m.place === "string" && /^(|K|B[1-9]\d{0,6})$/.test(m.place) ? m.place : refuse("Phiếu có vị trí sai.");
+      this.move(id, kind, text(m.sub, "sub"), whole(m.good), whole(m.damaged), place, optional(m.ref), at);
+    }
+    const extra = (typeof op.extra === "object" && op.extra !== null ? op.extra : {}) as { bags?: unknown; removed?: unknown };
+    for (const b of list(extra.bags ?? [], "bags", 500))
+      this.db.run("INSERT INTO stock_bags(no, location, at) VALUES (?, ?, ?) ON CONFLICT(no) DO UPDATE SET location = excluded.location", count(b.no, "bag"), optional(b.location), at);
+    for (const code of Array.isArray(extra.removed) ? extra.removed : []) {
+      this.db.run("DELETE FROM stock_shelves WHERE code = ?", text(code, "code", 20));
+      this.setMeta("stock_last_shelf", String(Math.max(Number(this.meta("stock_last_shelf") || 0), Number(String(code).slice(2)) || 0)));
+    }
+    if (kind === "sold") this.setMeta("stock_sales_by_pc", "1");
+    this.addDoc(id, kind, at, optional(op.note), optional(op.who), extra);
+    return {};
+  }
+
   private move(doc: string, kind: string, sub: string, good: number, damaged: number, place: string, ref: string, now: number): void {
     this.db.run("INSERT INTO stock_moves(doc, kind, sub, good, damaged, place, ref, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", doc, kind, sub, good, damaged, place, ref, now);
   }
@@ -240,6 +298,7 @@ export class StockLedger {
   sales(body: Record<string, unknown>, now: number): { deducted: number; unknownStatus: string[] } {
     const baseline = Number(this.meta("stock_baseline"));
     if (!baseline) refuse("Chưa có bảng mã trên cloud, chưa trừ được.");
+    if (this.meta("stock_sales_by_pc")) refuse("Đơn bán đang do máy tính trừ, cloud không trừ thêm.");
     const lines = new Map<string, { order: string; variant: string; qty: number; status: string; createdAt: number | null }>();
     for (const l of list(body.lines, "lines", 30000)) {
       const order = text(l.orderId, "orderId"), variant = text(l.variantId, "variantId"), qty = count(l.qty, "qty");
@@ -290,6 +349,7 @@ export class StockLedger {
   /** Một thao tác; người gọi bọc trong giao dịch và lo chuyện opId trùng. */
   apply(op: Record<string, unknown>, doc: string, now: number): Record<string, unknown> {
     switch (op.type) {
+      case "postDoc": return this.postDoc(op);
       case "receiveBag": {
         const lines = list(op.lines, "lines", 200).map((l) => ({ sub: this.requireSku(text(l.sub, "sub")), qty: count(l.qty, "qty") }));
         if (lines.length === 0) refuse("Bao chưa có hàng.");
@@ -411,12 +471,14 @@ export class StockLedger {
       no: Number(b.no), location: String(b.location), at: Number(b.at),
       lines: [...stock].flatMap(([sub, c]) => ((c.bags.get(Number(b.no)) ?? 0) > 0 ? [{ sub, qty: c.bags.get(Number(b.no)) }] : [])),
     }));
+    // lần đếm gần nhất của từng mã (phiếu đếm đã hoàn tác thì không tính)
+    const counted = new Map(this.db.all<Row>("SELECT sub, MAX(at) AS at FROM stock_moves WHERE kind IN ('count','shelfcount') AND doc NOT IN (SELECT ref FROM stock_moves WHERE kind = 'undo') GROUP BY sub").map((r) => [String(r.sub), Number(r.at)]));
     const skus = this.db.all<Row>("SELECT sub, main, color, size, name FROM stock_skus ORDER BY sub").map((s) => {
       const c = stock.get(String(s.sub));
       return {
         sub: s.sub, main: s.main, color: s.color, size: s.size, name: s.name, shelfCode: shelves.get(String(s.sub)) ?? "",
         shelf: c?.shelf ?? 0, loose: c?.loose ?? 0, bagged: c ? [...c.bags.values()].reduce((a, b) => a + b, 0) : 0,
-        damaged: c?.damaged ?? 0, toPick: c?.toPick ?? 0,
+        damaged: c?.damaged ?? 0, toPick: c?.toPick ?? 0, countedAt: counted.get(String(s.sub)) ?? 0,
       };
     });
     return { baseline: Number(this.meta("stock_baseline")), skus, bags };

@@ -40,10 +40,15 @@
         <!-- tên màn + cập nhật -->
         <DockPanel DockPanel.Dock="Top" Margin="24,18,24,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Margin="0,0,14,0" Visibility="{Binding ShowAll, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="Người làm" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{DynamicResource InkPrimaryBrush}" />
+                    <TextBox Text="{Binding Who, UpdateSourceTrigger=LostFocus}" Width="120" Height="32" MaxLength="40" Padding="8,0" FontSize="13.5" VerticalContentAlignment="Center" AutomationProperties.Name="Người làm"
+                             Background="{DynamicResource CardBgBrush}" Foreground="{DynamicResource InkPrimaryBrush}" BorderBrush="{DynamicResource BorderBrushLight}" ToolTip="Tên này được ghi vào mỗi phiếu kho làm ở máy này" />
+                </StackPanel>
                 <Button Content="Nhập bảng mã SKU" Command="{Binding ImportSkusCommand}" Style="{StaticResource FilterPillButtonStyle}" Padding="14,8" Margin="0,0,8,0"
                         ToolTip="Tệp CSV / Excel có các cột Mã SKU chính, Mã phụ, Tên sản phẩm, Màu, Size" />
                 <Button Content="Cập nhật từ file" Command="{Binding UpdateFromFileCommand}" Visibility="{Binding ShowAll, Converter={StaticResource BoolToVis}}" Style="{StaticResource FilterPillButtonStyle}" Padding="14,8" Margin="0,0,8,0"
-                        ToolTip="Dùng khi không lấy được từ Sheet: mở Google Sheet, Tệp, Tải xuống, Microsoft Excel rồi chọn file đó" />
+                        ToolTip="File đơn bán TikTok Shop / Salework để trừ kho, hoặc file tải từ Google Sheet khi không lấy được từ Sheet" />
                 <Button Content="Cập nhật từ Sheet" Command="{Binding UpdateFromSheetCommand}" Style="{StaticResource PrimaryActionButtonStyle}" Padding="14,8" Margin="0"
                         ToolTip="Lấy tồn Shopee và đơn bán mới nhất" Visibility="{Binding ShowFetch, Converter={StaticResource BoolToVis}}" />
             </StackPanel>
@@ -164,7 +169,7 @@
                             <DataGridTextColumn Header="Số loại" Binding="{Binding Variants, StringFormat=N0}" Width="90" />
                             <DataGridTextColumn Header="Hàng tốt" Binding="{Binding Units, StringFormat='+#,0;-#,0;0'}" Width="100" />
                             <DataGridTextColumn Header="Hàng hỏng" Binding="{Binding DamagedUnits, StringFormat='+#,0;-#,0;0'}" Width="110" />
-                            <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="*" />
+                            <DataGridTextColumn Header="Ghi chú" Binding="{Binding NoteText}" Width="*" />
                             <DataGridTemplateColumn Header="" Width="130"><DataGridTemplateColumn.CellTemplate><DataTemplate>
                                 <Grid>
                                     <Button Content="Hoàn tác" Style="{StaticResource FilterPillButtonStyle}" Padding="12,5" Margin="0" HorizontalAlignment="Left" VerticalAlignment="Center" CommandParameter="{Binding}"

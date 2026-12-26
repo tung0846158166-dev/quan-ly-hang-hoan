@@ -571,6 +571,19 @@ describe("bổ sung tên sản phẩm cho kiện thiếu (24/12/2026)", () => {
     expect((await get("p1")).items[0]).toMatchObject({ product: "Áo thun nam" });
   });
 
+  it("chọn mã trong kệ cho món tên cụt (\"Ve\", không màu/size): thay bằng tên + màu + size đúng; chỉ khi món chưa có màu và size; nạp lại file không đổi lại", async () => {
+    await importParcels([parcel("p1", { items: [{ product: "Ve", color: "", size: "", qty: 2, returnedQty: 1 }] })]);
+    const no = await run(phoneA, { type: "setItemInfo", id: "p1", product: "Áo Demo", color: "Nâu", size: "M" });   // không kèm replace: vẫn không ghi đè
+    expect(no.ok).toBe(false);
+    const r = await run(phoneA, { type: "setItemInfo", id: "p1", index: 0, replace: true, product: "Áo Demo", color: "Nâu", size: "M" });
+    expect(r.ok).toBe(true);
+    expect((await get("p1")).items).toEqual([expect.objectContaining({ product: "Áo Demo", color: "Nâu", size: "M", qty: 2, returnedQty: 1 })]);
+    await importParcels([parcel("p1", { items: [{ product: "Ve", color: "", size: "", qty: 2, returnedQty: 1 }] })]);
+    expect((await get("p1")).items[0]).toMatchObject({ product: "Áo Demo", color: "Nâu" });
+    const again = await run(phoneA, { type: "setItemInfo", id: "p1", index: 0, replace: true, product: "Khác", color: "Đỏ", size: "S" });
+    expect(again.ok).toBe(false);   // món đã có màu/size: không ghi đè
+  });
+
   it("KHÔNG ghi đè tên sản phẩm đã có (không xóa/ghi đè dữ liệu cũ)", async () => {
     await importParcels([parcel("p1")]);   // đã có "Áo thun"
     const r = await run(phoneA, { type: "setItemInfo", id: "p1", product: "Tên khác", color: "Đỏ", size: "S" });

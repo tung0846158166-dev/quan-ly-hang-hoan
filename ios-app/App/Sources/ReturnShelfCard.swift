@@ -74,9 +74,9 @@ struct ReturnShelfCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
         .sheet(item: $choosing) { target in
-            SkuPicker(title: target.title) { sub in
+            SkuPicker(title: target.title) { sku in
                 choosing = nil
-                run { await engine.chooseReturnCode(index: target.id, sub: sub) }
+                run { await engine.chooseReturnCode(index: target.id, sku: sku) }
             }
         }
     }
@@ -94,7 +94,7 @@ struct ReturnShelfCard: View {
 /// Chọn mã phụ trong bảng mã (gõ mã, màu hoặc tên để tìm).
 private struct SkuPicker: View {
     let title: String
-    let pick: (String) -> Void
+    let pick: (CloudSku) -> Void
     @EnvironmentObject var engine: SyncEngine
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -104,7 +104,7 @@ private struct SkuPicker: View {
         NavigationStack {
             List(skus.filter { $0.matches(query) }.prefix(200)) { sku in
                 Button {
-                    pick(sku.sub)
+                    pick(sku)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(sku.sub).font(Theme.Typography.code)

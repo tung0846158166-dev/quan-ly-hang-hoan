@@ -418,6 +418,15 @@ struct HistoryView: View {
         }
     }
 
+    /// "Tên sản phẩm · màu · size" của đơn khớp với lượt quét; nil nếu chưa khớp đơn hoặc đơn chưa có tên sản phẩm.
+    private func productText(for it: ScanItem) -> String? {
+        guard let r = store.orderRow(forScan: it) else { return nil }
+        let name = r.n.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        let rest = [r.co, r.sz].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return ([name] + rest).joined(separator: " · ")
+    }
+
     private func row(_ it: ScanItem, isStaleTemp: Bool) -> some View {
         let _ = photoManager.revision
         let color = scanColor(it)
@@ -443,6 +452,14 @@ struct HistoryView: View {
                         .font(Theme.Typography.micro)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                }
+
+                // 26/12/2026: hiện tên sản phẩm của đơn (đơn ngoài sàn nhập tên sau khi quét thì dòng này tự cập nhật khi đồng bộ xong)
+                if let p = productText(for: it) {
+                    Text(p)
+                        .font(Theme.Typography.micro)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
                 HStack(spacing: 5) {

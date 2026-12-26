@@ -851,7 +851,7 @@ describe("gộp cặp Shopee đổi mã đang có (30/11/2026)", () => {
 
 describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
   it("bỏ dòng không SKU trùng dòng có SKU; khác size giữ; chỉ chủ shop", async () => {
-    await importParcels([parcel("q1", { items: [
+    await importParcels([parcel("q1", { platform: "Ngoài sàn", items: [
       { product: "Áo thử", color: "Xanh", size: "M", qty: 1, returnedQty: 0, skuId: "111" },
       { product: "Áo thử", color: "Xanh", size: "M", qty: 1, returnedQty: 0 },
       { product: "Áo thử", color: "Xanh", size: "L", qty: 1, returnedQty: 0 },
@@ -865,7 +865,7 @@ describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
 
   it("dedupeItems gộp cả dòng tên ngắn từ Sheet với tên dài Premium từ Excel (25/12/2026)", async () => {
     const long = "Áo Cardigan Len Tôn Dáng Lavi Studio / LUMI Unisex Nam Nữ - Premium Cao Cấp";
-    await importParcels([parcel("q2", { items: [
+    await importParcels([parcel("q2", { platform: "Ngoài sàn", items: [
       { product: long, color: "Đỏ", size: "L", qty: 1, returnedQty: 1 },
       { product: "LUMI", color: "Đỏ", size: "L", qty: 1, returnedQty: 1 },
     ] })]);
@@ -877,6 +877,54 @@ describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
     expect(p.items).toHaveLength(1);
     expect(p.items[0].product).toBe(long);
     expect(p.items[0].returnedQty).toBe(1);
+  }, 60000);
+
+  it("nạp đơn Shopee có hai dòng cùng một món (tên dài Premium + tên ngắn) chỉ lưu MỘT dòng; gửi lại y hệt vẫn nhận ra là không đổi (26/12/2026)", async () => {
+    const long = "Áo Sweater Nỉ Lông Cáo Lavi Studio / I Love Pet Form Mới Cao Cấp - Premium Cao Cấp";
+    const rows = [parcel("d1", { items: [
+      { product: long, color: "Hồng phấn", size: "M", qty: 1, returnedQty: 1 },
+      { product: "I LOVE PET", color: "Hồng phấn", size: "M", qty: 1, returnedQty: 1 },
+    ] })];
+    expect((await importParcels(rows)).status).toBe(200);
+    const get = async () => ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "d1").parcel;
+    const p = await get();
+    expect(p.items).toHaveLength(1);
+    expect(p.items[0].product).toBe(long);
+    expect(p.items[0].returnedQty).toBe(1);
+    const again = await importParcels(rows);
+    expect(again.data.unchanged).toBe(1);
+  }, 60000);
+
+  it("đơn ngoài sàn có hai dòng giống hệt nhau: nạp đơn KHÔNG gộp (người nhập cố ý) (26/12/2026)", async () => {
+    await importParcels([parcel("d2", { platform: "Ngoài sàn", items: [
+      { product: "Ve", color: "", size: "", qty: 1, returnedQty: 0 },
+      { product: "Ve", color: "", size: "", qty: 1, returnedQty: 0 },
+    ] })]);
+    const p = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "d2").parcel;
+    expect(p.items).toHaveLength(2);
+  }, 60000);
+
+  it("dedupeAllItems quét dọn đơn đã lưu có dòng lặp; chỉ chủ shop; đơn khác không đụng; có nhật ký (26/12/2026)", async () => {
+    const long = "Áo Sweater Nỉ Lông Cáo Lavi Studio / I Love Pet Form Mới Cao Cấp - Premium Cao Cấp";
+    await importParcels([
+      parcel("d3", { platform: "Ngoài sàn", items: [{ product: long, color: "Hồng phấn", size: "M", qty: 1, returnedQty: 1 }, { product: "I LOVE PET", color: "Hồng phấn", size: "M", qty: 1, returnedQty: 1 }] }),
+      parcel("d4", { items: [{ product: "Áo A", color: "Đen", size: "M", qty: 1, returnedQty: 0 }, { product: "Áo B", color: "Đen", size: "M", qty: 1, returnedQty: 0 }] }),
+    ]);
+    const s: any = await stub();
+    await (runInDurableObject as any)(s, (_i: any, state: DurableObjectState) => {   // giả lập đơn cũ lưu từ trước khi có bộ gộp lúc nạp
+      state.storage.sql.exec("UPDATE parcels SET data = json_set(data, '$.platform', 'Shopee') WHERE id = 'd3'");
+    });
+    const sweep = (token = owner) => call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "dedupeAllItems" }] }, token);
+    expect((await sweep(phoneA)).data.results[0].ok).toBe(false);
+    const r = await sweep();
+    expect(r.data.results[0].ok).toBe(true);
+    expect(r.data.results[0].result.merged).toBe(1);
+    const all = (await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[];
+    const get = (id: string) => all.find((c) => c.type === "parcel" && c.parcel.id === id).parcel;
+    const fresh = ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).find((c) => c.type === "parcel" && c.parcel.id === "d3").parcel;
+    expect(fresh.items).toHaveLength(1);
+    expect(fresh.items[0].product).toBe(long);
+    expect(get("d4").items).toHaveLength(2);   // hai áo khác nhau: giữ nguyên
   }, 60000);
 
   it("import/fill chỉ điền màu/size cho đơn hủy ĐÃ CÓ và chưa có phân loại; không tạo đơn, không đè, không đổi trạng thái (26/12/2026)", async () => {

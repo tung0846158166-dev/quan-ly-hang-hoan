@@ -671,16 +671,22 @@ export class ShopDO extends DurableObject<Env> {
             return true;
           });
           // 25/12/2026: gộp tiếp các dòng cùng món do hai nguồn ghi khác nhau (tên ngắn từ Sheet + tên dài Premium từ Excel...) bằng bộ gộp chung của lõi
-          const merged = mergeDuplicateItems(p.items.map((i) => ({ product: i.product, color: i.color, size: i.size, qty: i.qty, returnedQty: i.returnedQty, sku: i.sku ?? null, skuId: i.skuId ?? null, importPrices: null })));
-          if (merged.length < p.items.length) {
-            p.items = merged.map((i) => {
-              const it: Parcel["items"][number] = { product: i.product, color: i.color, size: i.size, qty: i.qty, returnedQty: i.returnedQty };
-              if (i.sku) it.sku = i.sku;
-              if (i.skuId) it.skuId = i.skuId;
-              return it;
-            });
-          }
+          mergeSameProductItems(p, true);
         });
+      }
+      case "dedupeAllItems": {
+        // QUÉT DỌN MỘT LẦN (chủ dự án 26/12/2026): đơn đã lưu từ trước có hai dòng cùng một món (vd. "I LOVE PET" + tên dài Premium) -> gộp, ghi nhật ký trước/sau từng đơn. Chỉ chủ cửa hàng.
+        this.requireOwner(dev);
+        let merged = 0;
+        for (const r of this.db.all<Row>("SELECT id FROM parcels WHERE json_array_length(json_extract(data, '$.items')) >= 2")) {
+          const p = this.need(String(r.id));
+          const before = JSON.parse(JSON.stringify(p)) as Parcel;
+          if (!mergeSameProductItems(p)) continue;
+          this.writeParcel(p);
+          this.audit(dev.deviceId, "dedupeItems", p.id, diffOf(before, p, "before"), diffOf(before, p, "after"));
+          merged++;
+        }
+        return { merged };
       }
       case "absorb": {
         // GỘP BẢN TRÙNG (chủ dự án 30/11/2026): chỉ chủ cửa hàng. `id` = bản ĐÃ NHẬN giữ lại, `from` = bản chưa nhận thừa CÙNG mã vận đơn.
@@ -962,7 +968,9 @@ export class ShopDO extends DurableObject<Env> {
       const v = parseParcel(raw);
       if (!v.ok) { rejected.push({ id: typeof (raw as { id?: unknown })?.id === "string" ? (raw as { id: string }).id : "", reason: v.reason }); continue; }
       const given = typeof (raw as { hash?: unknown }).hash === "string" ? (raw as { hash: string }).hash : "";
-      prepared.push({ p: v.parcel, hash: given || (await sha256Hex(canonical(v.parcel))) });
+      const hash = given || (await sha256Hex(canonical(v.parcel)));   // băm của dữ liệu GỐC gửi lên (để nhận ra lần gửi lại y hệt)
+      mergeSameProductItems(v.parcel);   // 26/12/2026: một món ghi hai kiểu tên thì chỉ lưu một dòng
+      prepared.push({ p: v.parcel, hash });
     }
 
     let added = 0, updated = 0, unchanged = 0, watchAdded = 0, watchFixed = 0;
@@ -1619,6 +1627,23 @@ function unionCodes(a: string[] | undefined, b: string[] | undefined): string[] 
 }
 
 /** Trường do người dùng sửa trên cloud không bị nhập đè (cloud/API.md mục 7). */
+/**
+ * Gộp các dòng sản phẩm thực chất là MỘT món (tên ngắn từ Sheet + tên dài Premium từ Excel, dòng có SKU + dòng không SKU...) bằng bộ gộp chung của lõi.
+ * Đơn ngoài sàn bỏ qua (dòng do người nhập, có thể giống hệt nhau mà vẫn là 2 cái); `anyPlatform` dùng cho lệnh dọn tay. Trả true nếu có đổi.
+ */
+function mergeSameProductItems(p: Parcel, anyPlatform = false): boolean {
+  if (p.items.length < 2 || (!anyPlatform && isOffPlatform(p.platform))) return false;
+  const merged = mergeDuplicateItems(p.items.map((i) => ({ product: i.product, color: i.color, size: i.size, qty: i.qty, returnedQty: i.returnedQty, sku: i.sku ?? null, skuId: i.skuId ?? null, importPrices: null })));
+  if (merged.length >= p.items.length) return false;
+  p.items = merged.map((i) => {
+    const it: Parcel["items"][number] = { product: i.product, color: i.color, size: i.size, qty: i.qty, returnedQty: i.returnedQty };
+    if (i.sku) it.sku = i.sku;
+    if (i.skuId) it.skuId = i.skuId;
+    return it;
+  });
+  return true;
+}
+
 function mergeImport(existing: Parcel, incoming: Parcel, edited: ReadonlySet<string> = new Set(), userSetStatus = false): Parcel {
   const m: Parcel = { ...incoming };
   const cancelReady = cancelledNowTracked(existing, incoming, userSetStatus);

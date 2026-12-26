@@ -89,6 +89,27 @@ describe("sổ kho trên cloud", () => {
     expect(await items("V2")).toEqual([expect.objectContaining({ product: "Áo Cũ", color: "Đỏ", size: "L" })]);
   });
 
+  it("đơn 2+ sản phẩm tên cụt: mỗi món chọn mã riêng, dòng giống hệt nhau đổi cùng lúc, món khác không bị đụng", async () => {
+    await catalog();
+    await call("POST", "/import", { source: "sheet", signature: "s3", parcels: [
+      { id: "M1", orderId: "O-M1", track: "TRKM1", platform: "Ngoài sàn", orderType: "Đổi hàng", status: "Chưa trả", price: 1, items: [
+        { product: "Ve", color: "", size: "", qty: 1, returnedQty: 0 },
+        { product: "Ve", color: "", size: "", qty: 1, returnedQty: 0 },
+        { product: "Dh", color: "", size: "", qty: 1, returnedQty: 0 },
+      ] },
+    ] }, undefined, { "X-Import-Key": "test-import-key" });
+    const items = async () => (await call("GET", "/sync?since=0", undefined, owner)).data.changes.map((c: any) => c.parcel).find((p: any) => p.id === "M1").items;
+    const view = () => call("GET", "/stock/return?parcelId=M1", undefined, owner).then((r) => r.data);
+    expect((await op({ type: "setAlias", parcelId: "M1", index: 0, sub: "BETA_Den_M" })).ok).toBe(true);
+    expect((await items()).map((i: any) => [i.product, i.color, i.size])).toEqual([["Áo Demo/ BETA", "Đen", "M"], ["Áo Demo/ BETA", "Đen", "M"], ["Dh", "", ""]]);
+    expect((await view()).unknown.map((u: any) => u.index)).toEqual([2]);   // chỉ còn món "Dh" chờ chọn
+    expect((await op({ type: "setAlias", parcelId: "M1", index: 2, sub: "ALFA_Nau_M" })).ok).toBe(true);
+    expect((await items()).map((i: any) => [i.product, i.color])).toEqual([["Áo Demo/ BETA", "Đen"], ["Áo Demo/ BETA", "Đen"], ["Áo Demo/ ALFA", "Nâu"]]);
+    const v = await view();
+    expect(v.unknown).toEqual([]);
+    expect(v.lines.map((l: any) => [l.sub, l.qty]).sort()).toEqual([["ALFA_Nau_M", 1], ["BETA_Den_M", 2]]);
+  });
+
   it("quét kiện khi máy tính tắt: cloud nhận mã, vào kệ một lần, hàng hỏng không lên kệ", async () => {
     await catalog();
     const parcel = (id: string, items: unknown[]) => ({ id, orderId: "O-" + id, track: "TRK" + id, platform: "TikTok", orderType: "Trả hàng", status: "Chưa trả", price: 1, items });

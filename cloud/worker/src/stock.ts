@@ -132,6 +132,27 @@ export class StockLedger {
     });
   }
 
+  private itemKey(p: Record<string, unknown>, index: number): string | null {
+    const items = (Array.isArray(p.items) ? p.items : []) as ItemIn[];
+    const it = items[index];
+    if (!it) return null;
+    return aliasKey(String(p.orderId ?? ""), { product: String(it.product ?? ""), color: String(it.color ?? ""), size: String(it.size ?? ""), sku: String(it.sku ?? "") });
+  }
+
+  /** Các món (chỉ số) của kiện cùng khóa ghép mã với món `index` (đơn có 2+ dòng giống hệt nhau chọn mã một lần là cả hai). */
+  sameKeyIndexes(parcelId: string, index: number): number[] {
+    const p = this.parcel(parcelId);
+    const k = this.itemKey(p, index);
+    if (k === null) return [];
+    return ((p.items as unknown[]) ?? []).map((_, i) => i).filter((i) => this.itemKey(p, i) === k);
+  }
+
+  /** Sau khi đổi chữ trên đơn: gắn lại mã đã chọn vào khóa MỚI của món để không mất khớp mã. */
+  pinAlias(parcelId: string, index: number, sub: string): void {
+    const k = this.itemKey(this.parcel(parcelId), index);
+    if (k !== null) this.setAlias(k, sub);
+  }
+
   /** Điện thoại hỏi sau khi quét: kiện này gồm mã gì, đã vào kho chưa. Gộp theo mã như máy tính. */
   returnOf(parcelId: string): Record<string, unknown> {
     const p = this.parcel(parcelId);

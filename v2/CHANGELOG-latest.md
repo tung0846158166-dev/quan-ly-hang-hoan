@@ -1,4 +1,3 @@
-Bản 2.7.3 — hết dòng sản phẩm bị đếm thừa:
-- Đơn Shopee có dòng tên dài "Premium" từ file Excel và dòng tên ngắn (ví dụ "LUMI", "DELAX") từ Google Sheet cùng màu, cùng size: gộp thành MỘT sản phẩm, giữ tên dài và số đã hoàn. Trước đây hiện "Tổng 2 cái" dù chỉ hoàn 1.
-- Bản thường và bản Premium cùng mẫu, mã ngắn khác màu/size, hoặc khác mẫu vẫn là các dòng riêng.
-- Trên cloud đã dọn 245 kiện có dòng thừa kiểu này.
+Bản 2.7.4 — chuyển tab trong Hàng hoàn mượt hơn:
+- Đổi tab Đang về / Chờ nhận / Đã nhận / Tất cả không còn dựng lại cả bảng: bảng tái dùng các dòng đã có. Đo trên dữ liệu giả cỡ 5.600 đơn: từ khoảng 415 ms xuống khoảng 150 ms mỗi lần đổi.
+- Kho hàng và Cài đặt chưa đổi (còn đơ nhẹ khi mở lần đầu).

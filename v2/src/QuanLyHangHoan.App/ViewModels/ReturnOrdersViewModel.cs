@@ -64,7 +64,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public void SetPageVisible(bool visible)
     {
         _pageVisible = visible;
-        if (visible && _pendingVisible is { } p) { _pendingVisible = null; VisibleOrders = p; }
+        if (visible && _pendingVisible is { } p) { _pendingVisible = null; ShowRows(p); }
     }
 
     private readonly IReturnOrderProvider _provider;
@@ -269,8 +269,20 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public string AlertRuleDescription =>
         $"Vàng > {AlertThresholds.YellowHours:0}h • Đỏ > {AlertThresholds.RedHours:0}h kể từ lúc hàng về chưa xử lý";
 
-    [ObservableProperty]
-    private IReadOnlyList<ReturnOrderRowViewModel> _visibleOrders = Array.Empty<ReturnOrderRowViewModel>();
+    // 26/12/2026: GIỮ MỘT danh sách cố định cho bảng và chỉ thay từng dòng bên trong (Replace/Add/Remove).
+    // Trước đây mỗi lần đổi tab/trang là một danh sách mới => DataGrid dựng lại toàn bộ dòng (~0,3 giây đơ); nay nó tái dùng các dòng đã dựng.
+    private readonly System.Collections.ObjectModel.ObservableCollection<ReturnOrderRowViewModel> _window = [];
+    public IReadOnlyList<ReturnOrderRowViewModel> VisibleOrders => _window;
+
+    private void ShowRows(IReadOnlyList<ReturnOrderRowViewModel> page)
+    {
+        OnPropertyChanging(nameof(VisibleOrders));
+        var n = Math.Min(_window.Count, page.Count);
+        for (var i = 0; i < n; i++) if (!ReferenceEquals(_window[i], page[i])) _window[i] = page[i];
+        while (_window.Count > page.Count) _window.RemoveAt(_window.Count - 1);
+        for (var i = n; i < page.Count; i++) _window.Add(page[i]);
+        OnPropertyChanged(nameof(VisibleOrders));
+    }
 
     [ObservableProperty]
     private ReturnOrderRowViewModel? _selectedRow;
@@ -1297,7 +1309,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         var page = _filtered.Count <= PageSize ? _filtered : _filtered.Skip(skip).Take(PageSize).ToList();
         if (!SameRows(page, _pendingVisible ?? VisibleOrders))
         {
-            if (_pageVisible) { _pendingVisible = null; VisibleOrders = page; }
+            if (_pageVisible) { _pendingVisible = null; ShowRows(page); }
             else _pendingVisible = page;
         }
         else ResetScrollOnNextVisibleChange = false;

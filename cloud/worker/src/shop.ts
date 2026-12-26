@@ -17,12 +17,12 @@ import type { Env } from "./index";
 
 const DAY_MS = 86_400_000;
 const LIMITS = { requests: 100_000, rowsWritten: 100_000, rowsRead: 5_000_000 };
-/** Đổi khi SCHEMA/nâng cấp lược đồ đổi: lần khởi động sau sẽ chạy lại migrate(). */
-const SCHEMA_VERSION = "2026-11-26.5-stock";
+/** Tự đổi theo nội dung SCHEMA (khỏi quên tăng số khi thêm bảng). Đổi thêm phần chữ khi chỉ sửa migrate(). */
+const SCHEMA_VERSION = "2026-12-27." + [...SCHEMA].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261).toString(36);
 
-/** Lỗi Cloudflare khi hết lượt ghi Durable Object (gói miễn phí). */
+/** Lỗi Cloudflare khi hết lượt ghi HOẶC lượt đọc Durable Object (gói miễn phí). */
 export function isWriteQuotaError(e: unknown): boolean {
-  return /Exceeded allowed rows written/i.test(String((e as { message?: unknown })?.message ?? e));
+  return /Exceeded allowed rows (written|read)/i.test(String((e as { message?: unknown })?.message ?? e));
 }
 const VALID_STATUS = new Set<string>(Object.values(ReceiveStatus));
 const EDITABLE_CELLS = new Set(["complaintStatus", "complaintNote", "platformStatus", "carrier", "shipDate", "returnDate", "recvDate", "returnedAt", "deadline", "orderType", "price", "note", "userNote", "watchlistReason"]);
@@ -68,6 +68,7 @@ export class ShopDO extends DurableObject<Env> {
   private pendingReq = 0;
   /** Ngày (UTC) Cloudflare đã chặn ghi vì hết lượt gói miễn phí: cả ngày đó coi như "stop". */
   private hardStopDay = "";
+  private schemaReady = false;
   private lastFlush = Date.now();
   private flushedWritten = 0;
   private flushedRead = 0;
@@ -75,19 +76,23 @@ export class ShopDO extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = new Db(ctx.storage.sql);
-    ctx.blockConcurrencyWhile(async () => {
+    ctx.blockConcurrencyWhile(async () => this.ensureSchema());
+    // Ping/pong tự động, không đánh thức Durable Object (tiết kiệm yêu cầu).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
+  }
+
+  /** Tạo / nâng cấp bảng. Bị khóa hạn mức thì để sang ngày mới thử lại (gọi ở mỗi yêu cầu cho tới khi xong). */
+  private ensureSchema(): void {
+      if (this.schemaReady || this.hardStopDay === this.dayKey()) return;
       // Chỉ chạy lệnh tạo bảng khi phiên bản lược đồ đổi: CREATE ... IF NOT EXISTS vẫn bị Cloudflare tính là GHI, nên khi hết lượt ghi
       // trong ngày mà chạy mỗi lần khởi động thì MỌI yêu cầu (kể cả đọc) đều lỗi. Lỗi ở đây không được làm sập cả Durable Object.
       try {
-        if (this.schemaVersion() === SCHEMA_VERSION) return;
-        this.migrate();
+        if (this.schemaVersion() !== SCHEMA_VERSION) this.migrate();
+        this.schemaReady = true;
       } catch (e) {
         if (isWriteQuotaError(e)) this.hardStopDay = this.dayKey();
         else console.error("khởi tạo lược đồ lỗi", e);
       }
-    });
-    // Ping/pong tự động, không đánh thức Durable Object (tiết kiệm yêu cầu).
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
   }
 
   private schemaVersion(): string {
@@ -119,6 +124,7 @@ export class ShopDO extends DurableObject<Env> {
     const path = url.pathname.replace(/^\/v1/, "") || "/";
     try {
       await this.prime(req, url);
+      this.ensureSchema();
       const res = await this.route(req, url, path);
       this.countRequest();
       return res;
@@ -129,7 +135,7 @@ export class ShopDO extends DurableObject<Env> {
         // Cloudflare hết lượt ghi gói miễn phí trong ngày: chặn MỌI truy vấn (kể cả SELECT) tới 00:00 UTC. Báo 429 để máy khách dừng và thử lại sau.
         this.hardStopDay = this.dayKey();
         console.warn("chặn ghi", path, (e as Error)?.stack);
-        return errorResponse(new ApiError(429, "quota_exceeded", "Cloud tạm khóa tới 07:00 sáng (giờ Việt Nam): đã hết lượt ghi trong ngày của gói miễn phí. Dữ liệu không mất."));
+        return errorResponse(new ApiError(429, "quota_exceeded", "Cloud tạm khóa tới 07:00 sáng (giờ Việt Nam): đã hết lượt đọc hoặc ghi trong ngày của gói miễn phí. Dữ liệu không mất."));
       }
       console.error("lỗi không mong đợi", e);
       return json({ error: { code: "internal", message: "Lỗi máy chủ, thử lại sau." } }, 500);

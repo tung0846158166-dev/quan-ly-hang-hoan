@@ -302,6 +302,36 @@ describe("hết lượt ghi của Cloudflare (gói miễn phí)", () => {
   });
 });
 
+describe("hết lượt ĐỌC và nâng cấp bảng (27/12/2026)", () => {
+  it("hết lượt đọc thì báo rõ hết hạn mức, không báo 'Lỗi máy chủ'", async () => {
+    const s: any = await stub();
+    await (runInDurableObject as any)(s, (inst: any) => {
+      inst.__origAll = inst.db.all.bind(inst.db);
+      inst.db.all = () => { throw new Error("Exceeded allowed rows read in Durable Objects free tier."); };
+    });
+    const r = await call("GET", "/me", undefined, phoneA);
+    await (runInDurableObject as any)(s, (inst: any) => { inst.db.all = inst.__origAll; inst.hardStopDay = "2000-01-01"; });
+    expect(r.status).toBe(429);
+    expect(r.data.error).toMatchObject({ code: "quota_exceeded" });
+    expect(r.data.error.message).toContain("07:00");
+    expect((await call("GET", "/me", undefined, phoneA)).status).toBe(200);
+  });
+
+  it("cloud đang chạy bản cũ: bảng mới được tạo, kể cả khi lúc khởi động đang bị khóa hạn mức", async () => {
+    const s: any = await stub();
+    await (runInDurableObject as any)(s, (inst: any, state: DurableObjectState) => {
+      state.storage.sql.exec("DROP TABLE stock_docs");
+      state.storage.sql.exec("UPDATE meta SET v = '2026-11-26.5-stock' WHERE k = 'schema'");   // số phiên bản đang nằm trên cloud thật
+      inst.schemaReady = false; inst.hardStopDay = new Date().toISOString().slice(0, 10);        // khởi động lúc bị khóa
+    });
+    expect((await call("GET", "/me", undefined, owner)).status).toBe(200);                       // còn khóa: vẫn đọc được, chưa đụng tới bảng
+    await (runInDurableObject as any)(s, (inst: any) => { inst.hardStopDay = "2000-01-01"; });   // sang ngày mới
+    const r = await call("GET", "/stock/decisions?since=0", undefined, owner);
+    expect(r.status).toBe(200);
+    expect(Array.isArray(r.data.docs)).toBe(true);
+  });
+});
+
 describe("hạn mức và thời gian thực", () => {
   it("đếm yêu cầu và hàng ghi trong ngày, mức 'ok' khi dùng ít", async () => {
     await importParcels([parcel("p1"), parcel("p2")]);

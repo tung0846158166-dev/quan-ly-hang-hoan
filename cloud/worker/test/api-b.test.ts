@@ -2,7 +2,7 @@
 // Tách khỏi api.test.ts: vitest-pool-workers bọc lại lớp Durable Object thêm một lớp Proxy mỗi lần dựng; chạy quá ~90 test trong một tệp thì tràn ngăn xếp (RangeError). Mỗi tệp một môi trường riêng nên không bị.
 import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Env } from "../src/index";
+import worker, { type Env } from "../src/index";
 import type { ShopDO } from "../src/shop";
 
 const E = env as unknown as Env;
@@ -315,6 +315,14 @@ describe("hết lượt ĐỌC và nâng cấp bảng (27/12/2026)", () => {
     expect(r.data.error).toMatchObject({ code: "quota_exceeded" });
     expect(r.data.error.message).toContain("07:00");
     expect((await call("GET", "/me", undefined, phoneA)).status).toBe(200);
+  });
+
+  it("Cloudflare chặn ngay từ cửa vì hết hạn mức: vẫn trả câu báo rõ, lỗi khác thì không che", async () => {
+    const door = (message: string) => ({ SHOP: { idFromName: () => "x", get: () => ({ fetch: async () => { throw new Error(message); } }) } }) as unknown as Env;
+    const r = await worker.fetch(new Request(BASE + "/me"), door("Exceeded allowed rows read or written in Durable Objects free tier."));
+    expect(r.status).toBe(429);
+    expect(((await r.json()) as any).error).toMatchObject({ code: "quota_exceeded" });
+    await expect(worker.fetch(new Request(BASE + "/me"), door("lỗi khác"))).rejects.toThrow("lỗi khác");
   });
 
   it("cloud đang chạy bản cũ: bảng mới được tạo, kể cả khi lúc khởi động đang bị khóa hạn mức", async () => {

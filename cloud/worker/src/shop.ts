@@ -20,6 +20,7 @@ const LIMITS = { requests: 100_000, rowsWritten: 100_000, rowsRead: 5_000_000 };
 /** Tự đổi theo nội dung SCHEMA (khỏi quên tăng số khi thêm bảng). Đổi thêm phần chữ khi chỉ sửa migrate(). */
 const SCHEMA_VERSION = "2026-12-27." + [...SCHEMA].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261).toString(36);
 
+export const QUOTA_LOCKED = "Cloud tạm khóa tới 07:00 sáng (giờ Việt Nam): đã hết lượt đọc hoặc ghi trong ngày của gói miễn phí. Dữ liệu không mất.";
 /** Lỗi Cloudflare khi hết lượt ghi HOẶC lượt đọc Durable Object (gói miễn phí). */
 export function isWriteQuotaError(e: unknown): boolean {
   return /Exceeded allowed rows (written|read)/i.test(String((e as { message?: unknown })?.message ?? e));
@@ -135,7 +136,7 @@ export class ShopDO extends DurableObject<Env> {
         // Cloudflare hết lượt ghi gói miễn phí trong ngày: chặn MỌI truy vấn (kể cả SELECT) tới 00:00 UTC. Báo 429 để máy khách dừng và thử lại sau.
         this.hardStopDay = this.dayKey();
         console.warn("chặn ghi", path, (e as Error)?.stack);
-        return errorResponse(new ApiError(429, "quota_exceeded", "Cloud tạm khóa tới 07:00 sáng (giờ Việt Nam): đã hết lượt đọc hoặc ghi trong ngày của gói miễn phí. Dữ liệu không mất."));
+        return errorResponse(new ApiError(429, "quota_exceeded", QUOTA_LOCKED));
       }
       console.error("lỗi không mong đợi", e);
       return json({ error: { code: "internal", message: "Lỗi máy chủ, thử lại sau." } }, 500);

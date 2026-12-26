@@ -1,4 +1,4 @@
-import { ShopDO } from "./shop";
+import { isWriteQuotaError, QUOTA_LOCKED, ShopDO } from "./shop";
 
 export { ShopDO };
 
@@ -60,7 +60,13 @@ export default {
         "Access-Control-Max-Age": "86400",
       } });
     }
-    const res = await shop(env).fetch(req);
+    let res: Response;
+    try { res = await shop(env).fetch(req); }
+    catch (e) {
+      // hết hạn mức ngày: Cloudflare chặn cả Durable Object, lỗi văng ra tận đây (27/12/2026)
+      if (!isWriteQuotaError(e)) throw e;
+      res = Response.json({ error: { code: "quota_exceeded", message: QUOTA_LOCKED } }, { status: 429 });
+    }
     return origin ? withCors(res, origin) : res;
   },
 

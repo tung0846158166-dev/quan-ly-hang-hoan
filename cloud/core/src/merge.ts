@@ -213,7 +213,24 @@ const PREMIUM_WORDS = /\s*[-–—]?\s*(cotton\s+)?premium(\s+cao\s+c[aấ]p)?\s
 const isPremiumText = (s: string | null | undefined) => (s ?? "").toLowerCase().includes("premium");
 const stripPremium = (s: string | null | undefined) => (s ?? "").replace(PREMIUM_WORDS, " ").split(/\s+/).filter((w) => w.length > 0).join(" ");
 
-export function dedupeItems(items: MItem[]): MItem[] {
+const SCAN_PLACEHOLDER = /^(Chưa rõ sản phẩm|Sản phẩm mới)/i;
+
+/** 27/12/2026: bỏ dòng tạm lúc quét khi đã biết hàng thật, và dòng tổng "(+n)" khi các dòng chi tiết đã đủ số cái (= ItemMerge.DropExtra). */
+function dropExtra(items: MItem[]): MItem[] {
+  const bare = (i: MItem) => !i.color && !i.size && !skuOf(i);
+  const real = (i: MItem) => !!i.product && !SCAN_PLACEHOLDER.test(i.product);
+  let kept = items.some(real) ? items.filter((i) => !(bare(i) && SCAN_PLACEHOLDER.test(i.product))) : items;
+  const total = kept.find((i) => bare(i) && /\(\+\d+\)\s*$/.test(i.product));
+  if (total && kept.length > 1) {
+    const rest = kept.filter((i) => i !== total), sum = (f: (i: MItem) => number) => rest.reduce((s, i) => s + f(i), 0);
+    const n = Number(/\(\+(\d+)\)\s*$/.exec(total.product)![1]) + 1;
+    if (sum((i) => (i.qty > 0 ? i.qty : 1)) === n && sum((i) => i.returnedQty) >= total.returnedQty) kept = rest;
+  }
+  return kept.length === items.length ? items : kept;
+}
+
+export function dedupeItems(all: MItem[]): MItem[] {
+  const items = dropExtra(all);
   if (items.length < 2) return items;
   const info: Info[] = items.map((it) => {
     const color = nm(stripPremium(it.color)), size = nm(stripPremium(it.size));
@@ -224,7 +241,8 @@ export function dedupeItems(items: MItem[]): MItem[] {
   // 30/11/2026 (= ItemMerge.cs): dòng CÓ SKU + dòng KHÔNG SKU cùng tên/màu/size là MỘT sản phẩm (trước đây thành 2 dòng, đếm thừa); cả hai có SKU thì so SKU
   // 25/12/2026: script Sheet rút tên thành mã mẫu ("LUMI") và bỏ chữ Premium; file Excel ghi tên dài kèm Premium. Dòng thường mà tên là mã NGẮN nằm trong tên dài của dòng Premium là cùng một món (trước đây thành 2 dòng, đếm thừa).
   // Tên bản thường và bản Premium giống hệt nhau (sau khi bỏ chữ Premium) vẫn là 2 dòng.
-  const shortOf = (s: Info, l: Info) => !s.premium && l.premium && s.name.length > 0 && s.name.length < l.name.length && (" " + l.name + " ").includes(" " + s.name + " ");
+  const shortOf = (s: Info, l: Info) => !s.premium && l.premium && s.name.length > 0 && s.name.length < l.name.length && ((" " + l.name + " ").includes(" " + s.name + " ")
+    || (s.name.length >= 20 && l.name.startsWith(s.name) && l.name[s.name.length] !== " "));   // tên bị sàn cắt cụt giữa chữ
   const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku
     : ((a.premium === b.premium && compat(a.name, b.name)) || shortOf(a, b) || shortOf(b, a)) && a.color === b.color && a.size === b.size;
   for (const x of [...info.filter((i) => i.hasVariant), ...info.filter((i) => !i.hasVariant)]) {

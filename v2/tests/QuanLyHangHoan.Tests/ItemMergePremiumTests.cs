@@ -47,4 +47,21 @@ public sealed class ItemMergePremiumTests
         Assert.Equal(2, ItemMerge.Dedupe([I(Long, "Đỏ", "L"), I("LUMI", "Xanh", "L")]).Count);
         Assert.Equal(2, ItemMerge.Dedupe([I(Long, "Đỏ", "L"), I("DELAX", "Đỏ", "L")]).Count);
     }
+
+    // 27/12/2026: ba kiểu dòng thừa còn sót (giống cloud/core/test/dedupe-leftover.test.ts)
+    private static OrderItem Line(string product, string color = "", string size = "", int qty = 1, int returned = 0) => new() { Product = product, Color = color, Size = size, Qty = qty, ReturnedQty = returned };
+
+    [Fact]
+    public void Truncated_name_total_line_and_scan_placeholder_are_not_extra_products()
+    {
+        const string full = "Áo Hoodie Zip Trơn Vải 2 Da Chống Nắng Form Rộng - Premium Cao Cấp";
+        Assert.Equal((full, 1), ItemMerge.Dedupe([Line(full, "Nâu", "M"), Line("Áo Hoodie Zip Trơn Vải 2 Da Ch", "Nâu", "M", 1, 1)]).Select(i => (i.Product, i.ReturnedQty)).Single());
+        Assert.Equal(2, ItemMerge.Dedupe([Line(full, "Nâu", "M"), Line("Áo Hoodie Zip Trơn Vải 2 Da Ch", "Đen", "M")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([Line(full, "Nâu", "M"), Line("Áo Hoodie Zip Trơn Vải 2 Da Chống Nắng Form Rộng", "Nâu", "M")]).Count);
+        Assert.Equal(["Quần/ ALTIC", "Áo/ STRIPES"], ItemMerge.Dedupe([Line("Quần/ ALTIC (+1)", qty: 2, returned: 2), Line("Quần/ ALTIC", returned: 1), Line("Áo/ STRIPES", returned: 1)]).Select(i => i.Product));
+        Assert.Equal(2, ItemMerge.Dedupe([Line("Quần/ ALTIC (+2)", qty: 3), Line("Áo/ STRIPES", "Đen", "M")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([Line("Quần/ ALTIC (+1)", qty: 2, returned: 2), Line("Áo/ STRIPES", "Đen", "M", 2)]).Count);
+        Assert.Equal("SMOOTH", ItemMerge.Dedupe([Line("Chưa rõ sản phẩm (hàng đã về, chưa có đơn)"), Line("SMOOTH", "Xám", "M")]).Single().Product);
+        Assert.Equal(2, ItemMerge.Dedupe([Line("Sản phẩm mới (Quét điện thoại)"), Line("MILES", "Nâu", "L"), Line("MILES", "Nâu", "M")]).Count);
+    }
 }

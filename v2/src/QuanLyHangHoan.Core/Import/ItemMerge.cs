@@ -41,8 +41,27 @@ public static class ItemMerge
         ImportPrices = i.ImportPrices is null ? null : new(i.ImportPrices),
     };
 
-    public static List<OrderItem> Dedupe(List<OrderItem> items)
+    private static readonly Regex Placeholder = new("^(Chưa rõ sản phẩm|Sản phẩm mới)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex PlusMore = new(@"\(\+(\d+)\)\s*$");
+
+    /// <summary>27/12/2026: bỏ dòng tạm lúc quét khi đã biết hàng thật, và dòng tổng "(+n)" khi các dòng chi tiết đã đủ số cái (= dropExtra của cloud).</summary>
+    private static List<OrderItem> DropExtra(List<OrderItem> items)
     {
+        static bool Bare(OrderItem i) => string.IsNullOrEmpty(i.Color) && string.IsNullOrEmpty(i.Size) && SkuOf(i).Length == 0;
+        var kept = items.Any(i => !string.IsNullOrEmpty(i.Product) && !Placeholder.IsMatch(i.Product))
+            ? items.Where(i => !(Bare(i) && Placeholder.IsMatch(i.Product ?? ""))).ToList() : items;
+        if (kept.Count > 1 && kept.FirstOrDefault(i => Bare(i) && PlusMore.IsMatch(i.Product ?? "")) is { } total)
+        {
+            var rest = kept.Where(i => !ReferenceEquals(i, total)).ToList();
+            var n = int.TryParse(PlusMore.Match(total.Product).Groups[1].Value, out var more) ? more + 1 : -1;
+            if (rest.Sum(i => i.Qty > 0 ? i.Qty : 1) == n && rest.Sum(i => i.ReturnedQty) >= total.ReturnedQty) kept = rest;
+        }
+        return kept.Count == items.Count ? items : kept;
+    }
+
+    public static List<OrderItem> Dedupe(List<OrderItem> all)
+    {
+        var items = DropExtra(all);
         if (items.Count < 2) return items;
         var info = items.Select(it => new Info
         {
@@ -54,7 +73,8 @@ public static class ItemMerge
         // Cả hai cùng có SKU thì vẫn so SKU (khách mua 2 mẫu khác SKU giữ 2 dòng).
         // 25/12/2026: script Sheet rút tên thành mã mẫu ("LUMI") và bỏ chữ Premium; file Excel ghi tên dài kèm Premium. Dòng thường mà tên là mã NGẮN nằm trong tên dài của dòng Premium là cùng một món.
         // Tên bản thường và bản Premium giống hệt nhau (sau khi bỏ chữ Premium) vẫn là 2 dòng.
-        static bool ShortOf(Info s, Info l) => !s.Premium && l.Premium && s.Name.Length > 0 && s.Name.Length < l.Name.Length && (" " + l.Name + " ").Contains(" " + s.Name + " ");
+        static bool ShortOf(Info s, Info l) => !s.Premium && l.Premium && s.Name.Length > 0 && s.Name.Length < l.Name.Length && ((" " + l.Name + " ").Contains(" " + s.Name + " ")
+            || s.Name.Length >= 20 && l.Name.StartsWith(s.Name, StringComparison.Ordinal) && l.Name[s.Name.Length] != ' ');   // tên bị sàn cắt cụt giữa chữ
         bool Same(Info a, Info b) => (a.Sku.Length > 0 && b.Sku.Length > 0) ? a.Sku == b.Sku
             : ((a.Premium == b.Premium && Compat(a.Name, b.Name)) || ShortOf(a, b) || ShortOf(b, a)) && a.Color == b.Color && a.Size == b.Size;
 

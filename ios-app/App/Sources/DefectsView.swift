@@ -34,9 +34,8 @@ struct DefectsView: View {
             .padding(.horizontal, 14)
             .padding(.top, 6)
 
-            let dirty = list.filter { $0.df == "Bẩn" }.count
-            Text(list.isEmpty ? "Chưa có đơn bẩn / rách. Mở một đơn → thẻ \"Hàng bẩn / rách\" → Đánh dấu."
-                              : "\(list.count) đơn • Bẩn \(dirty) • Rách \(list.count - dirty)")
+            Text(list.isEmpty ? "Chưa có đơn có vấn đề. Quét kiện xong, mở ra thấy sai thì bấm \"Hàng có vấn đề\"."
+                              : DefectReport.countsText(list))
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
@@ -52,15 +51,13 @@ struct DefectsView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
                     .swipeActions(edge: .trailing) {
                         Button("Bỏ") { engine.sendDefect(r, value: "") }.tint(.gray)
-                        Button(r.df == "Rách" ? "Bẩn" : "Rách") { engine.sendDefect(r, value: r.df == "Rách" ? "Bẩn" : "Rách") }
-                            .tint(r.df == "Rách" ? Theme.warning : Theme.danger)
                     }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
         }
         .background(Theme.pageBackground.ignoresSafeArea())
-        .navigationTitle("Hàng bẩn / rách")
+        .navigationTitle("Hàng có vấn đề")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -78,7 +75,7 @@ struct DefectsView: View {
                 let found = DefectReport.rows(rows, from: from, to: to)
                 guard !found.isEmpty else { return (found, nil) }
                 let f = DateFormatter(); f.dateFormat = "dd-MM-yyyy"
-                let name = "hang-ban-rach-\(label.lowercased().replacingOccurrences(of: " ", with: "-"))-\(f.string(from: Date())).csv"
+                let name = "hang-co-van-de-\(label.lowercased().replacingOccurrences(of: " ", with: "-"))-\(f.string(from: Date())).csv"
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
                 return (found, (try? DefectReport.csv(DefectReport.summary(found)).write(to: url, options: .atomic)) != nil ? url : nil)
             }.value
@@ -91,7 +88,7 @@ struct DefectsView: View {
     private func line(_ r: OrderRow) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                StatusPill(text: r.df, color: r.df == "Rách" ? Theme.danger : Theme.warning)
+                StatusPill(text: r.df, color: r.df == "Bẩn" ? Theme.warning : Theme.danger)
                 Text(r.o.isEmpty ? r.c : r.o).font(.subheadline.bold()).lineLimit(1)
                 Spacer()
                 Text(String(r.dfa.prefix(16))).font(.caption2).foregroundStyle(.secondary)

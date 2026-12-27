@@ -661,10 +661,10 @@ export class ShopDO extends DurableObject<Env> {
         p.isWatchlist = op.on === true;
         p.watchlistReason = p.isWatchlist ? this.text(op.reason, 500) : "";
       });
-      // hàng BẨN / RÁCH (08/12/2026): đánh dấu cả đơn để xuất cho kế toán trừ kho; "" = bỏ đánh dấu
+      // hàng CÓ VẤN ĐỀ (bẩn / rách 08/12/2026; sai / thiếu / túi rỗng 27/12/2026): đánh dấu cả đơn để xuất cho kế toán trừ kho; "" = bỏ đánh dấu
       case "setDefect": {
         const v = this.text(op.value, 20).trim();
-        if (v && !DEFECTS.has(v)) return fail(422, "invalid", "Chỉ chọn Bẩn hoặc Rách.");
+        if (v && !DEFECTS.has(v)) return fail(422, "invalid", "Chỉ chọn Sai hàng, Thiếu hàng, Rách, Bẩn hoặc Túi rỗng.");
         return this.opMutate(op, dev, "setDefect", (p) => {
           if (!v) { delete p.extra.defect; delete p.extra.defectAt; return; }
           if (p.extra.defect !== v || !p.extra.defectAt) p.extra.defectAt = vnTime(Date.now());
@@ -1371,7 +1371,7 @@ export class ShopDO extends DurableObject<Env> {
     if (!parcel) return fail(404, "not_found", "Không tìm thấy kiện.");
     const existing = this.db.first<Row>("SELECT device_id, parcel_id FROM photos WHERE photo_id = ?", photoId);
     if (existing && existing.parcel_id !== parcelId) return fail(409, "conflict", "Mã ảnh đã thuộc kiện khác.");
-    if (complaint && !parcel.complaintStatus) return fail(409, "conflict", "Đơn này chưa khiếu nại.");
+    if (complaint && !parcel.complaintStatus && !parcel.extra?.defect) return fail(409, "conflict", "Đơn này chưa khiếu nại hoặc chưa đánh dấu có vấn đề.");
     if (!existing && !legacy && !complaint) {
       const scan = this.db.first<Row>(
         "SELECT at FROM scans WHERE parcel_id = ? AND device_id = ? AND outcome IN ('received','alreadyReceived') ORDER BY at DESC LIMIT 1", parcelId, dev.deviceId);

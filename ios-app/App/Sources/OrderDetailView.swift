@@ -19,6 +19,8 @@ struct DetailView: View {
     @State private var showNoteSheet = false
     @State private var shelfBusy = false
     @State private var shelfMessage: String?
+    @State private var showProblem = false
+    @State private var draftCopied = false
     @State private var showComplaintNote = false
     @State private var complaintNoteDraft = ""
     @State private var askRemoveComplaint = false
@@ -173,6 +175,7 @@ struct DetailView: View {
             .sheet(isPresented: $showStatusSheet) {
                 statusPickerSheet
             }
+            .sheet(isPresented: $showProblem, onDismiss: { cloudPhotosReload += 1 }) { ProblemSheet(row: live) }
             .sheet(isPresented: $showCameraPicker) {
                 CameraPhotoPicker { img in
                     Task {
@@ -1273,35 +1276,28 @@ struct DetailView: View {
         if ok > 0 { cloudPhotosReload += 1 }
     }
 
-    // MARK: - Thẻ "Hàng bẩn / rách" (chủ dự án 08/12/2026): đánh dấu cả đơn, máy tính xuất cho kế toán trừ kho
+    // MARK: - Thẻ "Hàng có vấn đề" (27/12/2026, thay thẻ bẩn / rách 08/12/2026)
     private var defectCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                SectionTitleRow(title: "Hàng bẩn / rách", icon: "exclamationmark.triangle.fill", iconColor: Theme.warning)
+                SectionTitleRow(title: "Hàng có vấn đề", icon: "exclamationmark.triangle.fill", iconColor: Theme.warning)
                 Spacer()
                 if engine.cloudActive {
-                    Menu {
-                        ForEach(CloudOps.defects, id: \.self) { v in
-                            Button(v) { Haptics.tap(); engine.sendDefect(live, value: v) }.disabled(v == live.df)
-                        }
-                        if !live.df.isEmpty {
-                            Divider()
-                            Button("Bỏ đánh dấu", role: .destructive) { engine.sendDefect(live, value: "") }
-                        }
-                    } label: {
-                        Text(live.df.isEmpty ? "Đánh dấu" : "Đổi")
-                            .font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(Theme.warning.opacity(0.15)).foregroundColor(Theme.warning).clipShape(Capsule())
-                    }
+                    Button(live.df.isEmpty ? "Báo lỗi" : "Sửa / thêm ảnh") { Haptics.tap(); showProblem = true }
+                        .font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 6)
+                        .background(Theme.danger.opacity(0.12)).foregroundColor(Theme.danger).clipShape(Capsule())
+                        .buttonStyle(.plain)
                 }
             }
             if live.df.isEmpty {
-                Text("Hàng hoàn về bị bẩn hoặc rách thì đánh dấu ở đây; máy tính xuất danh sách cho kế toán trừ kho.")
+                Text("Mở kiện thấy sai hàng, thiếu, rách, bẩn hoặc túi rỗng thì bấm Báo lỗi. Kiện bình thường không cần bấm.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 6) {
-                    StatusPill(text: live.df, color: live.df == "Rách" ? Theme.danger : Theme.warning)
+                    StatusPill(text: live.df, color: live.df == "Bẩn" ? Theme.warning : Theme.danger)
                     if !live.dfa.isEmpty { Text("từ \(live.dfa)").font(.caption2).foregroundStyle(.secondary) }
+                    Spacer()
+                    if engine.cloudActive { Button("Bỏ đánh dấu") { Haptics.tap(); engine.sendDefect(live, value: "") }.font(.caption).buttonStyle(.borderless) }
                 }
             }
         }
@@ -1407,6 +1403,21 @@ struct DetailView: View {
             } else {
                 Text(engine.cloudActive ? "Chưa khiếu nại. Bấm \"Khiếu nại\" để bắt đầu (trạng thái Đang xử lý)." : "Khiếu nại cần kết nối cloud.")
                     .font(.footnote).foregroundStyle(.secondary)
+                if ClaimWindow.needs(live) {
+                    Text("Hạn khiếu nại (2 ngày từ lúc hàng về): \(ClaimWindow.leftText(live, now: nowMs))")
+                        .font(.footnote.bold()).foregroundColor(ClaimWindow.isOpen(live, now: nowMs) ? Theme.danger : .secondary)
+                }
+            }
+            if live.isComplaint || !live.df.isEmpty || ClaimWindow.needs(live) {
+                Button {
+                    Haptics.tap()
+                    UIPasteboard.general.string = ComplaintDraft.text(live)
+                    draftCopied = true
+                } label: {
+                    Label(draftCopied ? "Đã chép, dán lên sàn" : "Chép nội dung khiếu nại", systemImage: draftCopied ? "checkmark" : "doc.on.doc")
+                        .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered).tint(Theme.purple)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

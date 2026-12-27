@@ -17,6 +17,9 @@ struct ScanView: View {
     @State private var zoom: CGFloat = 1
     @State private var detail: ScanItem?
     @State private var orderRow: OrderRow?
+    @State private var problemRow: OrderRow?
+    /// Đang mở chi tiết đơn / màn báo lỗi: camera quét nghỉ để nhường camera chụp ảnh và không quét nhầm kiện đang mở.
+    private var sheetNeedsCamera: Bool { orderRow != nil || problemRow != nil }
     @EnvironmentObject var store: SnapshotStore
     @State private var showBannerCard = false
     @State private var showHistory = false
@@ -47,7 +50,7 @@ struct ScanView: View {
     @MainActor
     private func syncCameraLifecycle() {
         if scenePhase != .active { wentBackground = true }
-        let shouldRun = isVisible && scenePhase != .background && router.tab == NotificationRouter.scanTab
+        let shouldRun = isVisible && !sheetNeedsCamera && scenePhase != .background && router.tab == NotificationRouter.scanTab
         // đang chuyển trạng thái (.inactive) sau khi xuống nền: chờ .active mới bật, bật sớm iOS hay từ chối
         if shouldRun && wentBackground && scenePhase != .active { return }
         if shouldRun {
@@ -83,6 +86,7 @@ struct ScanView: View {
                     VStack(spacing: Theme.cardSpacing) {
                         topHeader
                         cameraSection(height: camHeight)
+                        problemBar
                         if let card = engine.returnCard {
                             ReturnShelfCard(view: card)
                         }
@@ -140,6 +144,8 @@ struct ScanView: View {
         .sheet(isPresented: $showHistory) { HistoryView() }
         // 25/12/2026: bỏ viền màu nhấp nháy quanh màn hình sau mỗi lần quét (chủ dự án yêu cầu); kết quả vẫn báo bằng thẻ, tiếng bíp và rung
         .sheet(item: $orderRow) { DetailView(row: $0) }
+        .sheet(item: $problemRow) { ProblemSheet(row: $0) }
+        .onChange(of: sheetNeedsCamera) { _ in syncCameraLifecycle() }
         .onAppear {
             if engine.mode != .returnScan { engine.mode = .returnScan }
             if scanGunMode { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { manualFocused = true } }
@@ -155,7 +161,7 @@ struct ScanView: View {
         .onChange(of: scenePhase) { _ in syncCameraLifecycle() }
         // 29/11/2026: canh gác — đang ở màn quét, app đang mở, người dùng không tự dừng mà camera tắt hoặc treo (không có hình) thì tự bật lại
         .onReceive(watchdog) { _ in
-            guard isVisible, scenePhase == .active, router.tab == NotificationRouter.scanTab, !userPaused, !camera.denied else { return }
+            guard isVisible, !sheetNeedsCamera, scenePhase == .active, router.tab == NotificationRouter.scanTab, !userPaused, !camera.denied else { return }
             if camera.restReason != nil && !camera.restBySystem { return }   // nghỉ vì lâu không quét / máy nóng: chờ chạm
             if !camera.running { camera.start() }
             else if camera.isStalled { camera.restart() }
@@ -502,6 +508,32 @@ struct ScanView: View {
             }
         }
         .card(padding: 8, radius: Theme.cardRadius)
+    }
+
+    // MARK: - Mở kiện thấy có vấn đề (27/12/2026): nút cho kiện vừa quét (kể cả quét lại kiện đã nhận). Kiện bình thường không phải bấm gì.
+    @ViewBuilder private var problemBar: some View {
+        if engine.cloudActive, let it = engine.items.first(where: { $0.kind == .returnScan }),
+           it.status == .success || it.status == .duplicate, Int(Date().timeIntervalSince1970 * 1000) - it.time < 30 * 60_000 {
+            Button {
+                Haptics.tap()
+                if let r = store.orderRow(forScan: it) { problemRow = r }
+                else { engine.banner = Banner(code: it.code, text: "Chưa mở được đơn này, thử lại sau vài giây", color: Theme.warning) }
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                    Text("Hàng có vấn đề").font(Theme.Typography.secondaryBold)
+                    Spacer(minLength: 4)
+                    Text("Kiện …" + it.code.suffix(6)).font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
+                }
+                .foregroundColor(Theme.danger)
+                .padding(.horizontal, 12)
+                .frame(minHeight: Theme.minTapTarget)
+                .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Báo sai hàng, thiếu hàng, rách, bẩn hoặc túi rỗng cho kiện vừa quét")
+        }
     }
 
     // MARK: - Quét gần đây (gọn, không bị che)

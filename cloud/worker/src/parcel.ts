@@ -56,8 +56,8 @@ export function copyComplaint(from: Parcel | null | undefined, to: Parcel): void
   }
 }
 
-/** Hàng bẩn / rách (08/12/2026). */
-export const DEFECTS = new Set(["Bẩn", "Rách"]);
+/** Hàng có vấn đề khi mở kiện: bẩn / rách (08/12/2026), sai hàng / thiếu hàng / túi rỗng (27/12/2026). */
+export const DEFECTS = new Set(["Sai hàng", "Thiếu hàng", "Rách", "Bẩn", "Túi rỗng"]);
 
 export interface Validation { ok: true; parcel: Parcel }
 export interface Invalid { ok: false; reason: string }

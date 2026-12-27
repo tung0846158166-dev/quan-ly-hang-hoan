@@ -43,8 +43,8 @@ public enum CloudOps {
         note.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
     }
     public static func complaintNote(id: String, note: String) -> [String: Any] { ["type": "editCell", "id": id, "field": "complaintNote", "value": note] }
-    /// Hàng BẨN / RÁCH (08/12/2026): đánh dấu cả đơn ("" = bỏ) để máy tính xuất cho kế toán trừ kho.
-    public static let defects = ["Bẩn", "Rách"]
+    /// Hàng CÓ VẤN ĐỀ (bẩn / rách 08/12/2026; sai / thiếu / túi rỗng 27/12/2026): đánh dấu cả đơn ("" = bỏ) để máy tính xuất cho kế toán trừ kho.
+    public static let defects = ["Sai hàng", "Thiếu hàng", "Rách", "Bẩn", "Túi rỗng"]
     public static func setDefect(id: String, value: String) -> [String: Any] { ["type": "setDefect", "id": id, "value": value] }
     /// Mã ảnh chụp màn hình khiếu nại (cloud chỉ nhận mã bắt đầu "kn-").
     public static func complaintPhotoId() -> String { "kn-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }

@@ -28,6 +28,13 @@ public enum DefectReport {
         .sorted { (markedAt($0) ?? .distantPast) > (markedAt($1) ?? .distantPast) }
     }
 
+    /// "5 đơn • Sai hàng 3 • Bẩn 2" (loại nhiều nhất trước).
+    public static func countsText(_ rows: [OrderRow]) -> String {
+        let groups = Dictionary(grouping: rows.filter { !$0.df.isEmpty }, by: { $0.df }).map { ($0.key, $0.value.count) }
+            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+        return (["\(rows.count) đơn"] + groups.map { "\($0.0) \($0.1)" }).joined(separator: " • ")
+    }
+
     /// Bảng gộp: tiêu đề + mỗi mẫu một dòng + dòng TỔNG CỘNG. Hoàn một phần: chỉ tính dòng đã hoàn.
     /// Số lượng: đơn một dòng sản phẩm lấy số lượng của đơn, nhiều dòng thì mỗi dòng tính 1.
     public static func summary(_ rows: [OrderRow]) -> [[String]] {

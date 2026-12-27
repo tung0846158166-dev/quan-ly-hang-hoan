@@ -624,6 +624,21 @@ describe("khiếu nại (26/11/2026)", () => {
     expect((await get("d1")).extra.defect).toBeUndefined();
   }, 30_000);
 
+  it("hàng có vấn đề (27/12/2026): nhận thêm Sai hàng / Thiếu hàng / Túi rỗng", async () => {
+    await importParcels([parcel("d2")]);
+    for (const value of ["Sai hàng", "Thiếu hàng", "Túi rỗng", "Bẩn", "Rách"]) {
+      const r = (await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "setDefect", id: "d2", value }] }, pc)).data.results[0];
+      expect(r.ok).toBe(true);
+      expect((await get("d2")).extra.defect).toBe(value);
+    }
+    // ảnh chụp lúc mở kiện: lưu được cho đơn có vấn đề kể cả khi không khiếu nại lên sàn; đơn thường thì không
+    await importParcels([parcel("d3")]);
+    const put = (pid: string, id: string) => SELF.fetch(`${BASE}/photos/${id}?parcelId=${pid}&mime=image/png&purpose=complaint`,
+      { method: "PUT", headers: { Authorization: `Bearer ${pc}` }, body: new Uint8Array([1, 2, 3]) });
+    expect((await put("d2", "kn-vande-d2")).status).toBe(200);
+    expect((await put("d3", "kn-vande-d3")).status).toBe(409);
+  }, 30_000);
+
   it("đánh dấu khiếu nại: trạng thái Đang xử lý + ngày khiếu nại; đổi Thành công / Thất bại; bỏ khiếu nại", async () => {
     await importParcels([parcel("k1")]);
     expect((await get("k1")).complaintStatus).toBeUndefined();

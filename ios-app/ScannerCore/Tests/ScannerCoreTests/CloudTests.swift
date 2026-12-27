@@ -423,7 +423,7 @@ final class CloudTests: XCTestCase {
         let op = CloudOps.setDefect(id: "a", value: "Bẩn")
         XCTAssertEqual(op["type"] as? String, "setDefect")
         XCTAssertEqual(op["value"] as? String, "Bẩn")
-        XCTAssertEqual(CloudOps.defects, ["Bẩn", "Rách"])
+        XCTAssertEqual(CloudOps.defects, ["Sai hàng", "Thiếu hàng", "Rách", "Bẩn", "Túi rỗng"])
         let pid = CloudOps.complaintPhotoId()
         XCTAssertTrue(pid.hasPrefix("kn-"))
         XCTAssertTrue(pid.count >= 6 && pid.count <= 80)

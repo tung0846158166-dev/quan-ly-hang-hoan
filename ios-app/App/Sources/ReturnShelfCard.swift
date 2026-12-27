@@ -23,7 +23,7 @@ struct ReturnShelfCard: View {
                     .font(Theme.Typography.captionBold)
             }
             if view.damaged {
-                Text("Đơn này đã được đánh dấu hàng bẩn / rách: kiểm tra kỹ trước khi cho vào kệ.")
+                Text("Đơn này đã được đánh dấu có vấn đề: kiểm tra kỹ trước khi cho vào kệ.")
                     .font(Theme.Typography.caption)
                     .foregroundColor(Theme.warning)
             }

@@ -916,8 +916,22 @@ final class SyncEngine: ObservableObject {
 
     /// Hàng bẩn / rách (08/12/2026): đánh dấu cả đơn ("" = bỏ).
     func sendDefect(_ row: OrderRow, value: String) {
-        guard cloudActive else { banner = Banner(code: row.c, text: "Đánh dấu bẩn / rách cần kết nối cloud", color: Theme.warning); return }
-        cloudWrite(rows: [row], ops: [CloudOps.setDefect(id: row.cloudId, value: value)], done: value.isEmpty ? "Đã bỏ đánh dấu bẩn / rách" : "Đã đánh dấu hàng \(value)")
+        guard cloudActive else { banner = Banner(code: row.c, text: "Đánh dấu cần kết nối cloud", color: Theme.warning); return }
+        cloudWrite(rows: [row], ops: [CloudOps.setDefect(id: row.cloudId, value: value)], done: value.isEmpty ? "Đã bỏ đánh dấu" : "Đã đánh dấu: \(value)")
+    }
+
+    /// Mở kiện thấy có vấn đề (27/12/2026): đánh dấu lỗi rồi đưa vào Khiếu nại trong một lần gửi. nil = đã lưu hết; ngược lại là câu báo lỗi.
+    /// Gửi lại không sinh trùng: đơn đã khiếu nại thì chỉ thêm ghi chú khi có viết thêm.
+    func reportProblem(_ row: OrderRow, kind: String, note: String, complain: Bool) async -> String? {
+        guard cloudActive, cloud.canWrite else { return "Mất kết nối cloud: chưa lưu được. Kiểm tra mạng rồi bấm Lưu lại." }
+        let extra = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        var ops = [CloudOps.setDefect(id: row.cloudId, value: kind)]
+        if row.isComplaint {
+            if !extra.isEmpty { ops.append(CloudOps.complaint(id: row.cloudId, status: row.kn, reason: "\(kind): \(extra)")) }
+        } else if complain {
+            ops.append(CloudOps.complaint(id: row.cloudId, status: "Đang xử lý", reason: extra.isEmpty ? kind : "\(kind): \(extra)"))
+        }
+        return await cloud.mutateAll(ops).error
     }
 
     /// Hàng loạt (09/12/2026): đánh dấu bẩn / rách nhiều đơn.

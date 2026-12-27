@@ -17,6 +17,7 @@ enum OrderFilter: String, CaseIterable {
     case notArrived = "Chưa về shop"
     case arrivedPending = "Về shop chưa nhận"
     case suspectLost = "Nghi thất lạc"
+    case needClaim = "Cần khiếu nại"
     case received = "Đã nhận"
     case cancelled = "Đơn hủy"
     case archived = "Lưu trữ"
@@ -25,7 +26,7 @@ enum OrderFilter: String, CaseIterable {
 
     var accentColor: Color {
         switch self {
-        case .overdue, .suspectLost: return Theme.danger
+        case .overdue, .suspectLost, .needClaim: return Theme.danger
         case .soon, .watch: return Theme.warning
         case .complaint, .complaintOpen: return Theme.warning
         case .complaintWon: return Theme.success
@@ -64,6 +65,7 @@ struct OrdersView: View {
     @State private var selecting = false            // chọn nhiều đơn (09/12/2026)
     @State private var picked: Set<String> = []
     @State private var askBulkComplaint = false
+    @State private var claimRow: OrderRow?         // đang hỏi khiếu nại một đơn ở lọc "Cần khiếu nại"
     @State private var bulkReason = ""
     @State private var afterPrepPending = 0
     @State private var offPlatformPending = 0
@@ -153,6 +155,7 @@ struct OrdersView: View {
         case .notArrived: return r.k == "m" && r.pd && r.ar == 0
         case .arrivedPending: return r.k == "m" && r.pd && r.ar > 0
         case .suspectLost: return LongWait.isSuspectLost(r, now: now)
+        case .needClaim: return ClaimWindow.needs(r)
         case .received: return r.rv && r.k == "m"
         case .cancelled: return r.isCancelled
         case .pre: return r.pre
@@ -199,9 +202,11 @@ struct OrdersView: View {
             if isMain && r.pd && r.ar == 0 { counts[.notArrived, default: 0] += 1 }
             if isMain && r.pd && r.ar > 0 { counts[.arrivedPending, default: 0] += 1 }
             if LongWait.isSuspectLost(r, now: now) { counts[.suspectLost, default: 0] += 1 }
+            if ClaimWindow.needs(r) { counts[.needClaim, default: 0] += 1 }
             if r.pre { counts[.pre, default: 0] += 1 }
             if belongs(r, filter, now: now) { shown.append(r) }
         }
+        if filter == .needClaim { shown = ClaimWindow.sorted(shown, now: now) }   // sắp hết hạn lên đầu
         return FilterOutput(shown: shown, counts: counts, nowMs: now)
     }
 
@@ -278,6 +283,16 @@ struct OrdersView: View {
                         Button { selecting = true; picked = [r.id] } label: { Label("Chọn nhiều đơn", systemImage: "checkmark.circle") }
                     }
                     .buttonStyle(.plain)
+                    .overlay(alignment: .bottomTrailing) {
+                        if filter == .needClaim && !selecting && engine.cloudActive {
+                            Button { Haptics.tap(); claimRow = r } label: {
+                                Text("Khiếu nại").font(.footnote.bold()).padding(.horizontal, 12).frame(minHeight: 32)
+                                    .background(Theme.purple).foregroundColor(.white).clipShape(Capsule())
+                            }
+                            .buttonStyle(.borderless)
+                            .padding(8)
+                        }
+                    }
                     .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 5, leading: Theme.screenPadding, bottom: 5, trailing: Theme.screenPadding))
@@ -426,6 +441,15 @@ struct OrdersView: View {
                     .disabled(bulkReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Hủy", role: .cancel) {}
             }
+            .alert("Khiếu nại đơn này?", isPresented: Binding(get: { claimRow != nil }, set: { if !$0 { claimRow = nil } }), presenting: claimRow) { r in
+                Button("Khiếu nại và chép nội dung") {
+                    UIPasteboard.general.string = ComplaintDraft.text(r)
+                    engine.sendComplaint(r, status: "Đang xử lý", reason: "Sàn báo đã về shop nhưng kho chưa nhận được")
+                }
+                Button("Hủy", role: .cancel) {}
+            } message: { r in
+                Text("\(r.o.isEmpty ? r.c : r.o)\nĐã tìm trong kho mà không thấy thì hãy khiếu nại. App chuyển đơn sang mục Khiếu nại và chép sẵn nội dung để bạn dán lên sàn.")
+            }
             .sheet(item: $selected) { DetailView(row: $0) }
             .onAppear { if ScreenshotMode.openDetail, selected == nil { selected = store.rows.first(where: { !$0.n.isEmpty && $0.k == "m" }) ?? store.rows.first } }
             .sheet(isPresented: $showDateSheet) {
@@ -485,7 +509,7 @@ struct OrdersView: View {
             Menu {
                 Button { moreTable = .shelf } label: { Label("Chờ vào kệ", systemImage: "tray.and.arrow.down.fill") }
                 Button { moreTable = .afterPrep } label: { Label(afterPrepPending > 0 ? "Sau chuẩn bị (\(afterPrepPending))" : "Sau chuẩn bị", systemImage: "shippingbox.fill") }
-                Button { moreTable = .defects } label: { Label("Bẩn / rách", systemImage: "exclamationmark.triangle.fill") }
+                Button { moreTable = .defects } label: { Label("Có vấn đề", systemImage: "exclamationmark.triangle.fill") }
                 Button { moreTable = .products } label: { Label("Sản phẩm", systemImage: "tshirt.fill") }
             } label: {
                 tableTile(icon: "ellipsis.circle.fill", title: "Khác", count: afterPrepPending > 0 ? afterPrepPending : nil, color: Theme.accent)
@@ -542,7 +566,7 @@ struct OrdersView: View {
 
     // MARK: - Lọc: 4 lựa chọn chính dạng thanh chia đều + nút "Lọc" gom phần còn lại và lọc sàn
     private static let primaryFilters: [OrderFilter] = [.main, .pending, .overdue, .received]
-    private static let moreFilters: [OrderFilter] = [.arrivedPending, .suspectLost, .arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
+    private static let moreFilters: [OrderFilter] = [.needClaim, .arrivedPending, .suspectLost, .arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
 
     private var filterBar: some View {
         HStack(spacing: 6) {
@@ -682,7 +706,7 @@ struct OrdersView: View {
 
     // MARK: - Hàng đơn gọn 3 dòng
     // MARK: - Việc hôm nay (09/12/2026): chỉ hiện những lọc đang có đơn cần làm, bấm là lọc ngay
-    private static let todayFilters: [OrderFilter] = [.overdue, .soon, .arrivedPending, .suspectLost, .complaintOpen, .watch]
+    private static let todayFilters: [OrderFilter] = [.needClaim, .overdue, .soon, .arrivedPending, .suspectLost, .complaintOpen, .watch]
 
     @ViewBuilder private var todayRow: some View {
         let items = Self.todayFilters.filter { (counts[$0] ?? 0) > 0 }
@@ -773,7 +797,12 @@ struct OrdersView: View {
                     Image(systemName: "star.fill").font(.system(size: 12)).foregroundColor(Theme.warning)
                 }
                 Spacer(minLength: 4)
-                if r.pd && r.due > 0 {
+                if filter == .needClaim && r.ar > 0 {
+                    Text(ClaimWindow.leftText(r, now: now))
+                        .font(.subheadline.weight(.bold))
+                        .foregroundColor(ClaimWindow.isOpen(r, now: now) ? Theme.danger : .secondary)
+                        .lineLimit(1)
+                } else if r.pd && r.due > 0 {
                     Text(Deadline.text(due: r.due, now: now))
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(deadlineColor(level))
@@ -801,6 +830,7 @@ struct OrdersView: View {
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(statusColor(r))
                     .lineLimit(1)
+                    .opacity(filter == .needClaim ? 0 : 1)   // chỗ này là nút Khiếu nại
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

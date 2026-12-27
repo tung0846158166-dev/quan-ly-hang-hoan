@@ -35,11 +35,13 @@ public enum NotificationPlanner {
                   let fire = calendar.date(bySettingHour: summaryHour, minute: summaryMinute, second: 0, of: day),
                   fire > now else { continue }
             let fireMs = Int(fire.timeIntervalSince1970 * 1000)
-            let overdue = rows.filter { $0.due > 0 && $0.due <= fireMs }.count
-            let soon = rows.filter { $0.due > fireMs && $0.due <= fireMs + 86_400_000 }.count
-            if overdue + soon == 0 { continue }
+            // 27/12/2026: đơn hủy đếm riêng (chỉ biết giờ hủy, không biết hàng đã về) để số đơn hoàn khớp Tổng quan và tab Đơn
+            let overdue = rows.filter { $0.k != "c" && $0.due > 0 && $0.due <= fireMs }.count
+            let soon = rows.filter { $0.k != "c" && $0.due > fireMs && $0.due <= fireMs + 86_400_000 }.count
+            let cancelled = rows.filter { $0.k == "c" && $0.due > 0 && $0.due <= fireMs }.count
+            if overdue + soon + cancelled == 0 { continue }
             out.append(PlannedNotice(id: "summary-\(i)", title: "Đơn hoàn cần xử lý",
-                                     body: "\(overdue) đơn quá hạn, \(soon) đơn sắp đến hạn", fire: fire))
+                                     body: "\(overdue) đơn quá hạn, \(soon) đơn sắp đến hạn" + (cancelled > 0 ? ", \(cancelled) đơn hủy chưa quét về" : ""), fire: fire))
         }
         return out
     }

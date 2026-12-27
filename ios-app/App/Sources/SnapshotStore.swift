@@ -279,8 +279,9 @@ final class SnapshotStore: ObservableObject {
         var o = 0, s = 0, a = 0
         for r in rows where r.pd {
             switch r.alertLevel(now: now) {
-            case .overdue: o += 1; if !dismissed.contains(dismissKey(r)) { a += 1 }
-            case .soon: s += 1; if !dismissed.contains(dismissKey(r)) { a += 1 }
+            // số đỏ ở tab Đơn phải bằng mục "Quá hạn" trong tab đó: chỉ bảng chính, đơn hủy có bảng riêng (27/12/2026)
+            case .overdue: if r.k == "m" { o += 1 }; if !dismissed.contains(dismissKey(r)) { a += 1 }
+            case .soon: if r.k == "m" { s += 1 }; if !dismissed.contains(dismissKey(r)) { a += 1 }
             default: break
             }
         }

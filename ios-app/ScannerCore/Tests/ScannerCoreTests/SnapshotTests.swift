@@ -109,6 +109,14 @@ final class SnapshotTests: XCTestCase {
         XCTAssertEqual(summary?.body, "3 đơn quá hạn, 0 đơn sắp đến hạn")
         XCTAssertLessThanOrEqual(plan.count, 57)
     }
+
+    func testMorningSummaryCountsCancelledOrdersSeparately() {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = Date(timeIntervalSince1970: 1_000_000_000)
+        func row(_ k: String, _ c: String) -> OrderRow { OrderRow(k: k, c: c, o: "", p: "", n: "Áo", co: "", sz: "", q: 1, rd: "", due: 999_000_000_000, st: "") }
+        let plan = NotificationPlanner.plan(rows: [row("m", "A"), row("c", "B"), row("c", "C")], now: now, calendar: cal)
+        XCTAssertEqual(plan.first { $0.id == "summary-1" }?.body, "1 đơn quá hạn, 0 đơn sắp đến hạn, 2 đơn hủy chưa quét về")
+    }
 }
 
 final class LenientSnapshotTests: XCTestCase {

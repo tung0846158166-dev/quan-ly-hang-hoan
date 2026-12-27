@@ -8,6 +8,7 @@ struct NotificationsView: View {
     @EnvironmentObject var router: NotificationRouter
     @EnvironmentObject var engine: SyncEngine
     @State private var overdueRows: [OrderRow] = []
+    @State private var cancelRows: [OrderRow] = []   // đơn hủy chưa quét về: để riêng, không lẫn vào đơn hoàn quá hạn
     @State private var soonRows: [OrderRow] = []
     @State private var upcoming: [PlannedNotice] = []
     @State private var listNowMs = Int(Date().timeIntervalSince1970 * 1000)
@@ -162,6 +163,16 @@ struct NotificationsView: View {
                     .foregroundColor(Theme.warning)
             }
 
+            if !cancelRows.isEmpty {
+                Section {
+                    ForEach(cancelRows) { alertRow($0, now: now) }
+                } header: {
+                    Text("Đơn hủy chưa quét về (\(cancelRows.count))")
+                        .font(.subheadline.bold())
+                        .foregroundColor(.secondary)
+                }
+            }
+
             if !upcoming.isEmpty {
                 Section {
                     ForEach(upcoming, id: \.id) { n in
@@ -194,7 +205,7 @@ struct NotificationsView: View {
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
-                    Button("Ẩn tất cả thông báo đang hiện") { store.dismissAlerts(overdueRows + soonRows) }
+                    Button("Ẩn tất cả thông báo đang hiện") { store.dismissAlerts(overdueRows + soonRows + cancelRows) }
                     Button("Hiện lại các thông báo đã ẩn") { store.restoreDismissed() }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
@@ -205,16 +216,17 @@ struct NotificationsView: View {
             let dismissedSnapshot = store.dismissed
             let nowDate = Date()
             let nowMs = Int(nowDate.timeIntervalSince1970 * 1000)
-            let result = await Task.detached(priority: .userInitiated) { () -> ([OrderRow], [OrderRow], [PlannedNotice]) in
+            let result = await Task.detached(priority: .userInitiated) { () -> ([OrderRow], [OrderRow], [PlannedNotice], [OrderRow]) in
                 let a = SnapshotStore.computeAlerts(rows: rowsSnapshot, dismissed: dismissedSnapshot, now: nowMs)
                 let pending = rowsSnapshot.filter { $0.pd }
                 let planned = Array(NotificationPlanner.plan(rows: pending, now: nowDate).prefix(12))
-                return (a.overdue, a.soon, planned)
+                return (a.overdue.filter { $0.k != "c" }, a.soon.filter { $0.k != "c" }, planned, (a.overdue + a.soon).filter { $0.k == "c" })
             }.value
             guard !Task.isCancelled else { return }
             overdueRows = result.0
             soonRows = result.1
             upcoming = result.2
+            cancelRows = result.3
             listNowMs = nowMs
         }
     }

@@ -437,7 +437,7 @@ struct DetailView: View {
 
     @ViewBuilder
     private func statusPillAction(st: (text: String, color: Color)) -> some View {
-        if live.k == "m" {
+        if canEditWatch {   // cả đơn hủy khi dùng cloud (27/12/2026)
             Button {
                 Haptics.tap()
                 showStatusSheet = true
@@ -499,7 +499,7 @@ struct DetailView: View {
                 icon: live.rv ? "checkmark.circle.fill" : "shippingbox.and.arrow.backward.fill",
                 label: live.rv ? "Trạng thái" : "Đã nhận",
                 color: live.rv ? Theme.success : Theme.accent,
-                enabled: canEditMain
+                enabled: canWatch   // đơn hủy cũng đánh dấu nhận được ngay tại đây (trước đây nút mờ, phải quay ra bảng Đơn hủy)
             ) {
                 Haptics.medium()
                 if live.rv {

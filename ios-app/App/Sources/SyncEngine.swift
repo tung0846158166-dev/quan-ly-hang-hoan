@@ -1093,7 +1093,8 @@ final class SyncEngine: ObservableObject {
             return
         }
         if cloudActive {
-            let rows = ids.compactMap { snapshot.row(byId: $0) }
+            let wanted = Set(ids)   // `ids` là mã kiện (ci), không phải OrderRow.id: tra theo id thì luôn rỗng nên đơn không hiện kết quả
+            let rows = snapshot.rows.filter { !$0.ci.isEmpty && wanted.contains($0.ci) }
             cloudWrite(rows: rows, ops: ids.map { CloudOps.cancelReceive(id: $0, received: received) },
                        done: received ? "Đã đánh dấu đã nhận \(ids.count) đơn hủy" : "Đã đánh dấu chưa nhận \(ids.count) đơn hủy",
                        code: "\(ids.count) đơn hủy")

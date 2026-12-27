@@ -1344,6 +1344,14 @@ export class ShopDO extends DurableObject<Env> {
     const incoming = list.map(parseIncoming);
     const rejected = incoming.filter((x) => x === null).length;
     const parcels = incoming.filter((x): x is NonNullable<typeof x> => x !== null);
+    // Salework: đơn đã xác nhận nhập hoàn thì ô "Mã trả hàng" bị ghi bằng chính MÃ ĐƠN (thấy ở đơn thật 28/12/2026). Đó không phải mã vận đơn:
+    // để nguyên thì kiện đã nhận bị nạp thêm một kiện "chưa về" không bao giờ tới.
+    if (source === "salework") for (const p of parcels) {
+      const own = p.orderId.trim().toUpperCase();
+      if (!own || p.returnTrack.trim().toUpperCase() !== own) continue;
+      p.returnTrack = "";
+      p.trackingCodes = p.trackingCodes.filter((c) => c.trim().toUpperCase() !== own);
+    }
 
     // ứng viên: mọi kiện chung mã đơn / mã vận đơn / mã yêu cầu với lô này (theo thứ tự thêm vào kho)
     const keys = [...new Set(parcels.flatMap(lookupKeys))];

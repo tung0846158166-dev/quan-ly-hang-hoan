@@ -66,7 +66,7 @@ describe("cloud tự lấy đơn Salework theo giờ", () => {
     expect(first.map((p) => p.orderId).sort()).toEqual([code(1), code(2)]);
     expect(first[0]).toMatchObject({ platform: "TikTok", platformStatus: "Đang về", items: [{ product: "Áo giả", color: "Đen", size: "L", qty: 1 }] });
     expect(JSON.stringify(first)).not.toMatch(/NGUOI MUA|0900000000/);
-    const scanned = await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: `84100000${1001}` }] }, phone);
+    const scanned = await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001001" }] }, phone);
     expect(scanned.data.results[0].ok).not.toBe(false);
     const received = (await parcels()).find((p) => p.orderId === code(1));
     expect(received.recvDate).not.toBe("");
@@ -78,6 +78,23 @@ describe("cloud tự lấy đơn Salework theo giờ", () => {
     expect(again.find((p) => p.orderId === code(1))).toMatchObject({ id: received.id, status: received.status, recvDate: received.recvDate, platformStatus: "Đã về" });
     expect((await call("GET", "/salework")).data).toMatchObject({ ok: true, orders: 3, added: 1, retry: 0 });
     expect(await digests()).toEqual([]);
+  });
+
+  it("đơn đã nhận, Salework ghi MÃ ĐƠN vào ô mã trả hàng (sau khi nhập hoàn): không sinh kiện thứ hai, giữ mã cũ", async () => {
+    await cron();
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001001" }] }, phone);
+    const before = (await parcels()).find((p) => p.orderId === code(1));
+    orders = [order(1, { delivery: { id: "840000001001", tracking_return: code(1), logistic: "J&T" } }), order(2)];
+    await cron();
+    const mine = (await parcels()).filter((p) => p.orderId === code(1));
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ id: before.id, returnTrack: "841000001001", status: before.status, recvDate: before.recvDate, platformStatus: "Đang về" });
+    // kiện mới tinh cũng không được mang mã đơn làm mã vận đơn hoàn
+    orders = [order(5, { delivery: { id: "840000001005", tracking_return: code(5), logistic: "J&T" } })];
+    await cron();
+    const fresh = (await parcels()).find((p) => p.orderId === code(5));
+    expect(fresh).toMatchObject({ returnTrack: "", forwardTrack: "840000001005" });
+    expect(fresh.trackingCodes).toEqual(["840000001005"]);
   });
 
   it("có đơn không phải TikTok, hoặc 0 đơn: không nạp gì, báo trong mục gợi ý", async () => {

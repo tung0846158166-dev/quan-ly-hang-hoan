@@ -140,10 +140,10 @@ describe("ghép thiết bị và quyền", () => {
     expect((await call("GET", "/me", undefined, phoneB)).status).toBe(200);
   });
 
-  it("chạy thử lấy đơn Salework: chỉ máy chủ được gọi, chưa gõ tài khoản thì báo rõ", async () => {
-    expect((await call("POST", "/admin/salework-trial", {})).status).toBe(401);
-    expect((await call("POST", "/admin/salework-trial", {}, phoneB)).status).toBe(403);
-    expect((await call("POST", "/admin/salework-trial", {}, owner)).status).toBe(503);
+  it("lấy đơn Salework trên cloud: chỉ máy chủ được gọi, chưa gõ tài khoản thì báo rõ", async () => {
+    expect((await call("POST", "/admin/salework", {})).status).toBe(401);
+    expect((await call("POST", "/admin/salework", {}, phoneB)).status).toBe(403);
+    expect((await call("POST", "/admin/salework", {}, owner)).status).toBe(503);
   });
 
   it("không token hoặc token sai thì 401", async () => {

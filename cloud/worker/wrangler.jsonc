@@ -10,8 +10,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ShopDO"] }],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "app-images" }],
   "ai": { "binding": "AI" },
-  // giờ UTC: 01:00/12:00/14:00 = 8:00/19:00/21:00 VN; 03:30/06:30/09:30 = 10:30/13:30/16:30 VN (gợi ý AI); 20:17 = dọn dẹp
-  "triggers": { "crons": ["17 20 * * *", "0 1,12,14 * * *", "30 3,6,9 * * *"] },
+  // giờ UTC: 01:00/12:00/14:00 = 8:00/19:00/21:00 VN; 03:30/06:30/09:30 = 10:30/13:30/16:30 VN (gợi ý AI); 20:17 = dọn dẹp; 03,06,10,15:00 = 10:00/13:00/17:00/22:00 VN (tự lấy đơn Salework)
+  "triggers": { "crons": ["17 20 * * *", "0 1,12,14 * * *", "30 3,6,9 * * *", "0 3,6,10,15 * * *"] },
   "vars": { "PHOTO_RETENTION_DAYS": "90", "SALEWORK_COMPANY": "lavistudio" }
 }
 

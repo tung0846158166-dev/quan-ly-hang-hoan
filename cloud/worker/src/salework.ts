@@ -10,14 +10,16 @@ export interface SaleworkCreds { company: string; user: string; pass: string }
 export interface SaleworkItem { name: string; qty: number; price: number }
 export interface SaleworkOrder {
   code: string; channel: string; state: string; track: string; returnTrack: string; carrier: string; shop: string; reason: string;
-  createdAt: string; returnedDate: string; returnSuccess: string;
+  createdAt: string; returnedDate: string; returnSuccess: string; total: number | null; paid: number | null;
+  /** Cột "Loại đơn hoàn": Trả hàng hoàn tiền / Trả hàng hoàn tiền - Một phần / Bom hàng. */
+  kind: string;
   items: SaleworkItem[]; swItems: { code: string; qty: number; price: number }[];
 }
 export interface SaleworkResult { orders: SaleworkOrder[]; pages: number; complete: boolean }
 
-/** Lỗi có tên bước, để biết hỏng ở đâu. `login` = sai tài khoản/mật khẩu hoặc bị từ chối: KHÔNG được tự thử lại (tránh khóa tài khoản). */
+/** Lỗi có tên bước, để biết hỏng ở đâu. `refused` = Salework từ chối tài khoản/mật khẩu: KHÔNG được tự thử lại (tránh khóa tài khoản). */
 export class SaleworkError extends Error {
-  constructor(readonly step: "login" | "session" | "company" | "orders", message: string) { super(message); }
+  constructor(readonly step: "login" | "session" | "company" | "orders", message: string, readonly refused = false) { super(message); }
 }
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
@@ -55,6 +57,7 @@ class Jar {
 
 const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "").trim();
 const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const money = (v: unknown): number | null => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(obj) : []);
 
@@ -66,6 +69,8 @@ export function pickOrder(raw: unknown, shopName: (id: string) => string): Salew
     track: str(d.id), returnTrack: str(d.tracking_return), carrier: str(d.logistic),
     shop: shopName(str(o.tiktokShopId)), reason: str(o.returnReason),
     createdAt: str(o.createdAt), returnedDate: str(o.returnedDate), returnSuccess: str(o.returnSuccess),
+    total: money(o.totalPrice), paid: money(o.paid),
+    kind: o.tiktok_return ? (o.partial_return ? "Trả hàng hoàn tiền - Một phần" : "Trả hàng hoàn tiền") : "Bom hàng",
     items: list(obj(o.tiktok).items).map((i) => ({
       name: [str(i.item_name), str(i.model_name)].filter(Boolean).join(" - "), qty: num(i.amount), price: num(i.price),
     })),
@@ -126,9 +131,10 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
     body: new URLSearchParams(form).toString(),
   });
   const page = signed.res.headers.get("Content-Type")?.includes("text/html") ? await signed.res.text() : "";
+  if (signed.res.status >= 500) throw new SaleworkError("login", `Salework đang lỗi (mã ${signed.res.status}).`);
   if (!signed.res.ok || /name="password"/i.test(page)) {
     const said = loginMessage(page, creds.user);
-    throw new SaleworkError("login", `Salework không cho đăng nhập (kiểu ${byEmail ? "email" : "tên nhân viên"}, mã ${signed.res.status})${said ? `: ${said}` : ", không kèm lời báo."}${lockNote(page, now)}`);
+    throw new SaleworkError("login", `Salework không cho đăng nhập (kiểu ${byEmail ? "email" : "tên nhân viên"}, mã ${signed.res.status})${said ? `: ${said}` : ", không kèm lời báo."}${lockNote(page, now)}`, true);
   }
 
   const api = async (step: SaleworkError["step"], path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
@@ -169,6 +175,14 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
     complete = data.orders.length < PAGE;
   }
   return { orders, pages, complete };
+}
+
+/** Kiểm tra trước khi nạp: thiếu hoặc lạ dù một đơn cũng KHÔNG nạp lượt đó. Trả câu báo, "" = dùng được. */
+export function checkSaleworkOrders(r: SaleworkResult): string {
+  if (!r.complete) return "Danh sách Salework dài quá mức đọc được nên có thể thiếu đơn.";
+  if (r.orders.length === 0) return "Salework trả về 0 đơn chờ hoàn, khác thường.";
+  const odd = r.orders.filter((o) => !isTikTokCode(o.code) || (o.channel && o.channel.toLowerCase() !== "tiktok")).length;
+  return odd > 0 ? `Có ${odd}/${r.orders.length} đơn không phải đơn TikTok.` : "";
 }
 
 /** Mã đơn TikTok là dãy 17-19 chữ số; mã Shopee có chữ và ngắn hơn. */

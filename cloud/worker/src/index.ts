@@ -77,10 +77,12 @@ export default {
 
   /**
    * Cron: "17 20 * * *" = dọn dẹp hằng ngày (ảnh quá 90 ngày, nhật ký cũ);
+   * "0 3,6,10,15 * * *" = tự lấy đơn chờ hoàn từ Salework (10:00, 13:00, 17:00, 22:00 giờ Việt Nam);
    * còn lại = gợi ý AI theo khung giờ làm việc (giờ Việt Nam 8:00, 10:30, 13:30, 16:30, 19:00, 21:00).
    */
   async scheduled(event: ScheduledController, env: Env): Promise<void> {
     if (event.cron === "17 20 * * *") await shop(env).cleanup();
+    else if (event.cron === "0 3,6,10,15 * * *") await shop(env).runSaleworkSchedule();
     else await shop(env).runDigest();
   },
 } satisfies ExportedHandler<Env>;

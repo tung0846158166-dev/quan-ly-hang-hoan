@@ -2,7 +2,8 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { fetchWaitingReturns, isTikTokCode, SaleworkError } from "./salework";
+import { checkSaleworkOrders, fetchWaitingReturns, SaleworkError } from "./salework";
+import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
 import { resolve } from "../../core/src/tracking";
@@ -38,6 +39,12 @@ class ApiError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
 const fail = (status: number, code: string, message: string): never => { throw new ApiError(status, code, message); };
+
+const SALEWORK_TRIES = 3, SALEWORK_RETRY_MS = 5 * 60_000;
+interface SaleworkOutcome { ok: boolean; step?: string; message?: string; retry?: boolean | number; [k: string]: unknown }
+interface SaleworkState { at?: number; loginFails?: number; retry?: number; ok?: boolean; step?: string; message?: string; [k: string]: unknown }
+/** Ném ra để hoàn lại toàn bộ thay đổi của một lượt chạy khô. */
+class DryRun extends Error {}
 
 interface Device { deviceId: string; name: string; kind: string; role: string }
 
@@ -186,7 +193,8 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/import/mapped") return this.importMapped(await this.body(req), dev);
     if (m === "GET" && path === "/ai/digests") return this.listDigests(url);
     if (m === "POST" && path === "/admin/ai-digest") { this.requireOwner(dev); return json(await this.runDigest()); }
-    if (m === "POST" && path === "/admin/salework-trial") { this.requireOwner(dev); return this.saleworkTrial(await this.body(req)); }
+    if (m === "GET" && path === "/salework") return json(this.saleworkState());
+    if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
     if (m === "POST" && path === "/admin/fix-tiktok-platform") return this.fixTiktokPlatform(await this.body(req), dev);
@@ -527,31 +535,88 @@ export class ShopDO extends DurableObject<Env> {
    * Đổi khóa của CHÍNH thiết bị đang gọi (28/12/2026: máy tính từng bị mã độc, phải thay khóa mà không mất vai trò chủ).
    * Máy tự sinh khóa mới và lưu lại TRƯỚC khi gọi, nên rớt mạng giữa chừng cũng không tự khóa mình ở ngoài. Khóa cũ hết hiệu lực ngay.
    */
+  // ===================================================== tự lấy đơn chờ hoàn từ Salework (chủ dự án duyệt 28/12/2026)
+  private saleworkBusy = false;
+
+  /** Theo lịch 10:00, 13:00, 17:00, 22:00 (giờ Việt Nam). Mỗi lượt bắt đầu lại số lần thử. */
+  async runSaleworkSchedule(): Promise<void> {
+    // sai mật khẩu 3 lượt liền thì thôi, tránh Salework khóa tài khoản; chạy tay kèm force = true để mở lại
+    if ((this.saleworkState().loginFails ?? 0) >= 3) return;
+    await this.saleworkAttempt(1);
+  }
+
+  /** Hẹn giờ thử lại (chỉ dùng cho Salework). */
+  async alarm(): Promise<void> {
+    const next = this.saleworkState().retry ?? 0;
+    if (next > 1) await this.saleworkAttempt(next);
+  }
+
+  private saleworkState(): SaleworkState {
+    try { return JSON.parse(this.meta("salework_auto") ?? "{}") as SaleworkState; } catch { return {}; }
+  }
+
+  /** Lỗi tạm (mạng, Salework bận) thì thử lại sau 5 phút, tối đa 3 lần; đăng nhập sai / dữ liệu lạ / hết hạn mức thì dừng ngay và báo. */
+  private async saleworkAttempt(attempt: number): Promise<SaleworkOutcome> {
+    if (!this.env.SALEWORK_USER || !this.env.SALEWORK_PASS || !this.env.SALEWORK_COMPANY) return { ok: false, step: "config", message: "Chưa gõ tài khoản Salework vào cloud." };
+    const r = await this.saleworkRun(false);
+    if (!r.ok && r.step === "busy") return r;
+    const again = !r.ok && r.retry === true && attempt < SALEWORK_TRIES;
+    const loginFails = r.ok ? 0 : (this.saleworkState().loginFails ?? 0) + (r.refused ? 1 : 0);
+    this.setMeta("salework_auto", JSON.stringify({ ...r, at: Date.now(), loginFails, retry: again ? attempt + 1 : 0 } satisfies SaleworkState));
+    if (again) await this.ctx.storage.setAlarm(Date.now() + SALEWORK_RETRY_MS);
+    else if (!r.ok) this.tellSaleworkFailed(r.message ?? "", loginFails >= 3);
+    return r;
+  }
+
+  /** Báo ngay trong mục gợi ý của hai app (không cần cài bản mới). */
+  private tellSaleworkFailed(message: string, stopped: boolean): void {
+    const now = Date.now();
+    const text = `⚠ Cloud chưa lấy được đơn hoàn từ Salework lúc ${vnTime(now).slice(11, 16)}: ${message} Chưa nạp thêm đơn nào từ lượt này; vẫn lấy bằng tay được như trước.`
+      + (stopped ? " Đã sai đăng nhập 3 lượt liền nên cloud tạm ngừng tự lấy, cần gõ lại tài khoản Salework." : "");
+    this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16), text);
+    this.broadcast();
+  }
+
   /**
-   * CHẠY THỬ (28/12/2026): lấy danh sách đơn chờ hoàn từ Salework để kiểm tra, KHÔNG nạp và KHÔNG sửa đơn nào.
-   * Đăng nhập hỏng thì chặn các lần sau tới khi gọi kèm force = true (thử sai nhiều lần có thể bị Salework khóa tài khoản).
+   * Một lượt: đọc TOÀN BỘ danh sách, kiểm tra xong mới nạp, đi đúng đường nạp Salework của máy tính (importMapped, chế độ bổ sung).
+   * dry = tính sẽ đổi gì rồi hoàn lại, không ghi đơn nào.
    */
-  private async saleworkTrial(b: Record<string, unknown>): Promise<Response> {
-    const { SALEWORK_USER: user, SALEWORK_PASS: pass, SALEWORK_COMPANY: company } = this.env;
-    if (!user || !pass || !company) return fail(503, "not_configured", "Chưa gõ tài khoản Salework vào cloud.");
-    if (this.meta("salework_login_failed") && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
+  private async saleworkRun(dry: boolean, wantParcels = false): Promise<SaleworkOutcome> {
+    if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
+    this.saleworkBusy = true;
     const t0 = Date.now();
     try {
-      const r = await fetchWaitingReturns((u, i) => fetch(u, i), { company, user, pass }, t0);
-      this.db.run("DELETE FROM meta WHERE k = 'salework_login_failed'");
-      const codes = [...new Set(r.orders.map((o) => o.code).filter(Boolean))];
-      const known = codes.filter((c) => this.db.first<Row>("SELECT 1 AS x FROM parcel_codes WHERE code = ? LIMIT 1", c)).length;
-      return json({
-        ok: true, ms: Date.now() - t0, pages: r.pages, complete: r.complete, rows: r.orders.length, codes: codes.length,
-        tiktok: codes.filter(isTikTokCode).length, known, withTrack: r.orders.filter((o) => o.track).length,
-        withReturnTrack: r.orders.filter((o) => o.returnTrack).length, withItems: r.orders.filter((o) => o.items.length > 0).length,
-        orders: b.orders === true ? r.orders : undefined,
-      });
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      const got = await fetchWaitingReturns((u, i) => fetch(u, i), { company, user, pass }, t0);
+      const bad = checkSaleworkOrders(got);
+      if (bad) return { ok: false, step: "check", message: bad };
+      const rows = inheritOrderCells(toSheetRows(got.orders));
+      const mapped = mapSaleworkRows(rows, vnToday(t0).year);
+      const sum = { added: 0, updated: 0, written: 0, superseded: 0, skippedDeleted: 0, ambiguous: 0, rejected: 0 };
+      const send = async (parcels: unknown[], orderIds: string[]) => {
+        const res = await this.importIncoming({ parcels, signature: "cloud-" + t0 }, "salework", "tiktok", new Set(orderIds), undefined, "supplement", dry);
+        const d = await res.json() as Record<keyof typeof sum, unknown>;
+        for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += Array.isArray(d[k]) ? (d[k] as unknown[]).length : Number(d[k]) || 0;
+      };
+      for (let i = 0; i < mapped.parcels.length; i += 100) await send(mapped.parcels.slice(i, i + 100), []);
+      const ids = [...new Set(got.orders.map((o) => o.code.toUpperCase()))].sort();
+      for (let i = 0; i < ids.length; i += 500) await send([], ids.slice(i, i + 500));
+      return { ok: true, dry, ms: Date.now() - t0, orders: got.orders.length, parcels: mapped.parcels.length, notReturn: mapped.skipped, ...sum,
+        ...(wantParcels ? { list: mapped.parcels, source: got.orders } : {}) };
     } catch (e) {
-      if (!(e instanceof SaleworkError)) throw e;
-      if (e.step === "login") this.db.run("INSERT OR REPLACE INTO meta(k, v) VALUES ('salework_login_failed', ?)", String(t0));
-      return json({ ok: false, step: e.step, message: e.message, ms: Date.now() - t0 });
-    }
+      if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message, refused: e.refused, retry: !e.refused };
+      if (isWriteQuotaError(e)) { this.hardStopDay = this.dayKey(); return { ok: false, step: "quota", message: QUOTA_LOCKED }; }
+      if (e instanceof ApiError) return { ok: false, step: "import", message: e.message };
+      console.error("salework", e);
+      return { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được nên chưa nạp hết." };
+    } finally { this.saleworkBusy = false; }
+  }
+
+  /** Chủ cửa hàng: mặc định chạy khô; run = true nạp thật ngay. Đã hỏng đăng nhập thì cần force = true. */
+  private async saleworkManual(b: Record<string, unknown>): Promise<Response> {
+    if (!this.env.SALEWORK_USER || !this.env.SALEWORK_PASS) return fail(503, "not_configured", "Chưa gõ tài khoản Salework vào cloud.");
+    if ((this.saleworkState().loginFails ?? 0) > 0 && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
+    return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }
 
   private async rotateToken(dev: Device, b: Record<string, unknown>): Promise<Response> {
@@ -1272,7 +1337,7 @@ export class ShopDO extends DurableObject<Env> {
   }
 
   private async importIncoming(b: Record<string, unknown>, source: string, kind: NewRowKind, supersedeIds: Set<string> | null, dev?: Device,
-    mode: "supplement" | "replace" = "supplement"): Promise<Response> {
+    mode: "supplement" | "replace" = "supplement", dry = false): Promise<Response> {
     const list = Array.isArray(b.parcels) ? b.parcels : fail(422, "invalid", "Thiếu danh sách kiện.");
     if (list.length > 100) fail(422, "invalid", "Tối đa 100 kiện mỗi lần.");
     if (this.quotaSnapshot(false).level === "stop") fail(429, "quota_exceeded", "Hết hạn mức hôm nay: nạp đơn tạm dừng tới 07:00 sáng mai (giờ Việt Nam).");
@@ -1301,7 +1366,7 @@ export class ShopDO extends DurableObject<Env> {
 
     const now = Date.now();
     let written = 0, superseded = 0;
-    this.ctx.storage.transactionSync(() => {
+    const save = () => this.ctx.storage.transactionSync(() => {
       const touched = new Map<string, MOrder>();
       for (const o of [...res.updated, ...res.enrichedArchived, ...res.added]) touched.set(o.id, o);
       for (const o of touched.values()) {
@@ -1345,8 +1410,10 @@ export class ShopDO extends DurableObject<Env> {
       this.logImport(source, list.length, res.added.length, res.updated.length, res.skippedDeleted, res.ambiguous.length);
       const sig = typeof b.signature === "string" ? b.signature.slice(0, 200) : "";
       this.db.run("INSERT INTO import_state(source, signature, last_run_at) VALUES (?,?,?) ON CONFLICT(source) DO UPDATE SET signature = excluded.signature, last_run_at = excluded.last_run_at", source, sig, now);
+      if (dry) throw new DryRun();
     });
-    if (written > 0) this.broadcast();
+    try { save(); } catch (e) { if (!(e instanceof DryRun)) throw e; }
+    if (written > 0 && !dry) this.broadcast();
     return json({
       added: res.added.length, updated: res.updated.length, enrichedArchived: res.enrichedArchived.length, written, superseded,
       skippedDeleted: res.skippedDeleted, skippedArchivedUnchanged: res.skippedArchivedUnchanged, ambiguous: res.ambiguous, rejected,

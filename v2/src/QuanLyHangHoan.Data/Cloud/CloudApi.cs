@@ -186,15 +186,41 @@ public sealed class CloudApi
     public async Task PutStockCatalogAsync(JsonObject body, CancellationToken ct = default) =>
         await JsonAsync(HttpMethod.Put, "/stock/catalog", body, ct).ConfigureAwait(false);
 
-    public async Task<JsonObject> StockOpAsync(JsonObject op, CancellationToken ct = default) =>
-        (await JsonAsync(HttpMethod.Post, "/stock/ops", new JsonObject { ["ops"] = new JsonArray(op.DeepClone()) }, ct).ConfigureAwait(false))["results"]![0]!.AsObject();
+    public async Task<JsonObject> StockOpAsync(JsonObject op, CancellationToken ct = default)
+    {
+        var body = new JsonObject { ["ops"] = new JsonArray(op.DeepClone()) };
+        return (await RetryAsync(() => JsonAsync(HttpMethod.Post, "/stock/ops", body, ct), ct).ConfigureAwait(false))["results"]![0]!.AsObject();
+    }
+
+    /// <summary>Khoảng chờ trước lần gửi lại đầu tiên (lần sau gấp 3). Test đặt về 0.</summary>
+    public TimeSpan RetryDelay { get; init; } = TimeSpan.FromMilliseconds(500);
+
+    /// <summary>
+    /// Mạng chớp giữa chừng thì tự gửi lại (27/12/2026). An toàn vì mọi thao tác có opId: cloud đã làm rồi thì chỉ trả lại đúng kết quả cũ.
+    /// Đứt mạng: thêm tối đa 2 lần; quá thời gian chờ: thêm 1 lần. Lỗi cloud trả lời rõ ràng thì KHÔNG gửi lại.
+    /// </summary>
+    private async Task<T> RetryAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    {
+        var left = 2; var wait = RetryDelay;
+        while (true)
+        {
+            try { return await work().ConfigureAwait(false); }
+            catch (CloudApiException e) when (left > 0 && e.Code is ("network" or "timeout"))
+            {
+                left = e.Code == "timeout" ? 0 : left - 1;
+            }
+            await Task.Delay(wait, ct).ConfigureAwait(false);
+            wait *= 3;
+        }
+    }
 
     // ---- thao tác ghi
     public async Task<IReadOnlyList<CloudOpResult>> OpsAsync(IEnumerable<JsonObject> ops, CancellationToken ct = default)
     {
         var arr = new JsonArray();
-        foreach (var o in ops) arr.Add(o);
-        var r = await JsonAsync(HttpMethod.Post, "/ops", new JsonObject { ["ops"] = arr }, ct);
+        foreach (var o in ops) { if (o["opId"] is null) o["opId"] = Guid.NewGuid().ToString(); arr.Add(o); }
+        var body = new JsonObject { ["ops"] = arr };
+        var r = await RetryAsync(() => JsonAsync(HttpMethod.Post, "/ops", body, ct), ct).ConfigureAwait(false);
         var list = new List<CloudOpResult>();
         if (r["results"] is JsonArray res)
             foreach (var x in res)

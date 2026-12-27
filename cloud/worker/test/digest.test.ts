@@ -44,6 +44,18 @@ describe("gợi ý AI theo khung giờ", () => {
     expect(t).toContain("2 trường hợp nhập nhằng");
   });
 
+  it("đơn hủy không có giờ về: đếm riêng từ lúc hủy, không lẫn vào đơn đỏ", () => {
+    const s = buildStats([
+      P({ orderType: "Đơn hủy", returnDate: "20/11/2026 10:00" }),                                   // hủy lâu, chưa quét
+      P({ orderType: "Đơn huỷ", returnDate: "26/11/2026 08:00" }),                                   // mới hủy
+      P({ orderType: "Đơn hủy", returnDate: "20/11/2026", returnedAt: "24/11/2026 10:00" }),         // có giờ về: đỏ như thường
+      P({ returnDate: "20/11/2026" }),                                                               // hoàn thường chưa về: không tính
+      P({ orderType: "Đơn hủy", returnDate: "20/11/2026", status: "Không cần nhận" }),
+    ], NOW, 0);
+    expect(s).toMatchObject({ red: 1, cancelledOverdue: 1 });
+    expect(ruleText(s)).toContain("1 đơn HỦY quá 24 giờ");
+  });
+
   it("nhắc đơn khiếu nại đang xử lý (kể cả đã lưu trữ) và đơn đang theo dõi, kèm mã đơn + số ngày", () => {
     const s = buildStats([
       P({ orderId: "KN1", complaintStatus: "Đang xử lý", complaintAt: "20/11/2026 09:00" }),

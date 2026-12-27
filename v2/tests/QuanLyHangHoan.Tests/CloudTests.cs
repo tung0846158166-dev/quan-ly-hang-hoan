@@ -165,6 +165,27 @@ public sealed class CloudTests : IDisposable
         Assert.True((await Assert.ThrowsAsync<CloudApiException>(() => q.SyncAsync(0))).IsQuota);
     }
 
+    [Fact]
+    public async Task A_dropped_connection_is_sent_again_with_the_same_op_id_but_a_clear_answer_is_not()
+    {
+        var n = 0;
+        var h = new Handler(_ => ++n < 3 ? throw new HttpRequestException("rớt mạng") : (HttpStatusCode.OK, """{"results":[{"opId":"x","ok":true,"rev":5,"result":{"outcome":"received","ack":true}}]}"""));
+        var api = new CloudApi(new HttpClient(h), "https://x.workers.dev", "t") { RetryDelay = TimeSpan.Zero };
+        var r = await api.OpAsync(new JsonObject { ["type"] = "scan", ["code"] = "SPXTHU1" });
+        Assert.True(r.Ok);
+        Assert.Equal(3, h.Calls.Count);
+        Assert.Single(h.Calls.Select(c => c.Body).Distinct());   // cùng opId: cloud không nhận hai lần
+
+        var dead = new Handler(_ => throw new HttpRequestException("mất hẳn"));
+        var ex = await Assert.ThrowsAsync<CloudApiException>(() => new CloudApi(new HttpClient(dead), "https://x.workers.dev", "t") { RetryDelay = TimeSpan.Zero }.OpAsync(new JsonObject { ["type"] = "scan", ["code"] = "SPXTHU1" }));
+        Assert.True(ex.IsNetwork);
+        Assert.Equal(3, dead.Calls.Count);                       // không thử mãi
+
+        var no = new Handler(_ => (HttpStatusCode.TooManyRequests, "{}"));
+        await Assert.ThrowsAsync<CloudApiException>(() => new CloudApi(new HttpClient(no), "https://x.workers.dev", "t") { RetryDelay = TimeSpan.Zero }.OpAsync(new JsonObject { ["type"] = "scan", ["code"] = "SPXTHU1" }));
+        Assert.Single(no.Calls);
+    }
+
     [Theory]
     [InlineData("https://a.workers.dev", "https://a.workers.dev/v1")]
     [InlineData("https://a.workers.dev/", "https://a.workers.dev/v1")]

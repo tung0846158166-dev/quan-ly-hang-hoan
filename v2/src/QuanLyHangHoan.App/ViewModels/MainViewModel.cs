@@ -566,23 +566,32 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return added;
     }
 
-    private void OnNewAlerts(IReadOnlyList<NewAlertItem> items, string summary)
+    private void OnNewAlerts(IReadOnlyList<NewAlertItem> items, string _)
     {
         if (items.Count == 0) return;
-        if (items.Count > 10)
+        // 27/12/2026: mỗi ngày một dòng Đỏ + một dòng Vàng, tự cộng dồn (trước đây mỗi đơn một dòng, che hết thông báo khác)
+        foreach (var g in items.GroupBy(i => i.Level == QuanLyHangHoan.Core.Alerts.AlertLevel.Red).OrderBy(g => g.Key))
         {
-            var red = items.Count(i => i.Level == QuanLyHangHoan.Core.Alerts.AlertLevel.Red);
-            _notificationCenter.Add(red > 0 ? NotificationLevel.Red : NotificationLevel.Yellow, "alert", "Cảnh báo hàng hoàn", summary, "returns");
-            return;
+            var last = g.Last();
+            _notificationCenter.AddRolling(
+                g.Key ? NotificationLevel.Red : NotificationLevel.Yellow, g.Key ? "alert:red" : "alert:yellow",
+                g.Key ? "Đơn quá 24h chưa nhận" : "Đơn quá 12h chưa nhận",
+                string.IsNullOrWhiteSpace(last.Platform) ? last.Code : $"{last.Code} ({last.Platform})", "search:" + last.Code, "returns", g.Count());
         }
-        foreach (var i in items)
-        {
-            var red = i.Level == QuanLyHangHoan.Core.Alerts.AlertLevel.Red;
-            _notificationCenter.Add(
-                red ? NotificationLevel.Red : NotificationLevel.Yellow, "alert:" + i.Code + (red ? ":r" : ":y"),
-                red ? "Đơn quá 24h chưa nhận" : "Đơn quá 12h chưa nhận",
-                string.IsNullOrWhiteSpace(i.Platform) ? i.Code : $"{i.Code} ({i.Platform})", "search:" + i.Code);
-        }
+    }
+
+    /// <summary>
+    /// Lượt lấy Salework hỏng thì nhắc lại MỘT lần khi đã lấy lại được (27/12/2026: lượt 01:05 hỏng vì cloud khóa tới 07:00,
+    /// cả ngày không ai biết 566 dòng chưa vào). Không tự mở trình duyệt, chỉ nhắc.
+    /// </summary>
+    internal void RemindFailedSaleworkOnce(DateTime now)
+    {
+        var c = _saleworkController;
+        if (c.IsRunning || !CanWrite || !SaleworkRetryReminder.IsDue(c.LastOk, c.LastNote, c.LastAtTicks, now)) return;
+        var source = "salework:retry:" + c.LastAtTicks;
+        if (_notificationCenter.HasSource(source)) return;
+        _notificationCenter.Add(NotificationLevel.Yellow, source, "Cần lấy lại Salework",
+            $"Lượt {new DateTime(c.LastAtTicks):HH:mm dd/MM} bị lỗi nên đơn mới chưa vào app. Bấm vào đây rồi bấm \"Lấy ngay\".", "salework");
     }
 
     private void SeedDemoNotifications()
@@ -979,7 +988,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             StartPeriodicSweep(sweepInterval ?? TimeSpan.FromMinutes(10));
             _alertMonitor.Start();
             _watchdogTimer ??= _watchdogScan is null ? null : new Timer(_ => { try { RunWatchdogOnce(); } catch (Exception) { } }, null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(30));
-            _syncHealthTimer ??= new Timer(_ => { try { CheckSyncHealthOnce(); } catch (Exception) { } }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+            _syncHealthTimer ??= new Timer(_ => { try { CheckSyncHealthOnce(); RemindFailedSaleworkOnce(DateTime.Now); } catch (Exception) { } }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         }
     }
 

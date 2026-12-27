@@ -43,12 +43,19 @@ export function arrivedAt(p: Parcel): number | null {
   return parseVnDate(s);
 }
 
+/** Đơn hủy không có giờ về shop: máy tính và điện thoại tính quá hạn từ lúc xác nhận hủy (chủ dự án 02/12/2026). */
+export function cancelledAt(p: Parcel): number | null {
+  return /^đơn h(ủy|uỷ)$/i.test(p.orderType.normalize("NFC").trim()) && arrivedAt(p) === null ? parseVnDate(p.returnDate) : null;
+}
+
 export const isReceived = (p: Parcel) => p.status === "Hàng đã trả" || p.status === "Đã nhận";
 export const isPending = (p: Parcel) => !isReceived(p) && !["Không cần nhận", "Bị mất", "Hư hỏng"].includes(p.status);
 
 export interface DigestStats {
   slot: string;
   pending: number; pendingByPlatform: Record<string, number>;
+  /** red/yellow: hàng ĐÃ VỀ mà chưa quét. cancelledOverdue: đơn hủy quá 24 giờ chưa quét (đếm riêng; máy tính cộng cả hai vào số Đỏ). */
+  cancelledOverdue: number;
   yellow: number; red: number; redOldestDays: number; redByCarrier: [string, number][];
   receivedToday: number; newOrdersPending: number; watchlist: number;
   ambiguous24h: number; topProducts7d: [string, number][];
@@ -63,7 +70,7 @@ export function buildStats(parcels: Parcel[], nowMs: number, ambiguous24h: numbe
   const live = parcels.filter((p) => !p.isArchived && !p.isDeleted);
   const todayKey = new Date(nowMs + VN).toISOString().slice(0, 10);
   const byPlatform = new Map<string, number>(), redCarrier = new Map<string, number>(), products = new Map<string, number>();
-  let pending = 0, yellow = 0, red = 0, redOldest = 0, receivedToday = 0, newPending = 0, watch = 0;
+  let pending = 0, cancelledOverdue = 0, yellow = 0, red = 0, redOldest = 0, receivedToday = 0, newPending = 0, watch = 0;
   const complaints: [string, number][] = [], watchCodes: string[] = [];
   for (const p of parcels) {
     if (p.isDeleted) continue;
@@ -86,7 +93,11 @@ export function buildStats(parcels: Parcel[], nowMs: number, ambiguous24h: numbe
     byPlatform.set(p.platform || "Khác", (byPlatform.get(p.platform || "Khác") ?? 0) + 1);
     if (p.importWeek === "Đơn mới tạo") newPending++;
     const a = arrivedAt(p);
-    if (a === null) continue;
+    if (a === null) {
+      const c = cancelledAt(p);
+      if (c !== null && nowMs - c >= 24 * 3_600_000) cancelledOverdue++;
+      continue;
+    }
     const el = nowMs - a;
     if (el >= 24 * 3_600_000) {
       red++;
@@ -96,7 +107,7 @@ export function buildStats(parcels: Parcel[], nowMs: number, ambiguous24h: numbe
     } else if (el >= 12 * 3_600_000) yellow++;
   }
   return {
-    slot: vnClock(nowMs), pending, pendingByPlatform: Object.fromEntries(byPlatform), yellow, red, redOldestDays: redOldest,
+    slot: vnClock(nowMs), pending, pendingByPlatform: Object.fromEntries(byPlatform), cancelledOverdue, yellow, red, redOldestDays: redOldest,
     redByCarrier: top(redCarrier, 3), receivedToday, newOrdersPending: newPending, watchlist: watch, ambiguous24h, topProducts7d: top(products, 5),
     complaintsOpen: complaints.length, complaintsOldest: complaints.slice(0, 5), watchlistCodes: watchCodes,
   };
@@ -105,8 +116,9 @@ export function buildStats(parcels: Parcel[], nowMs: number, ambiguous24h: numbe
 /** Bản viết theo quy tắc (dùng khi AI lỗi/hết lượt). */
 export function ruleText(s: DigestStats): string {
   const lines: string[] = [];
-  if (s.red > 0) lines.push(`• ${s.red} đơn ĐỎ (quá 24 giờ chưa nhận, lâu nhất ${s.redOldestDays} ngày)` + (s.redByCarrier.length ? `: nhiều nhất ${s.redByCarrier.map(([c, n]) => `${c} ${n}`).join(", ")}.` : "."));
+  if (s.red > 0) lines.push(`• ${s.red} đơn ĐỎ (hàng đã về quá 24 giờ chưa quét nhận, lâu nhất ${s.redOldestDays} ngày)` + (s.redByCarrier.length ? `: nhiều nhất ${s.redByCarrier.map(([c, n]) => `${c} ${n}`).join(", ")}.` : "."));
   if (s.yellow > 0) lines.push(`• ${s.yellow} đơn VÀNG (12–24 giờ): nên nhận trong hôm nay.`);
+  if (s.cancelledOverdue > 0) lines.push(`• ${s.cancelledOverdue} đơn HỦY quá 24 giờ chưa quét về kho (sàn không báo giờ hàng về): kiểm tra hàng còn ở kho hay ở bưu cục.`);
   lines.push(`• Đang chờ nhận ${s.pending} đơn` + (Object.keys(s.pendingByPlatform).length ? ` (${Object.entries(s.pendingByPlatform).map(([k, v]) => `${k} ${v}`).join(", ")})` : "") + `; hôm nay đã nhận ${s.receivedToday}.`);
   if (s.newOrdersPending > 0) lines.push(`• ${s.newOrdersPending} đơn mới tạo tay/quét chưa nhận.`);
   if (s.complaintsOpen > 0) lines.push(`• ${s.complaintsOpen} đơn khiếu nại đang xử lý, cần theo sát kết quả: ${s.complaintsOldest.map(([c, d]) => `${c} (${d} ngày)`).join(", ")}${s.complaintsOpen > s.complaintsOldest.length ? "…" : ""}.`);
@@ -124,6 +136,7 @@ export function digestMessages(s: DigestStats): { role: string; content: string 
       "KHÔNG phải đơn đang giao cho khách. Việc của kho: quét nhận kiện hoàn khi về tới shop, kiểm tra hàng, đối chiếu với hãng vận chuyển,",
       "khiếu nại sàn trước hạn nếu kiện thất lạc/thiếu hàng. TUYỆT ĐỐI không gợi ý nhắn tin khách, đóng gói, giao hàng hay tuyển thêm người.",
       "Ý nghĩa số liệu: red = kiện đã về tới shop/bưu cục trên 24 giờ mà kho CHƯA quét nhận (gấp nhất, dễ quá hạn khiếu nại);",
+      "cancelledOverdue = đơn HỦY quá 24 giờ chưa quét về kho, KHÔNG biết hàng đã về hay chưa: nếu > 0 thì nêu thành một dòng riêng, không cộng vào red và không nói là đã về;",
       "yellow = đã về 12–24 giờ chưa nhận; pending = tổng kiện chưa nhận (gồm cả kiện còn đang trên đường hoàn về, chưa tới shop — không phải lỗi);",
       "redByCarrier = hãng vận chuyển của các kiện đỏ; receivedToday = kiện đã quét nhận hôm nay; newOrdersPending = đơn tạo tay/quét chưa nhận;",
       "ambiguous24h = mã khớp nhiều kiện cần người kiểm tra tay; topProducts7d = sản phẩm bị hoàn nhiều 7 ngày qua (gợi ý xem lại chất lượng/mô tả);",

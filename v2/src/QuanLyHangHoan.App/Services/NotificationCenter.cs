@@ -92,8 +92,51 @@ public sealed class NotificationCenter
     {
         _store = store;
         _clock = clock ?? (() => DateTime.Now);
-        _items = _store.Load().OrderByDescending(e => e.Time).Take(MaxEntries).ToList();
+        _items = FoldOldAlerts(_store.Load()).OrderByDescending(e => e.Time).Take(MaxEntries).ToList();
     }
+
+    /// <summary>
+    /// Bản cũ ghi mỗi đơn quá hạn một dòng (nguồn "alert:MÃ:r|y"): 73/97 dòng trong chuông, che mất lỗi nạp Salework (27/12/2026).
+    /// Lúc mở app gom lại thành mỗi ngày một dòng Đỏ + một dòng Vàng. Chỉ đụng danh sách thông báo, không đụng dữ liệu đơn.
+    /// </summary>
+    private static IEnumerable<NotificationEntry> FoldOldAlerts(IReadOnlyList<NotificationEntry> all)
+    {
+        static bool Old(NotificationEntry e) => e.Source.StartsWith("alert:", StringComparison.Ordinal)
+            && (e.Source.EndsWith(":r", StringComparison.Ordinal) || e.Source.EndsWith(":y", StringComparison.Ordinal));
+        foreach (var e in all) if (!Old(e)) yield return e;
+        foreach (var g in all.Where(Old).GroupBy(e => (e.Time.Date, Red: e.Source.EndsWith(":r", StringComparison.Ordinal))))
+        {
+            var last = g.MaxBy(e => e.Time)!;
+            var n = g.Sum(e => Math.Max(1, e.Count));
+            yield return new NotificationEntry
+            {
+                Time = last.Time, Level = last.Level, Source = g.Key.Red ? "alert:red" : "alert:yellow", Title = last.Title,
+                Detail = n > 1 ? "Mới nhất: " + last.Detail : last.Detail, Target = n > 1 ? "returns" : last.Target, Count = n, Read = g.All(e => e.Read),
+            };
+        }
+    }
+
+    /// <summary>Thông báo CỘNG DỒN trong ngày: cùng nguồn thì tăng số và đưa lên đầu, không thêm dòng mới.</summary>
+    public void AddRolling(NotificationLevel level, string source, string title, string detail, string target, string manyTarget, int count)
+    {
+        title = Sanitize(title); detail = Sanitize(detail);
+        var now = _clock();
+        lock (_gate)
+        {
+            var old = _items.FirstOrDefault(e => e.Source == source && e.Time.Date == now.Date);
+            if (old is not null) { _items.Remove(old); count += old.Count; }
+            _items.Insert(0, new NotificationEntry
+            {
+                Time = now, Level = level, Source = source, Title = title, Count = count,
+                Detail = count > 1 ? "Mới nhất: " + detail : detail, Target = count > 1 ? manyTarget : target,
+            });
+            if (_items.Count > MaxEntries) _items.RemoveRange(MaxEntries, _items.Count - MaxEntries);
+            _store.Save(_items);
+        }
+        Changed?.Invoke();
+    }
+
+    public bool HasSource(string source) { lock (_gate) return _items.Any(e => e.Source == source); }
 
     public event Action? Changed;
 

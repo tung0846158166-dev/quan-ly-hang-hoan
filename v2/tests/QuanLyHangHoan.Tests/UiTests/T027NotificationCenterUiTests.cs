@@ -165,14 +165,15 @@ public sealed class T027NotificationCenterUiTests : IDisposable
 
     // ---------------- vàng/đỏ, mỗi đơn mỗi mức một lần ----------------
     [Fact]
-    public async Task Yellow_and_red_alerts_create_one_entry_per_order_and_level_and_not_again_even_after_restart()
+    public async Task Yellow_and_red_alerts_roll_into_one_entry_per_level_and_not_again_even_after_restart()
     {
         var clock = new Clock(); var rig = NewRig(clock);
         var r = await rig.Vm.CheckAlertNotificationsAsync();
         var n = r.NewYellowCount + r.NewRedCount;
         Assert.True(n > 0);
         var alerts = rig.Center.Snapshot().Where(e => e.Source.StartsWith("alert")).ToList();
-        Assert.Equal(n > 10 ? 1 : n, alerts.Count);
+        Assert.Equal((r.NewYellowCount > 0 ? 1 : 0) + (r.NewRedCount > 0 ? 1 : 0), alerts.Count);
+        Assert.Equal(n, alerts.Sum(e => e.Count));                      // không mất đơn nào trong số đếm
         Assert.All(alerts, e => Assert.True(e.Level is NotificationLevel.Red or NotificationLevel.Yellow));
         var before = rig.Center.Snapshot().Count;
         await rig.Vm.CheckAlertNotificationsAsync();                    // lần 2: không có đơn mới đổi mức
@@ -180,6 +181,52 @@ public sealed class T027NotificationCenterUiTests : IDisposable
         var restarted = NewRig(clock, center: rig.Center, alertState: rig.AlertState);   // "khởi động lại": cùng bộ đã báo
         await restarted.Vm.CheckAlertNotificationsAsync();
         Assert.Equal(before, rig.Center.Snapshot().Count);
+    }
+
+    [Fact]
+    public void Rolling_alerts_add_up_within_a_day_and_start_again_the_next_day()
+    {
+        var clock = new Clock(); var c = NewCenter(clock);
+        c.AddRolling(NotificationLevel.Red, "alert:red", "Đơn quá 24h chưa nhận", "SPXTHU1", "search:SPXTHU1", "returns", 1);
+        Assert.Equal("search:SPXTHU1", c.Snapshot().Single().Target);   // một đơn: bấm mở đúng đơn đó
+        clock.Now = clock.Now.AddMinutes(5);
+        c.Add(NotificationLevel.Red, "salework:err", "Lỗi Salework", "x");
+        clock.Now = clock.Now.AddMinutes(5);
+        c.AddRolling(NotificationLevel.Red, "alert:red", "Đơn quá 24h chưa nhận", "SPXTHU2", "search:SPXTHU2", "returns", 2);
+        Assert.Equal(2, c.Snapshot().Count);
+        Assert.Equal(3, c.Snapshot()[0].Count);
+        Assert.Equal("returns", c.Snapshot()[0].Target);
+        Assert.Contains("SPXTHU2", c.Snapshot()[0].Detail);
+        clock.Now = clock.Now.AddDays(1);
+        c.AddRolling(NotificationLevel.Red, "alert:red", "Đơn quá 24h chưa nhận", "SPXTHU3", "search:SPXTHU3", "returns", 1);
+        Assert.Equal(3, c.Snapshot().Count);
+    }
+
+    [Fact]
+    public void Old_one_line_per_order_alerts_are_folded_when_the_app_opens()
+    {
+        var clock = new Clock(); var store = new InMemoryNotificationStore();
+        store.Save(Enumerable.Range(0, 40).Select(i => new NotificationEntry { Time = clock.Now.AddMinutes(-i), Level = NotificationLevel.Yellow, Source = $"alert:SPXTHU{i}:y", Title = "Đơn quá 12h chưa nhận", Detail = "SPXTHU" + i, Target = "search:SPXTHU" + i })
+            .Append(new NotificationEntry { Time = clock.Now.AddHours(-3), Level = NotificationLevel.Red, Source = "salework:err", Title = "Lỗi Salework" }).ToList());
+        var snap = NewCenter(clock, store).Snapshot();
+        Assert.Equal(2, snap.Count);
+        Assert.Equal(40, snap[0].Count);
+        Assert.Contains("SPXTHU0", snap[0].Detail);
+        Assert.Equal("Lỗi Salework", snap[1].Title);
+    }
+
+    [Theory]
+    [InlineData(false, "Lỗi: Cloud tạm khóa tới 07:00 sáng", 1, 5, false)]    // còn khóa: chưa nhắc
+    [InlineData(false, "Lỗi: Cloud tạm khóa tới 07:00 sáng", 1, 8, true)]
+    [InlineData(false, "Lỗi: Cloud tạm khóa tới 07:00 sáng", 15, 20, false)]  // khóa từ chiều: chờ sáng mai
+    [InlineData(false, "Lỗi ở bước mở trang", 9, 9, false)]                   // vừa hỏng: người dùng đang ngồi đó
+    [InlineData(false, "Lỗi ở bước mở trang", 9, 10, true)]
+    [InlineData(false, "Đã dừng (cửa sổ bị đóng)", 9, 12, false)]
+    [InlineData(true, "Lấy 5 dòng", 1, 9, false)]
+    public void Failed_salework_run_is_reminded_only_when_it_can_work_again(bool ok, string note, int at, int now, bool due)
+    {
+        var day = new DateTime(2026, 12, 27);
+        Assert.Equal(due, SaleworkRetryReminder.IsDue(ok, note, day.AddHours(at).Ticks, day.AddHours(now)));
     }
 
     [Fact]

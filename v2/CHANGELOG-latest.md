@@ -1,3 +1,4 @@
-Bản 2.7.8 — sửa đơn hoàn 1 sản phẩm nhưng báo 2, sao lưu ảnh nhanh hơn:
-- Một món bị ghi thành hai dòng thì gộp lại còn một: tên bị cắt cụt, dòng thiếu size hoặc thiếu màu, dòng tổng "(+1)", dòng tạm "Chưa rõ sản phẩm" khi đã biết hàng thật.
-- Sao lưu cloud hằng ngày không còn hỏi lại hàng nghìn ảnh thu nhỏ vốn không có trên cloud.
+Bản 2.7.9 — bớt báo lỗi khi mạng chớp, chuông thông báo gọn lại:
+- Mạng rớt một nhịp lúc quét hoặc sửa đơn thì app tự gửi lại, không bị nhận hai lần. Mất mạng hẳn thì báo quét lại mã để biết chắc.
+- Chuông thông báo: đơn quá hạn gom thành một dòng Đỏ và một dòng Vàng mỗi ngày, không còn che mất thông báo lỗi.
+- Lấy Salework bị lỗi thì app nhắc lấy lại khi đã lấy được (nếu do hết hạn mức cloud thì nhắc sau 07:00).

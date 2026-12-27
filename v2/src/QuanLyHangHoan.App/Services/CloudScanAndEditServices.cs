@@ -52,8 +52,8 @@ public sealed class CloudScanService : IScanService
         }
         catch (CloudApiException ex)
         {
-            // Không biết cloud đã nhận hay chưa: KHÔNG ACK, yêu cầu kiểm tra lại đơn trước khi quét lại.
-            var msg = ex.IsNetwork ? "Mất kết nối cloud giữa chừng: chưa chắc kiện đã được nhận. Hãy kiểm tra lại đơn trước khi quét lại." : ex.Message;
+            // Không biết cloud đã nhận hay chưa: KHÔNG ACK, báo quét lại để biết chắc (đã nhận thì cloud báo trùng, không nhận hai lần).
+            var msg = ex.IsNetwork ? "Mất mạng giữa chừng: chưa rõ kiện đã nhận chưa. Quét lại mã này để biết chắc (không bị nhận hai lần)." : ex.Message;
             return new(ScanOutcome.Error, false, msg, null);
         }
     }

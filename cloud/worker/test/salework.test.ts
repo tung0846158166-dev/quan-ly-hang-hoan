@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchWaitingReturns, isTikTokCode, SaleworkError } from "../src/salework";
+import { fetchWaitingReturns, isTikTokCode, loginMessage, SaleworkError } from "../src/salework";
 
 // Lấy đơn chờ hoàn từ Salework: máy chủ GIẢ, dữ liệu GIẢ.
 const NOW = Date.parse("2026-12-28T02:00:00Z");
@@ -19,11 +19,12 @@ function server(total: number, opt: { badPass?: boolean; hop?: string; apiError?
     calls.push({ url, method, cookie, body });
     const html = (s: string, headers: Record<string, string> = {}) => new Response(s, { headers: { "Content-Type": "text/html", ...headers } });
     if (url === "https://salework.net/login/shopgia") return html('<input name="password">', { "Set-Cookie": "PRE=1; Path=/" });
+    if (url === "https://salework.net/login" && method === "GET") return html('<input name="password">');
     if (url === "https://salework.net/login") {
       if (opt.badPass) return new Response(null, { status: 302, headers: { Location: "/login/shopgia?error" } });
       return new Response(null, { status: 302, headers: { Location: opt.hop ?? "/home", "Set-Cookie": "SID=abc; Domain=.salework.net; Path=/" } });
     }
-    if (url === "https://salework.net/login/shopgia?error") return html('<input name="password">');
+    if (url === "https://salework.net/login/shopgia?error") return html('<div id="message">Tài khoản <b>nv1</b> hoặc mật khẩu sai</div><input name="password">');
     if (url === "https://salework.net/home" || url === "https://stock.salework.net/") return html("ok");
     const b = JSON.parse(body);
     if (url.endsWith("/api/verify")) return Response.json(cookie.includes("SID=abc") ? { token: "tok" } : { error: "Xin hãy đăng nhập lại và tiếp tục!" });
@@ -71,7 +72,21 @@ describe("lấy đơn chờ hoàn từ Salework", () => {
     expect(e).toBeInstanceOf(SaleworkError);
     expect(e.step).toBe("login");
     expect(e.message).not.toContain(creds.pass);
+    expect(e.message).toContain("Tài khoản *** hoặc mật khẩu sai");
     expect(s.calls.some((c) => c.url.includes("/api/"))).toBe(false);
+  });
+
+  it("tài khoản là email: đăng nhập ở trang chung, không ghép tên cửa hàng", async () => {
+    const s = server(1);
+    await fetchWaitingReturns(s.fetcher, { ...creds, user: "chu@example.com" }, NOW);
+    expect(s.calls[0]!.url).toBe("https://salework.net/login");
+    const sent = new URLSearchParams(s.calls.find((c) => c.body.includes("password="))!.body);
+    expect(Object.fromEntries(sent)).toEqual({ username: "chu@example.com", password: creds.pass });
+  });
+
+  it("đọc lời báo của Salework, bỏ qua đoạn mã trong trang", () => {
+    expect(loginMessage('<script>getElementById("message")</script><p class="text-danger small">Sai mật khẩu</p>', "nv1")).toBe("Sai mật khẩu");
+    expect(loginMessage("<p>gì đó</p>", "nv1")).toBe("");
   });
 
   it("bị chuyển sang trang ngoài salework.net thì dừng, không gửi gì tới đó", async () => {

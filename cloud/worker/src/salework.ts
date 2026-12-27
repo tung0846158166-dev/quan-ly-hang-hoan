@@ -73,6 +73,14 @@ export function pickOrder(raw: unknown, shopName: (id: string) => string): Salew
   };
 }
 
+/** Câu Salework hiện trên trang đăng nhập khi từ chối (bỏ thẻ HTML, che tên đăng nhập). */
+export function loginMessage(page: string, user: string): string {
+  const html = page.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "");
+  const hit = /<(\w+)[^>]*\b(?:id="message"|class="[^"]*\b(?:alert|text-danger)\b[^"]*")[^>]*>([\s\S]*?)<\/\1>/i.exec(html);
+  const text = (hit?.[2] ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  return (user ? text.split(user).join("***") : text).slice(0, 200);
+}
+
 export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, now: number): Promise<SaleworkResult> {
   const jar = new Jar();
   const send = async (step: SaleworkError["step"], url: URL, init: RequestInit): Promise<Response> => {
@@ -99,16 +107,22 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
     return { res, url };
   };
 
-  // 1. đăng nhập: đúng các ô mà trang https://salework.net/login/<cửa hàng> gửi
-  await (await browse("login", `${LOGIN}/${encodeURIComponent(creds.company)}`, { method: "GET" })).res.body?.cancel();
-  const username = creds.user.includes("/") ? creds.user : `${creds.company}/${creds.user}`;
+  // 1. đăng nhập. Salework có hai trang, gửi đúng các ô của từng trang:
+  //    - có "@" (email chủ cửa hàng): trang chung https://salework.net/login
+  //    - còn lại (tên nhân viên): trang của cửa hàng https://salework.net/login/<cửa hàng>, tên gửi đi là <cửa hàng>/<tên>
+  const byEmail = creds.user.includes("@");
+  await (await browse("login", byEmail ? LOGIN : `${LOGIN}/${encodeURIComponent(creds.company)}`, { method: "GET" })).res.body?.cancel();
+  const username = byEmail || creds.user.includes("/") ? creds.user : `${creds.company}/${creds.user}`;
+  const form: Record<string, string> = byEmail ? { username, password: creds.pass }
+    : { staffUsername: creds.user, username, companyAlias: creds.company, password: creds.pass };
   const signed = await browse("login", LOGIN, {
     method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ staffUsername: creds.user, username, companyAlias: creds.company, password: creds.pass }).toString(),
+    body: new URLSearchParams(form).toString(),
   });
   const page = signed.res.headers.get("Content-Type")?.includes("text/html") ? await signed.res.text() : "";
   if (!signed.res.ok || /name="password"/i.test(page)) {
-    throw new SaleworkError("login", `Salework không cho đăng nhập (mã ${signed.res.status}, dừng ở ${signed.url.hostname}${signed.url.pathname}).`);
+    const said = loginMessage(page, creds.user);
+    throw new SaleworkError("login", `Salework không cho đăng nhập (kiểu ${byEmail ? "email" : "tên nhân viên"}, mã ${signed.res.status})${said ? `: ${said}` : ", không kèm lời báo."}`);
   }
 
   const api = async (step: SaleworkError["step"], path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {

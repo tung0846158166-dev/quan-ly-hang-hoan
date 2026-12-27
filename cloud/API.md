@@ -115,3 +115,9 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 
 ## 10. Trạng thái kết nối phía máy khách
 `connected` (WebSocket sống, /sync đã bắt kịp) · `syncing` (đang lấy thay đổi) · `connecting` · `disconnected` (MẤT KẾT NỐI, khóa ghi, chỉ xem dữ liệu đã tải kèm nhãn "chỉ xem") · `unpaired` (chưa ghép) · `revoked` (token bị thu hồi).
+
+## Tự lấy đơn chờ hoàn từ Salework (28/12/2026)
+- Lịch 10:00, 13:00, 17:00, 22:00 giờ Việt Nam. Bí mật: `SALEWORK_USER`, `SALEWORK_PASS` (chủ cửa hàng tự gõ), `SALEWORK_COMPANY` trong `wrangler.jsonc`.
+- `GET /v1/salework`: kết quả lượt gần nhất (`ok`, `at`, `orders`, `added`, `updated`, `step`, `message`).
+- `POST /v1/admin/salework` (chỉ chủ): `{}` = chạy khô, không ghi; `{"run":true}` = nạp thật ngay; `"force":true` = chạy lại sau khi đã sai đăng nhập; `"list":true` (chạy khô) = kèm danh sách kiện.
+- Danh sách thiếu, 0 đơn, hoặc có mã không phải TikTok: không nạp. Lỗi mạng: thử lại sau 5 phút, tối đa 3 lần. Bị từ chối đăng nhập: không thử lại, 3 lượt liền thì ngừng. Lỗi được báo trong mục gợi ý của hai app.

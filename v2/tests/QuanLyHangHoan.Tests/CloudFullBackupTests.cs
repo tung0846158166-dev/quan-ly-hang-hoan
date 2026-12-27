@@ -74,4 +74,14 @@ public sealed class CloudFullBackupTests : IDisposable
         Assert.DoesNotContain("20261128", days);
         Assert.True(File.Exists(CloudFullBackup.BlobFile(_root, "p/ph1")));         // ảnh còn dùng: giữ
     }
+
+    [Fact]
+    public async Task Thumbnail_that_cloud_says_does_not_exist_is_never_asked()
+    {
+        Task<(JsonArray, bool, string)> Pages(string table, int offset, string after, CancellationToken ct) => table != "photos" ? Export(table, offset, after, ct)
+            : Task.FromResult((new JsonArray(new JsonObject { ["photo_id"] = "a", ["deleted_at"] = 0, ["thumb_size"] = 0 }, new JsonObject { ["photo_id"] = "b", ["deleted_at"] = 0, ["thumb_size"] = 9 }), false, ""));
+        var asked = new List<string>();
+        await CloudFullBackup.RunAsync(_root, new DateTime(2026, 12, 27), Pages, (k, _) => { asked.Add(k); return Task.FromResult<byte[]?>([1]); }, Counts);
+        Assert.Equal(["p/a", "p/b", "t/b"], asked);
+    }
 }

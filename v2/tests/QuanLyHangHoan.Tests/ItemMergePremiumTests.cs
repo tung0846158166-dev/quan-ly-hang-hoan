@@ -64,4 +64,16 @@ public sealed class ItemMergePremiumTests
         Assert.Equal("SMOOTH", ItemMerge.Dedupe([Line("Chưa rõ sản phẩm (hàng đã về, chưa có đơn)"), Line("SMOOTH", "Xám", "M")]).Single().Product);
         Assert.Equal(2, ItemMerge.Dedupe([Line("Sản phẩm mới (Quét điện thoại)"), Line("MILES", "Nâu", "L"), Line("MILES", "Nâu", "M")]).Count);
     }
+
+    [Fact]
+    public void Line_missing_size_is_the_same_product_as_the_complete_line()
+    {
+        const string j = "Áo Khoác Len/ Jacket Zip Xanh Than";
+        Assert.Equal((j, "L", 1, 1), ItemMerge.Dedupe([Line(j, "Xanh Than", "", 1, 1), Line(j, "Xanh Than", "L")]).Select(i => (i.Product, i.Size, i.Qty, i.ReturnedQty)).Single());
+        Assert.Equal(("Áo Hoodie/ BRAND Form Rộng", "XL"), ItemMerge.Dedupe([Line("Áo Hoodie/ BRAND Form Rộng", "Xám"), Line("BRAND", "Xám", "XL")]).Select(i => (i.Product, i.Size)).Single());
+        Assert.Equal(2, ItemMerge.Dedupe([Line(j, "Đen"), Line(j, "Xanh Than", "L")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([Line("Tất cotton", "Xám"), Line("Áo Polo/ DELAX", "Xám", "XL")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([Line(j, "Xanh Than", "", 2), Line(j, "Xanh Than", "L")]).Count);
+        Assert.Equal(2, ItemMerge.Dedupe([Line(j, "Xanh Than"), Line(j, "Xanh Than", "L"), Line(j, "Xanh Than", "XL")]).Count);
+    }
 }

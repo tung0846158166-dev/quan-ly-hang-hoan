@@ -245,8 +245,23 @@ export function dedupeItems(all: MItem[]): MItem[] {
     || (s.name.length >= 20 && l.name.startsWith(s.name) && l.name[s.name.length] !== " "));   // tên bị sàn cắt cụt giữa chữ
   const same = (a: Info, b: Info) => (a.sku && b.sku) ? a.sku === b.sku
     : ((a.premium === b.premium && compat(a.name, b.name)) || shortOf(a, b) || shortOf(b, a)) && a.color === b.color && a.size === b.size;
-  for (const x of [...info.filter((i) => i.hasVariant), ...info.filter((i) => !i.hasVariant)]) {
+  // 27/12/2026: dòng chỉ có màu (thiếu size) hoặc chỉ có size, cùng tên với dòng ghi ĐỦ màu size: là món đó ghi thiếu. Xếp dòng thiếu xuống sau để so.
+  const lacking = (i: Info) => i.hasVariant && !full(i) && !i.sku;
+  const full = (i: Info) => i.color.length > 0 && i.size.length > 0;
+  const sameName = (a: Info, b: Info) => a.name.length > 0 && b.name.length > 0 && ((a.premium === b.premium && compat(a.name, b.name)) || shortOf(a, b) || shortOf(b, a));
+  for (const x of [...info.filter((i) => i.hasVariant && !lacking(i)), ...info.filter(lacking), ...info.filter((i) => !i.hasVariant)]) {
     const qty = x.it.qty > 0 ? x.it.qty : 1;
+    if (lacking(x)) {
+      const hits = output.filter((y) => full(y) && sameName(x, y) && (x.color ? x.color === y.color : x.size === y.size));
+      if (hits.length > 0 && hits.reduce((s, y) => s + y.qty, 0) >= qty) {
+        if (hits.length === 1) {
+          const m = hits[0]!;
+          m.it.returnedQty = Math.max(m.it.returnedQty, x.it.returnedQty);
+          if (x.name.length > m.name.length) { m.it.product = x.it.product; m.name = x.name; }
+        }
+        continue;
+      }
+    }
     if (!x.hasVariant && !x.sku) {
       if (output.some((y) => (y.hasVariant || y.sku.length > 0) && compat(x.name, y.name))) continue;
     } else {

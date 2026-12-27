@@ -1,5 +1,3 @@
-Bản 2.7.7 — đỡ tốn hạn mức cloud và làm xong phần sổ kho (đang ẩn):
-- Sao lưu cloud hằng ngày không còn đọc đi đọc lại dữ liệu: trước đây mỗi lần tốn khoảng 41% lượt đọc cả ngày. Sao lưu bị ngắt giữa chừng thì làm tiếp, không làm lại từ đầu; đã dùng quá nửa lượt đọc thì đợi sang ngày mới.
-- Ô "Hạn mức hôm nay" hiện thêm lượt đọc và nói rõ loại nào sắp hết.
-- Sổ kho (ẩn, bật ở Cài đặt > "Hiện đầy đủ tính năng kho"): máy tính và điện thoại dùng chung một sổ; kiểm kê dần từng kệ; xuất kho không theo đơn; đọc file đơn bán TikTok Shop / Salework; ghi tên người làm.
-- Đếm kệ đúng bằng sổ cũng được ghi vào Lịch sử.
+Bản 2.7.8 — sửa đơn hoàn 1 sản phẩm nhưng báo 2, sao lưu ảnh nhanh hơn:
+- Một món bị ghi thành hai dòng thì gộp lại còn một: tên bị cắt cụt, dòng thiếu size hoặc thiếu màu, dòng tổng "(+1)", dòng tạm "Chưa rõ sản phẩm" khi đã biết hàng thật.
+- Sao lưu cloud hằng ngày không còn hỏi lại hàng nghìn ảnh thu nhỏ vốn không có trên cloud.

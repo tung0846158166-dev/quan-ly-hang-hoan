@@ -82,6 +82,8 @@ public static class CloudFullBackup
             if (id.Length == 0) continue;
             foreach (var key in new[] { "p/" + id, "t/" + id })
             {
+                // 27/12/2026: cloud ghi thumb_size = 0 là không có ảnh thu nhỏ; trước đây ngày nào cũng hỏi lại hơn 7.000 ảnh như vậy, mất gần một giờ
+                if (key[0] == 't' && p["thumb_size"] is JsonValue size && Num(size) == 0) continue;
                 var f = BlobFile(root, key);
                 byte[]? b = File.Exists(f) ? await File.ReadAllBytesAsync(f, ct).ConfigureAwait(false) : null;
                 if (b is null)

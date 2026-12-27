@@ -78,9 +78,27 @@ public static class ItemMerge
         bool Same(Info a, Info b) => (a.Sku.Length > 0 && b.Sku.Length > 0) ? a.Sku == b.Sku
             : ((a.Premium == b.Premium && Compat(a.Name, b.Name)) || ShortOf(a, b) || ShortOf(b, a)) && a.Color == b.Color && a.Size == b.Size;
 
-        foreach (var x in info.Where(i => i.HasVariant).Concat(info.Where(i => !i.HasVariant)))
+        // 27/12/2026: dòng chỉ có màu (thiếu size) hoặc chỉ có size, cùng tên với dòng ghi ĐỦ màu size: là món đó ghi thiếu. Xếp dòng thiếu xuống sau để so.
+        static bool Lacking(Info i) => i.HasVariant && !Full(i) && i.Sku.Length == 0;
+        static bool Full(Info i) => i.Color.Length > 0 && i.Size.Length > 0;
+        static bool SameName(Info a, Info b) => a.Name.Length > 0 && b.Name.Length > 0 && ((a.Premium == b.Premium && Compat(a.Name, b.Name)) || ShortOf(a, b) || ShortOf(b, a));
+
+        foreach (var x in info.Where(i => i.HasVariant && !Lacking(i)).Concat(info.Where(Lacking)).Concat(info.Where(i => !i.HasVariant)))
         {
             var qty = x.It.Qty > 0 ? x.It.Qty : 1;
+            if (Lacking(x))
+            {
+                var hits = output.Where(y => Full(y) && SameName(x, y) && (x.Color.Length > 0 ? x.Color == y.Color : x.Size == y.Size)).ToList();
+                if (hits.Count > 0 && hits.Sum(y => y.Qty) >= qty)
+                {
+                    if (hits.Count == 1)
+                    {
+                        hits[0].It.ReturnedQty = Math.Max(hits[0].It.ReturnedQty, x.It.ReturnedQty);
+                        if (x.Name.Length > hits[0].Name.Length) { hits[0].It.Product = x.It.Product; hits[0].Name = x.Name; }
+                    }
+                    continue;
+                }
+            }
             if (!x.HasVariant && x.Sku.Length == 0)
             {
                 // dòng trống chỉ bị bỏ khi đã có dòng có màu/size (hoặc sku) cùng tên hàng; các dòng trống với nhau giữ nguyên.

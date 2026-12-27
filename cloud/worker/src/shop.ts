@@ -166,6 +166,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/me") return json({ deviceId: dev.deviceId, deviceName: dev.name, role: dev.role });
     if (m === "POST" && path === "/pair/start") return this.pairStart(dev);
     if (m === "GET" && path === "/devices") return this.listDevices(dev);
+    if (m === "POST" && path === "/devices/me/token") return this.rotateToken(dev, await this.body(req));
     if (m === "DELETE" && path.startsWith("/devices/")) return this.revokeDevice(dev, decodeURIComponent(path.slice("/devices/".length)));
     if (m === "GET" && path === "/sync") return this.sync(url);
     if (m === "GET" && path === "/stock") return json(new StockLedger(this.db).snapshot());
@@ -518,6 +519,21 @@ export class ShopDO extends DurableObject<Env> {
     this.requireOwner(dev);
     const rows = this.db.all<Row>("SELECT device_id, name, kind, role, last_seen_at, revoked FROM devices ORDER BY created_at");
     return json(rows.map((r) => ({ deviceId: r.device_id, deviceName: r.name, kind: r.kind, role: r.role, lastSeenAt: r.last_seen_at, revoked: !!r.revoked })));
+  }
+
+  /**
+   * Đổi khóa của CHÍNH thiết bị đang gọi (28/12/2026: máy tính từng bị mã độc, phải thay khóa mà không mất vai trò chủ).
+   * Máy tự sinh khóa mới và lưu lại TRƯỚC khi gọi, nên rớt mạng giữa chừng cũng không tự khóa mình ở ngoài. Khóa cũ hết hiệu lực ngay.
+   */
+  private async rotateToken(dev: Device, b: Record<string, unknown>): Promise<Response> {
+    const next = typeof b.newToken === "string" ? b.newToken : "";
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(next)) return fail(422, "invalid", "Khóa mới phải là chuỗi ngẫu nhiên từ 43 ký tự.");
+    const hash = await this.tokenHash(next);
+    if (this.db.first<Row>("SELECT device_id FROM devices WHERE token_hash = ?", hash)) return fail(409, "conflict", "Khóa mới đã được dùng.");
+    this.db.run("UPDATE devices SET token_hash = ? WHERE device_id = ?", hash, dev.deviceId);
+    this.tokenCache.clear();
+    for (const ws of this.ctx.getWebSockets(dev.deviceId)) { try { ws.close(4001, "rotated"); } catch { /* đã đóng */ } }
+    return json({ ok: true });
   }
 
   private revokeDevice(dev: Device, id: string): Response {

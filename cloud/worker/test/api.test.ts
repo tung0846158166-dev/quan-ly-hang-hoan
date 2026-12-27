@@ -124,6 +124,22 @@ describe("ghép thiết bị và quyền", () => {
     expect((await call("GET", "/me", undefined, phoneA)).status).toBe(401);
   });
 
+  it("đổi khóa thiết bị (28/12/2026): khóa mới dùng ngay, khóa cũ hết hiệu lực, giữ vai trò, không đụng máy khác", async () => {
+    const before = (await call("GET", "/me", undefined, owner)).data;
+    const next = "K".repeat(43);
+    expect((await call("POST", "/devices/me/token", { newToken: "ngan" }, owner)).status).toBe(422);
+    expect((await call("POST", "/devices/me/token", { newToken: next })).status).toBe(401);
+    expect((await call("POST", "/devices/me/token", { newToken: phoneB }, owner)).status).toBe(409);   // trùng khóa máy khác
+    expect((await call("GET", "/me", undefined, owner)).status).toBe(200);   // các lần từ chối ở trên không làm mất khóa đang dùng
+    const r = await call("POST", "/devices/me/token", { newToken: next }, owner);
+    expect(r.status).toBe(200);
+    expect(JSON.stringify(r.data)).not.toContain(next);
+    expect((await call("GET", "/me", undefined, owner)).status).toBe(401);
+    const after = await call("GET", "/me", undefined, next);
+    expect(after.data).toMatchObject({ deviceId: before.deviceId, role: "owner" });
+    expect((await call("GET", "/me", undefined, phoneB)).status).toBe(200);
+  });
+
   it("không token hoặc token sai thì 401", async () => {
     expect((await call("GET", "/sync")).status).toBe(401);
     expect((await call("GET", "/sync", undefined, "khong-co")).status).toBe(401);

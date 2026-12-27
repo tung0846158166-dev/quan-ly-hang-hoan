@@ -12,6 +12,11 @@ export interface Env {
   /** Khóa riêng cho Apps Script đẩy đơn (`wrangler secret put IMPORT_KEY`). */
   IMPORT_KEY: string;
   PHOTO_RETENTION_DAYS: string;
+  /** Tài khoản Salework để cloud tự lấy đơn chờ hoàn (chủ dự án tự gõ: `wrangler secret put SALEWORK_USER` / `SALEWORK_PASS`). */
+  SALEWORK_USER?: string;
+  SALEWORK_PASS?: string;
+  /** Tên cửa hàng trong địa chỉ đăng nhập Salework (salework.net/login/<tên>). */
+  SALEWORK_COMPANY?: string;
   /** Khóa AI (đặt bằng `wrangler secret put GROQ_API_KEY` / `GEMINI_API_KEY`); không có thì cổng AI báo chưa cấu hình. */
   GROQ_API_KEY?: string;
   GEMINI_API_KEY?: string;

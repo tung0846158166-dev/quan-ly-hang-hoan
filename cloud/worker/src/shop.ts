@@ -2,6 +2,7 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
+import { fetchWaitingReturns, isTikTokCode, SaleworkError } from "./salework";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
 import { resolve } from "../../core/src/tracking";
@@ -185,6 +186,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/import/mapped") return this.importMapped(await this.body(req), dev);
     if (m === "GET" && path === "/ai/digests") return this.listDigests(url);
     if (m === "POST" && path === "/admin/ai-digest") { this.requireOwner(dev); return json(await this.runDigest()); }
+    if (m === "POST" && path === "/admin/salework-trial") { this.requireOwner(dev); return this.saleworkTrial(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
     if (m === "POST" && path === "/admin/fix-tiktok-platform") return this.fixTiktokPlatform(await this.body(req), dev);
@@ -525,6 +527,33 @@ export class ShopDO extends DurableObject<Env> {
    * Đổi khóa của CHÍNH thiết bị đang gọi (28/12/2026: máy tính từng bị mã độc, phải thay khóa mà không mất vai trò chủ).
    * Máy tự sinh khóa mới và lưu lại TRƯỚC khi gọi, nên rớt mạng giữa chừng cũng không tự khóa mình ở ngoài. Khóa cũ hết hiệu lực ngay.
    */
+  /**
+   * CHẠY THỬ (28/12/2026): lấy danh sách đơn chờ hoàn từ Salework để kiểm tra, KHÔNG nạp và KHÔNG sửa đơn nào.
+   * Đăng nhập hỏng thì chặn các lần sau tới khi gọi kèm force = true (thử sai nhiều lần có thể bị Salework khóa tài khoản).
+   */
+  private async saleworkTrial(b: Record<string, unknown>): Promise<Response> {
+    const { SALEWORK_USER: user, SALEWORK_PASS: pass, SALEWORK_COMPANY: company } = this.env;
+    if (!user || !pass || !company) return fail(503, "not_configured", "Chưa gõ tài khoản Salework vào cloud.");
+    if (this.meta("salework_login_failed") && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
+    const t0 = Date.now();
+    try {
+      const r = await fetchWaitingReturns((u, i) => fetch(u, i), { company, user, pass }, t0);
+      this.db.run("DELETE FROM meta WHERE k = 'salework_login_failed'");
+      const codes = [...new Set(r.orders.map((o) => o.code).filter(Boolean))];
+      const known = codes.filter((c) => this.db.first<Row>("SELECT 1 AS x FROM parcel_codes WHERE code = ? LIMIT 1", c)).length;
+      return json({
+        ok: true, ms: Date.now() - t0, pages: r.pages, complete: r.complete, rows: r.orders.length, codes: codes.length,
+        tiktok: codes.filter(isTikTokCode).length, known, withTrack: r.orders.filter((o) => o.track).length,
+        withReturnTrack: r.orders.filter((o) => o.returnTrack).length, withItems: r.orders.filter((o) => o.items.length > 0).length,
+        orders: b.orders === true ? r.orders : undefined,
+      });
+    } catch (e) {
+      if (!(e instanceof SaleworkError)) throw e;
+      if (e.step === "login") this.db.run("INSERT OR REPLACE INTO meta(k, v) VALUES ('salework_login_failed', ?)", String(t0));
+      return json({ ok: false, step: e.step, message: e.message, ms: Date.now() - t0 });
+    }
+  }
+
   private async rotateToken(dev: Device, b: Record<string, unknown>): Promise<Response> {
     const next = typeof b.newToken === "string" ? b.newToken : "";
     if (!/^[A-Za-z0-9_-]{43,128}$/.test(next)) return fail(422, "invalid", "Khóa mới phải là chuỗi ngẫu nhiên từ 43 ký tự.");

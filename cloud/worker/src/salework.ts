@@ -1,0 +1,155 @@
+/**
+ * Lấy danh sách đơn "Đang chờ hoàn" kênh Tiktok từ Salework khi máy tính tắt (chủ dự án duyệt 28/12/2026).
+ *
+ * Nút "Xuất excel > Theo bộ lọc" trên trang Đơn hoàn chỉ gọi MỘT lệnh đọc (`getOrdersReturn`) rồi tự dựng file trong trình duyệt,
+ * nên cloud gọi thẳng lệnh đó, không cần trình duyệt. Chỉ dùng đúng các lệnh ĐỌC dưới đây: không bao giờ gọi lệnh cập nhật / nhập hoàn kho.
+ * Dữ liệu người mua (tên, số điện thoại, địa chỉ, ghi chú giao hàng) bị bỏ ngay khi đọc xong, không trả ra và không lưu.
+ */
+export interface SaleworkCreds { company: string; user: string; pass: string }
+
+export interface SaleworkItem { name: string; qty: number; price: number }
+export interface SaleworkOrder {
+  code: string; channel: string; state: string; track: string; returnTrack: string; carrier: string; shop: string; reason: string;
+  createdAt: string; returnedDate: string; returnSuccess: string;
+  items: SaleworkItem[]; swItems: { code: string; qty: number; price: number }[];
+}
+export interface SaleworkResult { orders: SaleworkOrder[]; pages: number; complete: boolean }
+
+/** Lỗi có tên bước, để biết hỏng ở đâu. `login` = sai tài khoản/mật khẩu hoặc bị từ chối: KHÔNG được tự thử lại (tránh khóa tài khoản). */
+export class SaleworkError extends Error {
+  constructor(readonly step: "login" | "session" | "company" | "orders", message: string) { super(message); }
+}
+
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+const LOGIN = "https://salework.net/login";
+const STOCK = "https://stock.salework.net";
+const PAGE = 100, MAX_PAGES = 20, DAYS = 25, TIMEOUT_MS = 40_000;
+
+/** Chỉ gửi cookie đăng nhập tới salework.net qua https. */
+function trusted(url: URL): boolean {
+  return url.protocol === "https:" && (url.hostname === "salework.net" || url.hostname.endsWith(".salework.net"));
+}
+
+class Jar {
+  private items: { name: string; value: string; domain: string; hostOnly: boolean }[] = [];
+  take(res: Response, url: URL): void {
+    for (const line of res.headers.getSetCookie()) {
+      const [pair = "", ...attrs] = line.split(";");
+      const eq = pair.indexOf("=");
+      if (eq < 1) continue;
+      const name = pair.slice(0, eq).trim(), value = pair.slice(eq + 1).trim();
+      const attr = (k: string) => attrs.map((a) => a.trim()).find((a) => a.toLowerCase().startsWith(k + "="))?.slice(k.length + 1);
+      const wanted = attr("domain")?.replace(/^\./, "").toLowerCase();
+      const domain = wanted && (url.hostname === wanted || url.hostname.endsWith("." + wanted)) ? wanted : url.hostname;
+      this.items = this.items.filter((c) => !(c.name === name && c.domain === domain));
+      const expires = attr("expires");
+      if (attr("max-age") === "0" || (expires && Date.parse(expires) < Date.now())) continue;
+      this.items.push({ name, value, domain, hostOnly: !wanted });
+    }
+  }
+  header(url: URL): string {
+    return this.items.filter((c) => url.hostname === c.domain || (!c.hostOnly && url.hostname.endsWith("." + c.domain)))
+      .map((c) => `${c.name}=${c.value}`).join("; ");
+  }
+}
+
+const str = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "").trim();
+const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
+const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(obj) : []);
+
+/** Chỉ chép các ô cần cho đơn hoàn; mọi ô khác (kể cả người mua) không đi tiếp. */
+export function pickOrder(raw: unknown, shopName: (id: string) => string): SaleworkOrder {
+  const o = obj(raw), d = obj(o.delivery);
+  return {
+    code: str(o.code), channel: str(o.channel), state: str(o.state),
+    track: str(d.id), returnTrack: str(d.tracking_return), carrier: str(d.logistic),
+    shop: shopName(str(o.tiktokShopId)), reason: str(o.returnReason),
+    createdAt: str(o.createdAt), returnedDate: str(o.returnedDate), returnSuccess: str(o.returnSuccess),
+    items: list(obj(o.tiktok).items).map((i) => ({
+      name: [str(i.item_name), str(i.model_name)].filter(Boolean).join(" - "), qty: num(i.amount), price: num(i.price),
+    })),
+    swItems: list(o.swItems).map((i) => ({ code: str(i.productCode), qty: num(i.amount), price: num(i.price) })),
+  };
+}
+
+export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, now: number): Promise<SaleworkResult> {
+  const jar = new Jar();
+  const send = async (step: SaleworkError["step"], url: URL, init: RequestInit): Promise<Response> => {
+    if (!trusted(url)) throw new SaleworkError(step, `Salework chuyển sang địa chỉ lạ (${url.hostname}), đã dừng.`);
+    const headers = new Headers(init.headers);
+    const cookie = jar.header(url);
+    if (cookie) headers.set("Cookie", cookie);
+    let res: Response;
+    try { res = await fetcher(url.href, { ...init, headers, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) }); }
+    catch (e) { throw new SaleworkError(step, `Không gọi được ${url.hostname}: ${(e as Error)?.name ?? "lỗi mạng"}.`); }
+    jar.take(res, url);
+    return res;
+  };
+  /** GET/POST rồi đi theo chuyển trang; sau chuyển trang luôn là GET (không gửi lại mật khẩu). */
+  const browse = async (step: SaleworkError["step"], start: string, init: RequestInit): Promise<{ res: Response; url: URL }> => {
+    let url = new URL(start), res = await send(step, url, init);
+    for (let i = 0; i < 6 && res.status >= 300 && res.status < 400; i++) {
+      const to = res.headers.get("Location");
+      if (!to) break;
+      await res.body?.cancel();
+      url = new URL(to, url);
+      res = await send(step, url, { method: "GET" });
+    }
+    return { res, url };
+  };
+
+  // 1. đăng nhập: đúng các ô mà trang https://salework.net/login/<cửa hàng> gửi
+  await (await browse("login", `${LOGIN}/${encodeURIComponent(creds.company)}`, { method: "GET" })).res.body?.cancel();
+  const username = creds.user.includes("/") ? creds.user : `${creds.company}/${creds.user}`;
+  const signed = await browse("login", LOGIN, {
+    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ staffUsername: creds.user, username, companyAlias: creds.company, password: creds.pass }).toString(),
+  });
+  const page = signed.res.headers.get("Content-Type")?.includes("text/html") ? await signed.res.text() : "";
+  if (!signed.res.ok || /name="password"/i.test(page)) {
+    throw new SaleworkError("login", `Salework không cho đăng nhập (mã ${signed.res.status}, dừng ở ${signed.url.hostname}${signed.url.pathname}).`);
+  }
+
+  const api = async (step: SaleworkError["step"], path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+    const res = await send(step, new URL(path, STOCK), {
+      method: "POST", headers: { "Content-Type": "application/json", frontend_version: "1", platform: "stock_webapp" }, body: JSON.stringify(body),
+    });
+    let data: Record<string, unknown>;
+    try { data = obj(await res.json()); } catch { throw new SaleworkError(step, `Salework trả lời lạ (mã ${res.status}).`); }
+    if (data.error) throw new SaleworkError(step, `Salework báo: ${str(data.error).slice(0, 160) || "lỗi không rõ chữ"}`);
+    if (!res.ok) throw new SaleworkError(step, `Salework trả mã ${res.status}.`);
+    return data;
+  };
+
+  // 2. phiên làm việc của trang kho + mã cửa hàng
+  await (await browse("session", `${STOCK}/`, { method: "GET" })).res.body?.cancel();
+  const token = str((await api("session", "/api/verify", {})).token);
+  if (!token) throw new SaleworkError("session", "Đã gửi đăng nhập nhưng Salework không cấp phiên làm việc.");
+  const init = await api("company", "/api/getInitData", { token });
+  const companyId = str(init.company_id);
+  if (!companyId) throw new SaleworkError("company", "Salework không trả mã cửa hàng.");
+  const shops = new Map(list(obj(init.companyInfo).tiktokShopId).map((s) => [str(s.shopId), str(s.shopName)]));
+
+  // 3. đúng bộ lọc mặc định của trang Đơn hoàn: Tiktok, ĐANG CHỜ HOÀN, 25 ngày gần nhất (giờ Việt Nam)
+  const vnMidnight = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
+  const params = {
+    pageSize: PAGE, channel: "Tiktok", returned: "ĐANG CHỜ HOÀN",
+    timestart: new Date(vnMidnight - DAYS * 86_400_000).toISOString(), timeend: new Date(vnMidnight + 86_400_000 - 1).toISOString(),
+    search: "", searchType: "phrase", typeCreated: "createdAt", company_id: companyId, selectedLogistic: "all", typeReturned: "all",
+    checkHandle: "", shopeeId: "", tiktokId: "", lazadaAccount: "", tikiAccount: "", shopId: "",
+  };
+  const orders: SaleworkOrder[] = [];
+  let pages = 0, complete = false;
+  while (pages < MAX_PAGES && !complete) {
+    const data = await api("orders", "/api/checkpayment", { method: "getOrdersReturn", params: { ...params, start: pages * PAGE }, token });
+    if (!Array.isArray(data.orders)) throw new SaleworkError("orders", "Salework không trả danh sách đơn.");
+    pages++;
+    for (const o of data.orders) orders.push(pickOrder(o, (id) => shops.get(id) ?? ""));
+    complete = data.orders.length < PAGE;
+  }
+  return { orders, pages, complete };
+}
+
+/** Mã đơn TikTok là dãy 17-19 chữ số; mã Shopee có chữ và ngắn hơn. */
+export const isTikTokCode = (code: string): boolean => /^\d{17,19}$/.test(code);

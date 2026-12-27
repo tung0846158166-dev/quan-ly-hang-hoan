@@ -9,7 +9,7 @@ import { Db, SCHEMA, type Row } from "./db";
 import { StockError, StockLedger } from "./stock";
 import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, DEFECTS, parseParcel, sha256Hex, type Parcel } from "./parcel";
 import { returnWatchEligible } from "./returnwatch";
-import { applyImport, dedupeItems as mergeDuplicateItems, type MOrder, type OtherEntry } from "../../core/src/merge";
+import { applyImport, dedupeItems as mergeDuplicateItems, isShopeeFulfilled, type MOrder, type OtherEntry } from "../../core/src/merge";
 import { lookupKeys, orderToParcel, parcelToOrder, parseIncoming, vnToday } from "./sheetimport";
 import { applySupersede, mergeWarehouse } from "./supersede";
 import type { NewRowKind } from "../../core/src/merge";
@@ -171,6 +171,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/stock") return json(new StockLedger(this.db).snapshot());
     if (m === "GET" && path === "/stock/skus") return json(new StockLedger(this.db).skus());
     if (m === "GET" && path === "/stock/decisions") return json(this.ctx.storage.transactionSync(() => new StockLedger(this.db).decisions(Number(url.searchParams.get("since")) || 0, Number(url.searchParams.get("docs")) || 0)));
+    if (m === "GET" && path === "/stock/shelved") return json(new StockLedger(this.db).shelved());
     if (m === "GET" && path === "/stock/return") {
       try { return json(new StockLedger(this.db).returnOf(url.searchParams.get("parcelId") ?? "")); }
       catch (e) { if (e instanceof StockError) return fail(422, "invalid", e.message); throw e; }
@@ -813,7 +814,9 @@ export class ShopDO extends DurableObject<Env> {
     switch (d.kind) {
       case "notFound": return { outcome: "notFound", ack: false, message: "Không tìm thấy kiện." };
       case "ambiguous": return { outcome: "ambiguous", ack: false, message: `${d.candidates} kiện cùng khớp mã này, cần kiểm tra thủ công.` };
-      case "needsManualCheck": return { outcome: "needsManualCheck", ack: false, message: `${d.order?.isArchived ? "Kiện đang ở Kho lưu trữ, trạng thái" : "Trạng thái"} "${d.order?.status}": cần kiểm tra thủ công.`, parcel: d.order };
+      case "needsManualCheck": if (d.order?.status === ReceiveStatus.notNeeded && isShopeeFulfilled(String(d.order.extra?.forwardCarrier ?? "")))
+        return { outcome: "needsManualCheck", ack: false, message: "Đơn do Shopee giữ kho và giao, bình thường không về kho mình. Nếu hàng về thật, mở đơn rồi đổi trạng thái sang đã nhận.", parcel: d.order };
+        return { outcome: "needsManualCheck", ack: false, message: `${d.order?.isArchived ? "Kiện đang ở Kho lưu trữ, trạng thái" : "Trạng thái"} "${d.order?.status}": cần kiểm tra thủ công.`, parcel: d.order };
       case "alreadyReceived": {
         const o = d.order as Parcel;
         this.db.run("INSERT INTO scans(parcel_id, device_id, at, outcome) VALUES (?,?,?,?)", o.id, dev.deviceId, Date.now(), "alreadyReceived");
@@ -1140,6 +1143,11 @@ export class ShopDO extends DurableObject<Env> {
     const list = Array.isArray(b.orders) ? b.orders : fail(422, "invalid", "Thiếu danh sách đơn.");
     if (list.length > 100) fail(422, "invalid", "Tối đa 100 đơn mỗi lần.");
     if (this.quotaSnapshot(false).level === "stop") fail(429, "quota_exceeded", "Hết hạn mức hôm nay: nạp đơn tạm dừng tới 07:00 sáng mai (giờ Việt Nam).");
+    // Đơn "Shopee Xử Lý" (27/12/2026): script Sheet chính hỏi Shopee, script QLHH gửi mã đơn lên đây
+    const fbs = Array.isArray(b.fbs) ? b.fbs : [];
+    if (fbs.length > 100) fail(422, "invalid", "Tối đa 100 đơn mỗi lần.");
+    let fbsClosed = 0, fbsMarked = 0;
+    const fbsMissing: string[] = [];
     let filled = 0, notFound = 0, skipped = 0;
     const missing: string[] = [];   // mã đơn chưa có đơn hủy nào trên cloud (script Sheet thử lại sau, không đánh dấu là xong)
     this.ctx.storage.transactionSync(() => {
@@ -1174,9 +1182,30 @@ export class ShopDO extends DurableObject<Env> {
           filled++;
         }
       }
+      for (const raw of fbs) {
+        const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+        const orderId = typeof o.orderId === "string" ? o.orderId.trim() : "";
+        if (!orderId) continue;
+        const sent = typeof o.carrier === "string" ? o.carrier.trim().slice(0, 100) : "";
+        const found = this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0", normalizeForLookup(orderId))
+          .map((r) => JSON.parse(r.data as string) as Parcel)
+          .filter((p) => p.platform === "Shopee" && p.orderId.trim().toUpperCase() === orderId.toUpperCase());
+        if (found.length === 0) { fbsMissing.push(orderId); continue; }
+        for (const p of found) {
+          const known = isShopeeFulfilled(String(p.extra.forwardCarrier ?? ""));
+          const waiting = (p.status === ReceiveStatus.notReturned || p.status === ReceiveStatus.notYetArrived) && !this.userSetStatus(p.id);
+          if (known && !waiting) continue;
+          const before = { status: p.status, forwardCarrier: p.extra.forwardCarrier ?? "" };
+          if (!known) p.extra = { ...p.extra, forwardCarrier: isShopeeFulfilled(sent) ? sent : "Shopee Xử Lý" };
+          if (waiting) { p.status = ReceiveStatus.notNeeded; fbsClosed++; }
+          this.writeParcel(p, "");
+          this.audit(dev?.deviceId ?? "sheet", "shopeeFulfilled", p.id, before, { status: p.status, forwardCarrier: p.extra.forwardCarrier });
+          fbsMarked++;
+        }
+      }
     });
-    if (filled > 0) this.broadcast();
-    return json({ filled, notFound, skipped, missing });
+    if (filled + fbsMarked > 0) this.broadcast();
+    return json({ filled, notFound, skipped, missing, fbsClosed, fbsMissing });
   }
 
   /**
@@ -1234,7 +1263,8 @@ export class ShopDO extends DurableObject<Env> {
         const old = base.get(o.id) ?? null;
         const p = orderToParcel(o, old);
         if (old) {
-          if (!cancelledNowTracked(old, p, this.userSetStatus(old.id))) p.status = old.status;
+          const byUser = this.userSetStatus(old.id);
+          if (!cancelledNowTracked(old, p, byUser) && !shopeeFulfilledNowKnown(old, p, byUser)) p.status = old.status;
           p.recvDate = old.recvDate;
           const oo = old as unknown as Record<string, unknown>, pp = p as unknown as Record<string, unknown>;
           for (const k of this.cloudEditedFields(old.id)) if (k in oo) pp[k] = oo[k];
@@ -1639,6 +1669,12 @@ function cancelledNowTracked(existing: Parcel, incoming: Parcel, userSetStatus: 
   return !userSetStatus && existing.status === ReceiveStatus.notNeeded && incoming.orderType === "Đơn hủy" &&
     (incoming.status === "Chưa trả" || incoming.status === "Chưa về") &&
     ((incoming.trackingCodes ?? []).length > 0 || !!incoming.track || !!incoming.returnTrack);
+}
+
+/** Ngoại lệ thứ hai (chủ dự án 27/12/2026): đơn đang chờ nhận mà lần nhập này cho biết là "Shopee Xử Lý" -> không phải nhận. */
+function shopeeFulfilledNowKnown(existing: Parcel, incoming: Parcel, userSetStatus: boolean): boolean {
+  return !userSetStatus && (existing.status === ReceiveStatus.notReturned || existing.status === ReceiveStatus.notYetArrived) &&
+    incoming.status === ReceiveStatus.notNeeded && isShopeeFulfilled(String(incoming.extra.forwardCarrier ?? ""));
 }
 
 function unionCodes(a: string[] | undefined, b: string[] | undefined): string[] {

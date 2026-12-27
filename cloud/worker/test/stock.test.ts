@@ -218,6 +218,10 @@ describe("sổ kho trên cloud", () => {
     await op({ type: "returnUndo", parcelId: "Z1", sub: "BETA_Den_M" });
     expect((await view()).lines).toMatchObject([{ sub: "ALFA_Nau_M", done: "" }]);   // hoàn tác thì xác nhận lại được
     expect((await op({ type: "returnIn", parcelId: "Z1", sub: "ALFA_Nau_M" })).ok).toBe(true);
+    // danh sách "Chờ vào kệ" trên điện thoại: kiện nào đã xử lý mấy cái
+    const shelved = (await call("GET", "/stock/shelved", undefined, owner)).data;
+    expect(shelved.baseline).toBeGreaterThan(0);
+    expect(shelved.parcels.find((x: any) => x.id === "Z1").qty).toBeGreaterThan(0);
     expect(await sku("ALFA_Nau_M")).toMatchObject({ shelf: 1 });
   });
 

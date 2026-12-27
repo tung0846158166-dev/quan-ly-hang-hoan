@@ -1018,4 +1018,34 @@ describe("dọn dòng sản phẩm lặp (30/11/2026)", () => {
     // không có khóa nhập thì bị từ chối
     expect((await call("POST", "/import/fill", { orders: [] }, undefined, {})).status).toBeGreaterThanOrEqual(400);
   }, 60000);
+
+  it("import/fill nhận danh sách đơn Shopee Xử Lý: đơn đang chờ -> Không cần nhận; đã nhận / người dùng tự đặt thì giữ (27/12/2026)", async () => {
+    await importParcels([
+      parcel("fb1", { orderType: "Đơn hủy", orderId: "FBS-A", status: "Chưa trả" }),
+      parcel("fb2", { orderType: "Đơn hủy", orderId: "FBS-B", status: "Hàng đã trả", recvDate: "20/12/2026 10:00:00" }),
+      parcel("fb3", { orderType: "Đơn hủy", orderId: "FBS-C", status: "Không cần nhận" }),
+    ]);
+    const op = await call("POST", "/ops", { ops: [{ opId: "fbs-user-1", type: "setStatus", id: "fb3", status: "Chưa trả" }] }, owner);
+    expect(op.status).toBe(200);
+    const send = (fbs: unknown[]) => call("POST", "/import/fill", { orders: [], fbs }, undefined, { "X-Import-Key": "test-import-key" });
+    const r = await send([{ orderId: "FBS-A", carrier: "Nhanh - Shopee Xử Lý" }, { orderId: "FBS-B" }, { orderId: "FBS-C" }, { orderId: "FBS-NOPE" }]);
+    expect(r.status).toBe(200);
+    expect(r.data).toMatchObject({ fbsClosed: 1, fbsMissing: ["FBS-NOPE"] });
+    const all = async () => ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel").map((c) => c.parcel);
+    const get = (l: any[], id: string) => l.find((p) => p.id === id);
+    let l = await all();
+    expect(get(l, "fb1")).toMatchObject({ status: "Không cần nhận", extra: { forwardCarrier: "Nhanh - Shopee Xử Lý" } });
+    expect(get(l, "fb2").status).toBe("Hàng đã trả");
+    expect(get(l, "fb2").extra.forwardCarrier).toBe("Shopee Xử Lý");
+    expect(get(l, "fb3").status).toBe("Chưa trả");   // người dùng tự đặt
+    // gửi lại: không đổi gì nữa
+    const rev = get(l, "fb1").rev;
+    expect((await send([{ orderId: "FBS-A", carrier: "Nhanh - Shopee Xử Lý" }])).data).toMatchObject({ fbsClosed: 0 });
+    l = await all();
+    expect(get(l, "fb1").rev).toBe(rev);
+    // hàng vẫn về thật: quét không tự nhận mà nói rõ lý do
+    const scan = (await call("POST", "/ops", { ops: [{ opId: "fbs-scan-1", type: "scan", code: "FBS-A" }] }, owner)).data.results[0].result;
+    expect(scan.outcome).toBe("needsManualCheck");
+    expect(scan.message).toContain("Shopee");
+  }, 60000);
 });

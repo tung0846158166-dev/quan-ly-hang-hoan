@@ -373,4 +373,22 @@ t("qlhhTimerSync cũng điền màu/size đơn huỷ; tab Đơn hàng hỏng kh�
   assert.ok(bad.posts.some((p) => p.url.endsWith("/v1/import/sheet")));
 });
 
-console.log(`Đồng bộ Apps Script (giả lập): ${pass}/22 đạt`);
+t("đơn Shopee Xử Lý: chỉ gửi đơn ghi Có, đơn đã xong không gửi lại, đơn chưa có trên cloud giữ lại thử sau, cloud cũ thì chưa đánh dấu", () => {
+  const tabs = { "Hàng hoàn": [header, row(1)], "_shopee_xu_ly": [["Mã đơn", "Shopee xử lý", "Đơn vị vận chuyển"], ["FBSA", "Có", "Nhanh - Shopee Xử Lý"], ["FBSB", "Có", ""], ["NORM", "Không", "Nhanh-SPX Express"]] };
+  const e = env(tabs, { QLHH_TABS: "Hàng hoàn" });
+  const fills = () => e.posts.filter((p) => p.url.endsWith("/v1/import/fill"));
+  e.setRespond(() => ({ code: 200, body: { filled: 0, notFound: 0, skipped: 0, missing: [] } }));   // cloud bản cũ
+  e.ctx.qlhhSendShopeeFulfilled();
+  e.setRespond(() => ({ code: 200, body: { fbsClosed: 1, fbsMissing: ["FBSB"] } }));
+  const note = e.ctx.qlhhSendShopeeFulfilled();
+  assert.strictEqual(fills().length, 2, note);
+  assert.deepStrictEqual(fills()[1].body, { orders: [], fbs: [{ orderId: "FBSA", carrier: "Nhanh - Shopee Xử Lý" }, { orderId: "FBSB", carrier: "" }] });
+  e.ctx.qlhhSendShopeeFulfilled();
+  assert.strictEqual(fills().length, 2, "cùng giờ thì không gửi lại");
+  assert.ok(!logsHaveKey(e.logs));
+  e.posts.length = 0;
+  e.ctx.qlhhSyncToCloud(true);
+  assert.ok(!e.posts.some((p) => JSON.stringify(p.body).includes("FBSA")), "tab ẩn không bị đọc như tab đơn");
+});
+
+console.log(`Đồng bộ Apps Script (giả lập): ${pass}/23 đạt`);

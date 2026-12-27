@@ -40,6 +40,13 @@ export interface Incoming {
   deadline: string; importPriceBasis: string; rawDetails: Record<string, string> | null;
 }
 
+/**
+ * Đơn "Shopee Xử Lý" (kho Shopee giữ hàng, đóng gói và giao): hàng hoàn về KHO SHOPEE, không về kho mình -> không phải nhận
+ * (quyết định chủ dự án 27/12/2026). Nhận ra theo đơn vị vận chuyển, vd "Nhanh - Shopee Xử Lý-SPX Express". Cùng quy tắc với ParcelMerge.IsShopeeFulfilled (C#).
+ */
+export const isShopeeFulfilled = (forwardCarrier: string | null | undefined): boolean =>
+  (forwardCarrier ?? "").normalize("NFC").toLowerCase().includes("shopee xử lý");
+
 export type OtherWhere = "archive" | "deleted";
 export interface OtherEntry { order: MOrder; where: OtherWhere }
 export interface AmbiguousParcel { platform: string; orderId: string; track: string; returnOrderId: string; candidates: number; orderConflict: boolean }
@@ -170,7 +177,7 @@ export function shopeeForNewRow(raw: Incoming, today: string): Incoming {
   const ca = cleanTrackingCode(p.altTrack);
   p.altTrack = ca ? ca : p.altTrack;
   if (!p.carrier) p.carrier = "SPX Express";
-  p.status = p.orderType === "Đơn hủy" && !cleanTrack && !p.track ? "Không cần nhận" : rs.includes("hủy") ? "Không cần nhận" : "Chưa trả";
+  p.status = p.orderType === "Đơn hủy" && !cleanTrack && !p.track ? "Không cần nhận" : rs.includes("hủy") || isShopeeFulfilled(p.rawDetails?.["forwardCarrier"]) ? "Không cần nhận" : "Chưa trả";
   if (p.items.length === 0) p.items.push({ product: "", color: "", size: "", qty: 1, returnedQty: 0, importPrices: null, sellerSku: null, skuId: null });
   return p;
 }
@@ -344,7 +351,8 @@ export function fillTrackless(order: MOrder, match: Incoming): void {
   if (match.returnedAt) order.returnedAt = match.returnedAt;
   if (match.returnDate && !order.returnDate) order.returnDate = match.returnDate;
   // đơn huỷ bị đặt "Không cần nhận" chỉ vì lúc nhập chưa có mã: có mã rồi thì chờ nhận (quyết định chủ dự án 26/11/2026)
-  if (order.status === "Không cần nhận" && order.orderType === "Đơn hủy" && order.trackingCodes.length > 0)
+  if (order.status === "Không cần nhận" && order.orderType === "Đơn hủy" && order.trackingCodes.length > 0 &&
+    !isShopeeFulfilled(order.import.forwardCarrier) && !isShopeeFulfilled(match.rawDetails?.["forwardCarrier"]))
     order.status = order.platform === "TikTok" ? "Chưa về" : "Chưa trả";
   if (match.items.some((i) => i.product) && !order.items.some((i) => i.product && !PLACEHOLDER.test(i.product)))
     order.items = match.items.map(itemFromIncoming);
@@ -402,6 +410,8 @@ export function applyMatch(order: MOrder, match: Incoming, force: boolean, mode:
   if (match.deadline && (force || !order.deadline)) changed = set(order.deadline, match.deadline, (v) => (order.deadline = v)) || changed;
   if (match.importPriceBasis) im.importPriceBasis = match.importPriceBasis;
   if (matchOrder.import.forwardCarrier && (force || !im.forwardCarrier)) changed = set(im.forwardCarrier, matchOrder.import.forwardCarrier, (v) => (im.forwardCarrier = v)) || changed;
+  // đơn đang chờ mà nay biết là Shopee Xử Lý: không phải nhận (27/12/2026)
+  if (isShopeeFulfilled(matchOrder.import.forwardCarrier) && (order.status === "Chưa trả" || order.status === "Chưa về")) { order.status = "Không cần nhận"; changed = true; }
   if (matchOrder.import.returnCarrier && (force || !im.returnCarrier)) changed = set(im.returnCarrier, matchOrder.import.returnCarrier, (v) => (im.returnCarrier = v)) || changed;
   if (match.rawDetails && Object.keys(match.rawDetails).length > 0) {
     const before = Object.entries(im.rawDetails).map(([k, v]) => k + "=" + v).join("\u0001");

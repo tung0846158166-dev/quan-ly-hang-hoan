@@ -188,6 +188,17 @@ export class StockLedger {
     };
   }
 
+  /**
+   * Điện thoại lập danh sách "Chờ vào kệ" (27/12/2026): số cái đã xử lý của từng kiện; điện thoại tự so với các kiện đã nhận kể từ lúc bắt đầu sổ kho
+   * (không quét bảng kiện trên cloud, chỉ đọc sổ hàng hoàn).
+   */
+  shelved(): Record<string, unknown> {
+    return {
+      baseline: Number(this.meta("stock_baseline")) || 0,
+      parcels: this.db.all<Row>("SELECT parcel_id, SUM(qty) AS n FROM stock_returns GROUP BY parcel_id").map((r) => ({ id: r.parcel_id, qty: Number(r.n) })),
+    };
+  }
+
   /** Bảng mã để điện thoại chọn tay. */
   skus(): Record<string, unknown> {
     return { skus: this.db.all<Row>("SELECT sub, main, color, size, name FROM stock_skus ORDER BY sub") };

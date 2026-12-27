@@ -2,14 +2,14 @@
 // ĐƠN "SHOPEE XỬ LÝ" (27/12/2026) — DÁN XUỐNG CUỐI script của SHEET CHÍNH (script lấy dữ liệu từ Shopee). Không xóa, không thay gì cả.
 // Đơn do kho Shopee giữ và giao thì hàng hoàn về kho Shopee, kho mình không phải nhận. Các tab hiện có không ghi điều đó, nên đoạn này hỏi
 // Shopee cho từng đơn huỷ / trả hàng rồi ghi kết quả vào tab ẩn "_shopee_xu_ly" (chỉ mã đơn + đơn vị vận chuyển, KHÔNG có thông tin người mua).
-// Dán xong: chọn hàm sxlBat → Chạy MỘT lần. Từ đó mỗi giờ tự chạy, mỗi đơn chỉ hỏi Shopee một lần.
+// Dán xong: chọn hàm sxlBat → Chạy MỘT lần. Từ đó mỗi 30 phút tự chạy, mỗi đơn chỉ hỏi Shopee một lần.
 // ===================================================================================================
 var SXL_TAB = "_shopee_xu_ly";
 var SXL_GIAY = 240;   // dừng trước giới hạn 6 phút của Apps Script, lần sau làm tiếp
 
 function sxlBat() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === "sxlCapNhat") ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger("sxlCapNhat").timeBased().everyHours(1).create();
+  ScriptApp.newTrigger("sxlCapNhat").timeBased().everyMinutes(30).create();
   return sxlCapNhat();
 }
 
@@ -47,10 +47,12 @@ function sxlCapNhat() {
   var can = sxlMaDon_(ss).filter(function (sn) { return !daHoi[sn]; });
   var hoi = 0, shopee = 0, loi = "";
   for (var i = 0; i < can.length && (Date.now() - batDau) / 1000 < SXL_GIAY; i += 50) {
-    var r;
+    var r, khoa = LockService.getScriptLock();
+    // dùng chung khoá với đồng bộ mỗi giờ (hai bên không cùng lúc làm mới mã truy cập Shopee); chỉ giữ trong một lượt hỏi rồi nhả ngay
+    if (!khoa.tryLock(5000)) { loi = "đồng bộ đang chạy, để lần sau"; break; }
     try {
       r = goiApi_("/api/v2/order/get_order_detail", { query: { order_sn_list: can.slice(i, i + 50).join(","), response_optional_fields: "shipping_carrier,fulfillment_flag,package_list" } });
-    } catch (e) { loi = e.message; break; }
+    } catch (e) { loi = e.message; break; } finally { khoa.releaseLock(); }
     var rows = (r.order_list || []).map(function (o) {
       var la = sxlLaShopee_(o);
       if (la) shopee++;

@@ -34,6 +34,15 @@ public sealed class T046LongWaitUiTests
             Assert.True(vm.ShowLongWaitStrip);
             if (Environment.GetEnvironmentVariable("QLHH_SHOTS") is { Length: > 0 } dir) WpfTestHost.SaveWindowPng(win, Path.Combine(dir, f + ".png"));
         }
+        // Cần khiếu nại: cột "Hạn khiếu nại" chỉ hiện ở lọc này
+        var column = (System.Windows.Controls.DataGridTextColumn)view.FindName("ClaimColumn");
+        Assert.Equal(Visibility.Collapsed, column.Visibility);
+        vm.StatusFilter = ReturnOrdersViewModel.NeedClaimFilter;
+        vm.SelectedRow = vm.FilteredOrders[0];
+        WpfTestHost.PumpDispatcher(win);
+        Assert.Equal(3, vm.FilteredOrders.Count);
+        Assert.Equal(Visibility.Visible, column.Visibility);
+        if (Environment.GetEnvironmentVariable("QLHH_SHOTS") is { Length: > 0 } dir2) WpfTestHost.SaveWindowPng(win, Path.Combine(dir2, "claim.png"));
     });
 
     [Fact]

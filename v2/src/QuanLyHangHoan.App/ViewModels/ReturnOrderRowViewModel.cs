@@ -26,7 +26,7 @@ public sealed class ReturnOrderRowViewModel
         A(o.Id); A(o.OrderId); A(o.ReturnOrderId); A(o.Track); A(o.ReturnTrack); A(o.AltTrack); A(o.ForwardTrack); A(string.Join(",", o.TrackingCodes));
         A(o.Platform); A(o.OrderType); A(o.PlatformStatus); A(o.PreOrder); A(o.Status); A(o.Carrier); A(o.ShipDate); A(o.ReturnDate); A(o.RecvDate);
         A(o.ReturnedAt); A(o.Deadline); A(o.Price.ToString(CultureInfo.InvariantCulture)); A(o.Note); A(o.BuyerNote); A(o.UserNote); A(o.ImportWeek);
-        A(o.ImportedAt); A(o.IsWatchlist ? "1" : "0"); A(o.WatchlistReason); A(o.ComplaintStatus); A(o.ComplaintAt); A(o.ComplaintNote); A(o.IsPartialReturn ? "1" : "0"); A(o.PhotoId);
+        A(o.ImportedAt); A(o.IsWatchlist ? "1" : "0"); A(o.WatchlistReason); A(o.ComplaintStatus); A(o.ComplaintAt); A(o.ComplaintNote); A(o.IsPartialReturn ? "1" : "0"); A(o.PhotoId); A(o.Defect);
         foreach (var i in o.Items) { A(i.Product); A(i.Color); A(i.Size); A(i.Qty.ToString(CultureInfo.InvariantCulture)); A(i.ReturnedQty.ToString(CultureInfo.InvariantCulture)); A(i.Sku); }
         return sb.ToString();
     }
@@ -169,6 +169,11 @@ public sealed class ReturnOrderRowViewModel
     public string WaitText => AlertLevel is AlertLevel.Red or AlertLevel.Yellow or AlertLevel.Safe && ArrivedAtDate is not null
         ? WaitWords(TimeSpan.FromHours(ElapsedHours))
         : AlertThresholds.IsOrderPending(Status) ? "Chưa về" : Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase) ? "Đã nhận" : Status;
+
+    /// <summary>Cột "Hạn khiếu nại" của danh sách Cần khiếu nại: còn bao lâu trong 2 ngày kể từ lúc hàng về.</summary>
+    public string ClaimText => ArrivedAtDate is { } a ? Core.Alerts.ClaimWindow.LeftText(a, EvaluatedAt) : "";
+    public bool ClaimOpen => ArrivedAtDate is { } a && Core.Alerts.ClaimWindow.IsOpen(a, EvaluatedAt);
+    public bool NeedsClaim => Core.Alerts.ClaimWindow.Needs(AlertThresholds.IsOrderPending(Status), AlertThresholds.IsCancelledOrder(Source), OffPlatform.Is(Source), Source.ComplaintStatus.Length > 0, ArrivedAtDate);
 
     private static string WaitWords(TimeSpan t) =>
         t.TotalDays >= 1 ? (t.Hours == 0 ? $"{(int)t.TotalDays} ngày" : $"{(int)t.TotalDays} ngày {t.Hours} giờ")

@@ -284,7 +284,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             newOrderDialog: newOrderDialogService ?? new FakeNewOrderDialogService(),
             loadInitialData: !deferInitialLoad,
             writeGate: _writeGate,
-            productCatalog: () => Core.Stats.ProductCatalog.Build(_searchActiveOrders.Concat(_searchArchivedOrders))) { IsDemoMode = isDemoMode };
+            productCatalog: () => Core.Stats.ProductCatalog.Build(_searchActiveOrders.Concat(_searchArchivedOrders)), clipboard: clipboardService ?? new WindowsClipboardService()) { IsDemoMode = isDemoMode };
         ReturnsVm.Received = ShowReceivedUndoToast;
         Func<string, string, bool> returnWatchConfirm = confirmationService is not null
             ? confirmationService.Confirm
@@ -321,7 +321,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             onDataChangedAsync: ReloadAllDataAsync,
             onNotify: ShowToast,
             onOpenDetail: OpenOrderDetail,
-            writeGate: _writeGate);
+            writeGate: _writeGate,
+            clipboard: clipboardService ?? new WindowsClipboardService());
         ReceivedStockVm = new ReceivedStockViewModel(onOpenDetail: OpenOrderDetail);
         DefectsVm = new DefectsViewModel(_orderEditService, fileSaveService, ReloadAllDataAsync, ShowToast, OpenOrderDetail);
         ArchivedOrdersVm = new ArchivedOrdersViewModel(
@@ -1647,7 +1648,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _returnsNavItem.Badge = ReturnsVm.WaitingTotal > 0 ? ReturnsVm.WaitingTotal.ToString("N0") : "";
         ReturnsHub.RefreshCounts();
         HomeVm.SetFlow(ReturnsVm.IncomingTotal, ReturnsVm.WaitingTotal, ReturnsVm.RedTotal, ReturnsVm.YellowTotal,
-            ComplaintsVm.ProcessingCount, DefectsVm.TotalCount, WatchlistVm.ActiveWatchlistCount);
+            ComplaintsVm.ProcessingCount, DefectsVm.TotalCount, WatchlistVm.ActiveWatchlistCount, ReturnsVm.ClaimSoonTotal);
 
         SidebarPendingCount = ReturnsVm.IncomingTotal + ReturnsVm.WaitingTotal;
         SidebarRedCount = ReturnsVm.RedTotal;

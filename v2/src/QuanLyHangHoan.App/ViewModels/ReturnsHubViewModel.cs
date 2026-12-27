@@ -33,7 +33,7 @@ public sealed partial class ReturnsHubViewModel : ObservableObject, IPageVisibil
         Tabs =
         [
             new(ReturnOrdersViewModel.StageIncoming, "Đang về"), new(ReturnOrdersViewModel.StageWaiting, "Chờ nhận"),
-            new(ReturnOrdersViewModel.StageReceived, "Đã nhận"), new(ComplaintsTab, "Khiếu nại"), new(DefectsTab, "Bẩn / rách"),
+            new(ReturnOrdersViewModel.StageReceived, "Đã nhận"), new(ComplaintsTab, "Khiếu nại"), new(DefectsTab, "Có vấn đề"),
             new(WatchlistTab, "Theo dõi"), new(ArchiveTab, "Lưu trữ"), new(ReturnOrdersViewModel.StageAll, "Tất cả"), new(ScanTab, "Quét nhận"),
         ];
         _selectedTab = Tabs[1];
@@ -96,7 +96,7 @@ public sealed partial class ReturnsHubViewModel : ObservableObject, IPageVisibil
     /// <summary>Khóa màn hình của menu cũ (thông báo, Trang chủ, Trợ lý AI, trang mở lần trước) → đúng tab + bộ lọc mới.</summary>
     public static bool IsLegacyKey(string key) => key is "shopee_return" or "shopee_cancelled" or "tiktok_return" or "off_platform" or "new_orders"
         or "return_watch" or "received_stock" or ComplaintsTab or DefectsTab or WatchlistTab or ArchiveTab or ScanTab
-        or ReturnOrdersViewModel.StageIncoming or ReturnOrdersViewModel.StageWaiting or ReturnOrdersViewModel.StageReceived or "returns_red" or "returns_all";
+        or ReturnOrdersViewModel.StageIncoming or ReturnOrdersViewModel.StageWaiting or ReturnOrdersViewModel.StageReceived or "returns_red" or "returns_claim" or "returns_all";
 
     public void OpenLegacy(string key)
     {
@@ -107,6 +107,7 @@ public sealed partial class ReturnsHubViewModel : ObservableObject, IPageVisibil
             case "shopee_cancelled": Filter(ReturnOrdersViewModel.StageAll, type: OrderTypeNames.Cancelled); break;
             case "off_platform": Filter(ReturnOrdersViewModel.StageAll, platform: OffPlatform.Name); break;
             case "returns_red": Filter(ReturnOrdersViewModel.StageWaiting, status: "red"); break;
+            case "returns_claim": Filter(ReturnOrdersViewModel.StageWaiting, status: ReturnOrdersViewModel.NeedClaimFilter); break;
             case "new_orders" or "returns_all": Filter(ReturnOrdersViewModel.StageAll); break;
             case ReturnOrdersViewModel.StageIncoming or ReturnOrdersViewModel.StageWaiting or ReturnOrdersViewModel.StageReceived: Filter(key); break;
             case "return_watch": Open(ReturnOrdersViewModel.StageIncoming, alt: true); break;

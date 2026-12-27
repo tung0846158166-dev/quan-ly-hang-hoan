@@ -21,7 +21,7 @@ public sealed class DefectRowViewModel
     public Order Source { get; }
     public DateTime? At { get; }
     public string Defect => Source.Defect;
-    public bool IsTorn => Source.Defect == "Rách";
+    public bool IsTorn => Source.Defect != ProblemKinds.Dirty;   // tô đỏ: mọi loại trừ Bẩn
     public string MarkedAt => At?.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) ?? Source.DefectAt;
     public string OrderId => Source.OrderId;
     public string Tracking => !string.IsNullOrWhiteSpace(Source.ReturnTrack) ? Source.ReturnTrack : Source.Track;
@@ -123,10 +123,9 @@ public sealed partial class DefectsViewModel : ObservableObject
             .Where(r => kw.Length == 0 || r.SearchBlob.Contains(kw, StringComparison.Ordinal))
             .OrderByDescending(r => r.At ?? DateTime.MinValue).ToList();
         Rows = rows;
-        var dirty = rows.Count(r => r.Defect == "Bẩn");
         SummaryText = rows.Count == 0
-            ? $"Chưa có đơn bẩn / rách nào ({RangeLabel}). Đánh dấu ở bảng đơn: chuột phải > 🧺 Hàng bẩn / rách."
-            : $"{rows.Count:N0} đơn ({RangeLabel}) • Bẩn {dirty:N0} • Rách {rows.Count - dirty:N0} • Tổng đã đánh dấu {TotalCount:N0}";
+            ? $"Chưa có đơn có vấn đề nào ({RangeLabel}). Đánh dấu ở bảng đơn: chuột phải > Hàng có vấn đề, hoặc trên iPhone sau khi quét."
+            : $"{rows.Count:N0} đơn ({RangeLabel}) • {string.Join(" • ", rows.GroupBy(r => r.Defect).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count():N0}"))} • Tổng đã đánh dấu {TotalCount:N0}";
     }
 
     /// <summary>Xuất Excel gộp theo mẫu (tên + màu + size + loại lỗi) của các đơn ĐANG HIỆN cho kế toán trừ kho.</summary>
@@ -135,12 +134,12 @@ public sealed partial class DefectsViewModel : ObservableObject
     {
         if (Rows.Count == 0) { _onNotify?.Invoke("Không có đơn nào để xuất.", true); return; }
         if (_fileSave is null) return;
-        var name = $"hang-ban-rach-{RangeLabel.Replace("tháng ", "").Replace("/", "-").Replace(" ", "-")}.xlsx";
-        var path = _fileSave.PickSavePath("Xuất hàng bẩn / rách cho kế toán", name, "Excel (*.xlsx)|*.xlsx");
+        var name = $"hang-co-van-de-{RangeLabel.Replace("tháng ", "").Replace("/", "-").Replace(" ", "-")}.xlsx";
+        var path = _fileSave.PickSavePath("Xuất hàng có vấn đề cho kế toán", name, "Excel (*.xlsx)|*.xlsx");
         if (path is null) return;
-        var bytes = OrderExporter.RowsToXlsx(OrderExporter.DefectSummaryRows(Rows.Select(r => r.Source)), "Bẩn rách");
+        var bytes = OrderExporter.RowsToXlsx(OrderExporter.DefectSummaryRows(Rows.Select(r => r.Source)), "Có vấn đề");
         await _fileSave.WriteBytesAsync(path, bytes);
-        _onNotify?.Invoke($"Đã xuất {Rows.Count:N0} đơn bẩn / rách ({RangeLabel}) ra {System.IO.Path.GetFileName(path)}.", false);
+        _onNotify?.Invoke($"Đã xuất {Rows.Count:N0} đơn có vấn đề ({RangeLabel}) ra {System.IO.Path.GetFileName(path)}.", false);
     }
 
     [RelayCommand]

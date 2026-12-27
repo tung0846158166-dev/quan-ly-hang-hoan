@@ -24,12 +24,13 @@ public partial class ReturnOrdersView : UserControl
     /// <summary>Cột hiện ra: mặc định gọn (các cột chính), bấm "Đủ cột" thì thêm các cột còn lại. Tab Đã nhận đổi cột chờ thành ngày nhận.</summary>
     private void ApplyColumns()
     {
-        const int mainColumns = 8;
+        const int mainColumns = 9;
         var all = ColumnsButton.Tag is not null;
         for (var i = mainColumns; i < OrdersGrid.Columns.Count; i++) OrdersGrid.Columns[i].Visibility = all ? Visibility.Visible : Visibility.Collapsed;
         var received = (DataContext as ReturnOrdersViewModel)?.Stage == ReturnOrdersViewModel.StageReceived;
         RecvColumn.Visibility = received || all ? Visibility.Visible : Visibility.Collapsed;
         WaitColumn.Visibility = received ? Visibility.Collapsed : Visibility.Visible;
+        ClaimColumn.Visibility = (DataContext as ReturnOrdersViewModel)?.IsStatusNeedClaim == true ? Visibility.Visible : Visibility.Collapsed;
         ColumnsButton.Content = all ? "Ít cột" : "Đủ cột";
     }
 
@@ -91,7 +92,7 @@ public partial class ReturnOrdersView : UserControl
 
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ReturnOrdersViewModel.Stage)) ApplyColumns();
+        if (e.PropertyName is nameof(ReturnOrdersViewModel.Stage) or nameof(ReturnOrdersViewModel.IsStatusNeedClaim)) ApplyColumns();
         if (e.PropertyName == nameof(ReturnOrdersViewModel.VisibleOrders) && _savedScrollOffset is double offset && offset > 0)
         {
             _savedScrollOffset = null;

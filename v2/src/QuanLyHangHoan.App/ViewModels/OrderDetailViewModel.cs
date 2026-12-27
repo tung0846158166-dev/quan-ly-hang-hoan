@@ -175,7 +175,10 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         ReturnDate = Dash(order.ReturnDate);
         ReturnedAt = Dash(AlertThresholds.ArrivedText(order));
         RecvDate = Dash(order.RecvDate);
-        Deadline = Dash(order.Deadline);
+        // hạn khiếu nại = 2 ngày kể từ lúc hàng về (27/12/2026); đơn Shopee nạp từ Sheet ghi sẵn 24 giờ nên phải tính lại. Chưa có giờ về / sàn khác: giữ hạn sàn ghi
+        var arrivedForClaim = AlertThresholds.IsCancelledOrder(order) || OffPlatform.Is(order) ? null : AlertThresholds.AlertAnchor(order);
+        Deadline = Dash(arrivedForClaim is { } arr && (order.Deadline.Length == 0 || order.Platform == PlatformNames.Shopee)
+            ? Core.Alerts.ClaimWindow.DueAt(arr).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : order.Deadline);
         ImportWeek = Dash(order.ImportWeek);
         ImportedAt = Dash(order.ImportedAt);
 

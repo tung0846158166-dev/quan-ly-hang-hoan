@@ -32,7 +32,7 @@ public interface IOrderEditService
 
     /// <summary>Đánh dấu cả đơn hàng BẨN / RÁCH ("" = bỏ) để xuất cho kế toán trừ kho (08/12/2026). Mặc định: chỉ cloud.</summary>
     Task<EditResult> SetDefectAsync(string orderId, string defect, CancellationToken cancellationToken = default) =>
-        Task.FromResult(new EditResult(EditKind.Invalid, "Đánh dấu bẩn / rách chỉ dùng được khi kết nối cloud."));
+        Task.FromResult(new EditResult(EditKind.Invalid, "Đánh dấu hàng có vấn đề chỉ dùng được khi kết nối cloud."));
 
     /// <summary>Xóa vĩnh viễn một đơn ĐÃ ở mục Đã xóa (chỉ chế độ cloud, chỉ máy chủ shop). Mặc định: không hỗ trợ.</summary>
     Task<EditResult> PurgeAsync(string orderId, CancellationToken cancellationToken = default) =>

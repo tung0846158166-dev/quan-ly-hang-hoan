@@ -81,6 +81,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     private readonly Services.INewOrderDialogService? _newOrderDialog;
     private readonly WriteGate _writeGate;
     private readonly Func<Core.Stats.ProductCatalog>? _productCatalog;
+    private readonly IClipboardService? _clipboard;
     private List<ReturnOrderRowViewModel> _allRows = [];
     /// <summary>Dòng của bảng theo mã nội bộ (dùng cho thao tác từ kết quả tìm kiếm).</summary>
     public ReturnOrderRowViewModel? FindRow(string id) => _allRows.FirstOrDefault(r => r.Source.Id == id);
@@ -104,9 +105,11 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         Services.INewOrderDialogService? newOrderDialog = null,
         bool loadInitialData = true,
         WriteGate? writeGate = null,
-        Func<Core.Stats.ProductCatalog>? productCatalog = null)
+        Func<Core.Stats.ProductCatalog>? productCatalog = null,
+        IClipboardService? clipboard = null)
     {
         _provider = provider;
+        _clipboard = clipboard;
         _productCatalog = productCatalog;
         _newOrderCreator = newOrderCreator;
         _newOrderDialog = newOrderDialog;
@@ -175,6 +178,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         BulkNotNeededCommand.NotifyCanExecuteChanged();
         MarkAllOldCancelsNotNeededCommand.NotifyCanExecuteChanged();
         MarkDirtyRowCommand.NotifyCanExecuteChanged(); MarkTornRowCommand.NotifyCanExecuteChanged(); UnmarkDefectRowCommand.NotifyCanExecuteChanged();
+        MarkWrongRowCommand.NotifyCanExecuteChanged(); MarkMissingRowCommand.NotifyCanExecuteChanged(); MarkEmptyRowCommand.NotifyCanExecuteChanged();
         ComplainRowCommand.NotifyCanExecuteChanged();
     }
 
@@ -196,16 +200,41 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     [RelayCommand(CanExecute = nameof(CanWrite))]
     public Task UnmarkDefectRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, "");
 
-    private async Task SetDefectAsync(ReturnOrderRowViewModel? row, string value)
+    /// <summary>Mở kiện thấy sai / thiếu / túi rỗng (27/12/2026): đánh dấu VÀ đưa sang Khiếu nại luôn (đơn ngoài sàn không có nơi khiếu nại nên chỉ đánh dấu).</summary>
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task MarkWrongRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, ProblemKinds.Wrong, complain: true);
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task MarkMissingRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, ProblemKinds.Missing, complain: true);
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task MarkEmptyRowAsync(ReturnOrderRowViewModel? row = null) => SetDefectAsync(row, ProblemKinds.Empty, complain: true);
+
+    /// <summary>Chép nội dung khiếu nại soạn sẵn (mã đơn, sản phẩm, giờ nhận, lỗi) để dán lên sàn.</summary>
+    [RelayCommand]
+    public void CopyComplaintText(ReturnOrderRowViewModel? row = null)
+    {
+        if ((row ?? SelectedRow) is not { } target || _clipboard is null) return;
+        _clipboard.SetText(ComplaintsViewModel.DraftText(target.Source));
+        _onNotify?.Invoke($"Đã chép nội dung khiếu nại đơn {target.Source.OrderId}. Dán vào ô khiếu nại trên sàn.", false);
+    }
+
+    private async Task<EditResult> MarkAndComplainAsync(Order o, string value)
+    {
+        var marked = await _editService!.SetDefectAsync(o.Id, value);
+        if (marked.Kind != EditKind.Saved || o.ComplaintStatus.Length > 0 || Core.Models.OffPlatform.Is(o)) return marked;
+        var filed = await _editService.SetComplaintAsync(o.Id, ComplaintStatuses.Processing, value, expectedOld: "");
+        return filed.Kind == EditKind.Saved ? filed : new EditResult(EditKind.Invalid, $"Đã đánh dấu {value} nhưng chưa chuyển sang Khiếu nại: {filed.Message}");
+    }
+
+    private async Task SetDefectAsync(ReturnOrderRowViewModel? row, string value, bool complain = false)
     {
         if (!CanWrite || _editService is null) return;
         var target = row ?? SelectedRow;
         if (target is null) return;
         var bulk = GetBulkTargets();
         var targets = bulk.Contains(target) ? bulk.Where(r => r.Source.Defect != value).ToList() : (target.Source.Defect != value ? [target] : new List<ReturnOrderRowViewModel>());
-        if (targets.Count == 0) { _onNotify?.Invoke(value.Length == 0 ? "Đơn chưa được đánh dấu bẩn / rách." : $"Đơn đã được đánh dấu {value}.", false); return; }
-        var (saved, _, _) = await OrderEditHelper.RunBulkAsync(targets, r => _editService.SetDefectAsync(r.Source.Id, value), _onDataChangedAsync, _onNotify);
-        if (saved > 0) _onNotify?.Invoke(value.Length == 0 ? $"Đã bỏ đánh dấu {saved:N0} đơn." : $"Đã đánh dấu {saved:N0} đơn là hàng {value} (xem ở bảng Bẩn / rách).", false);
+        if (targets.Count == 0) { _onNotify?.Invoke(value.Length == 0 ? "Đơn chưa được đánh dấu có vấn đề." : $"Đơn đã được đánh dấu {value}.", false); return; }
+        var (saved, _, _) = await OrderEditHelper.RunBulkAsync(targets, r => complain ? MarkAndComplainAsync(r.Source, value) : _editService.SetDefectAsync(r.Source.Id, value), _onDataChangedAsync, _onNotify);
+        if (saved > 0) _onNotify?.Invoke(value.Length == 0 ? $"Đã bỏ đánh dấu {saved:N0} đơn." : $"Đã đánh dấu {saved:N0} đơn: {value} (xem ở tab Có vấn đề{(complain ? " và Khiếu nại" : "")}).", false);
     }
 
     /// <summary>Khiếu nại TẤT CẢ các dòng đang chọn (đơn đã khiếu nại thì giữ nguyên trạng thái).</summary>
@@ -696,13 +725,20 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public bool IsStatusYellow => StatusFilter == "yellow";
     public bool IsStatusRed => StatusFilter == "red";
     // Chờ quá lâu (27/12/2026): hai danh sách để kiểm tra, không tự đổi trạng thái
-    public const string SuspectLostFilter = "suspect", OldCancelFilter = "oldcancel";
+    public const string SuspectLostFilter = "suspect", OldCancelFilter = "oldcancel", NeedClaimFilter = "claim";
+    /// <summary>Cần khiếu nại (27/12/2026): sàn báo đã về mà kho chưa quét, chưa khiếu nại; đơn sắp hết hạn lên đầu.</summary>
+    public bool IsStatusNeedClaim => StatusFilter == NeedClaimFilter;
+    [ObservableProperty] private int _needClaimCount;
+    /// <summary>Số đơn đã qua 24 giờ nhưng còn trong hạn 2 ngày (của cả bảng, cho việc cần làm ở Trang chủ).</summary>
+    public int ClaimSoonTotal => _allRows.Count(r => r.NeedsClaim && r.ClaimOpen && r.AlertLevel == AlertLevel.Red);
     public bool IsStatusSuspectLost => StatusFilter == SuspectLostFilter;
     public bool IsStatusOldCancel => StatusFilter == OldCancelFilter;
     [ObservableProperty] private int _suspectLostCount;
     [ObservableProperty] private int _oldCancelCount;
-    public bool ShowLongWaitStrip => IsStatusSuspectLost || IsStatusOldCancel;
-    public string LongWaitText => IsStatusSuspectLost
+    public bool ShowLongWaitStrip => IsStatusSuspectLost || IsStatusOldCancel || IsStatusNeedClaim;
+    public string LongWaitText => IsStatusNeedClaim
+        ? $"Sàn cho {ClaimWindow.Length.TotalDays:0} ngày để khiếu nại kể từ lúc hàng về. {_filtered.Count(r => r.ClaimOpen):N0} đơn còn hạn (gấp nhất ở trên), {_filtered.Count(r => !r.ClaimOpen):N0} đơn đã hết hạn. Tìm trong kho trước; không thấy thì bấm Khiếu nại rồi chép nội dung gửi sàn."
+        : IsStatusSuspectLost
         ? $"Sàn báo {_filtered.Count:N0} kiện hoàn đã về trên {LongWait.SuspectLostDays} ngày mà kho chưa quét nhận. Tìm lại trong kho; không thấy thì chọn đơn rồi bấm Khiếu nại, hoặc Xuất danh sách gửi đơn vị vận chuyển."
         : $"{_filtered.Count:N0} đơn hủy chờ quá {LongWait.OldCancelDays} ngày. Hàng của đơn hủy gần như luôn về trong {LongWait.OldCancelDays} ngày, nên các đơn này nhiều khả năng không có hàng về. Xem lại rồi chuyển sang Không cần nhận để danh sách chờ gọn lại.";
     private static bool IsCancelledRow(ReturnOrderRowViewModel row) => AlertThresholds.IsCancelledOrder(row.Source);
@@ -868,6 +904,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         OnPropertyChanged(nameof(IsStatusLost));
         OnPropertyChanged(nameof(IsStatusUnneeded));
         OnPropertyChanged(nameof(IsStatusSuspectLost));
+        OnPropertyChanged(nameof(IsStatusNeedClaim));
         OnPropertyChanged(nameof(IsStatusOldCancel));
         if (_suppressFilterRefresh) return;
         ApplyFiltersAndSort();
@@ -1123,7 +1160,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
     private void RecalculateStatusCounts()
     {
-        int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0, suspect = 0, oldCancel = 0;
+        int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0, suspect = 0, oldCancel = 0, needClaim = 0;
         // 29/11/2026: số trên các nút trạng thái theo CÙNG bộ lọc đang chọn (ngày, giờ về, tìm kiếm...), chỉ trừ chính lọc trạng thái
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
         var kws = SearchTokens();
@@ -1154,6 +1191,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             else
             {
                 pending++;
+                if (row.NeedsClaim) needClaim++;
                 if (IsSuspectLost(row)) suspect++;
                 else if (IsOldCancel(row)) oldCancel++;
                 if (row.AlertLevel == AlertLevel.Yellow) yellow++;
@@ -1168,6 +1206,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         LostCount = lost;
         UnneededCount = unneeded;
         SuspectLostCount = suspect;
+        NeedClaimCount = needClaim;
         OldCancelCount = oldCancel;
 
         CountsUpdated?.Invoke();
@@ -1206,6 +1245,11 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         {
             filtered.Sort((a, b) => { var r = colCmp(a, b); return r != 0 ? r : a.Stt.CompareTo(b.Stt); });
             sortKey = "column";
+        }
+        else if (IsStatusNeedClaim)
+        {
+            filtered.Sort((a, b) => { var r = ClaimWindow.Compare(a.ArrivedAtDate!.Value, b.ArrivedAtDate!.Value, a.EvaluatedAt); return r != 0 ? r : a.Stt.CompareTo(b.Stt); });
+            sortKey = "claim";
         }
         switch (sortKey)
         {
@@ -1735,6 +1779,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             "yellow" => row.AlertLevel == AlertLevel.Yellow,
             "red" => row.AlertLevel == AlertLevel.Red,
             SuspectLostFilter => IsSuspectLost(row),
+            NeedClaimFilter => row.NeedsClaim,
             OldCancelFilter => IsOldCancel(row),
             "lost" => row.Status.Equals(ReceiveStatus.Lost, StringComparison.OrdinalIgnoreCase)
                    || row.Status.Equals("Hư hỏng", StringComparison.OrdinalIgnoreCase),

@@ -119,7 +119,7 @@
                                     <StackPanel VerticalAlignment="Center"><TextBlock Text="Đơn đang khiếu nại" Style="{StaticResource FlowText}" /><TextBlock Text="chờ sàn trả lời" FontSize="12.5" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" /></StackPanel></DockPanel>
                             </Button>
                             <Button Style="{StaticResource FlowRow}" BorderThickness="0" Command="{Binding OpenInsightCommand}" CommandParameter="defects">
-                                <DockPanel><TextBlock Text="{Binding FlowDefects, StringFormat='{}{0:N0}'}" Style="{StaticResource FlowNum}" /><TextBlock Text="Hàng bẩn, rách" Style="{StaticResource FlowText}" /></DockPanel>
+                                <DockPanel><TextBlock Text="{Binding FlowDefects, StringFormat='{}{0:N0}'}" Style="{StaticResource FlowNum}" /><TextBlock Text="Hàng có vấn đề" Style="{StaticResource FlowText}" /></DockPanel>
                             </Button>
                         </StackPanel>
                     </Border>

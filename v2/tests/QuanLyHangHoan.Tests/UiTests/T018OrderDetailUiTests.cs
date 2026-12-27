@@ -279,7 +279,7 @@ public sealed class T018OrderDetailUiTests : IDisposable
         // Timeline
         Assert.True(vm.HasTimelineGroup);
         Assert.Equal("18/11/2026 09:15", vm.ShipDate);
-        Assert.Equal("25/11/2026 23:59", vm.Deadline);
+        Assert.Equal("24/11/2026 10:00", vm.Deadline);   // 2 ngày kể từ lúc hàng về (27/12/2026)
         Assert.Equal("—", vm.RecvDate);
 
         // Items

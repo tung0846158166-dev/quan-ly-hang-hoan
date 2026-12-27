@@ -122,6 +122,10 @@
                                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusYellow}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
                                     <TextBlock><Run Text="12 đến 24 giờ" /><Run Text="{Binding YellowAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
                                 </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="claim" ToolTip="Sàn báo hàng hoàn đã về mà kho chưa quét nhận và chưa khiếu nại; đơn sắp hết hạn 2 ngày ở trên cùng">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusNeedClaim}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Cần khiếu nại" /><Run Text="{Binding NeedClaimCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
                                 <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="suspect" ToolTip="Sàn báo hàng hoàn đã về trên 7 ngày mà kho chưa quét nhận">
                                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusSuspectLost}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
                                     <TextBlock><Run Text="Nghi thất lạc" /><Run Text="{Binding SuspectLostCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
@@ -338,8 +342,14 @@
                                 <Border Style="{StaticResource Line}"><DockPanel><TextBlock Text="Về shop lúc" Style="{StaticResource L}" /><TextBlock Text="{Binding ReturnedAt}" Style="{StaticResource V}" /></DockPanel></Border>
                                 <TextBlock Text="Xử lý khác" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,16,0,2" />
                                 <Button Style="{StaticResource Act}" Content="Khiếu nại" Tag="sang tab Khiếu nại" Command="{Binding DataContext.ComplainRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                                <Button Style="{StaticResource Act}" Content="Hàng bẩn" Tag="tab Bẩn / rách" Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                                <Button Style="{StaticResource Act}" Content="Hàng rách" Tag="tab Bẩn / rách" Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Chép nội dung khiếu nại" Tag="dán lên sàn" Command="{Binding DataContext.CopyComplaintTextCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <TextBlock Text="Mở kiện thấy có vấn đề" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,14,0,2" />
+                                <Button Style="{StaticResource Act}" Content="Sai hàng" Tag="và khiếu nại" Command="{Binding DataContext.MarkWrongRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Thiếu hàng" Tag="và khiếu nại" Command="{Binding DataContext.MarkMissingRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Túi rỗng" Tag="và khiếu nại" Command="{Binding DataContext.MarkEmptyRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Bẩn" Tag="tab Có vấn đề" Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <Button Style="{StaticResource Act}" Content="Rách" Tag="tab Có vấn đề" Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <TextBlock Text="Khác" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" Margin="0,14,0,2" />
                                 <Button Style="{StaticResource Act}" Content="Theo dõi đơn này" Tag="gắn / bỏ sao" Command="{Binding DataContext.ToggleWatchlistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                 <Button Style="{StaticResource Act}" Content="Ghi chú" Command="{Binding DataContext.EditUserNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                 <Button Style="{StaticResource Act}" Content="Đổi trạng thái" Tag="bị mất, không cần" Command="{Binding DataContext.ChangeStatusCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
@@ -412,21 +422,16 @@
                                       ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       Command="{Binding DataContext.ComplainRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
                                       CommandParameter="{Binding}" />
-                            <MenuItem Header="🧼 Hàng bẩn"
-                                      ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}, TargetNullValue='Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách'}"
-                                      Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                      CommandParameter="{Binding}" />
-                            <MenuItem Header="🧼 Hàng rách"
-                                      ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}, TargetNullValue='Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách'}"
-                                      Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                      CommandParameter="{Binding}" />
-                            <MenuItem Header="↩️ Bỏ đánh dấu bẩn / rách"
-                                      ToolTipService.ShowOnDisabled="True"
-                                      ToolTip="{Binding DataContext.WriteDisabledTooltip, RelativeSource={RelativeSource AncestorType=DataGrid}, TargetNullValue='Đánh dấu cả đơn (các đơn đang chọn) để xuất cho kế toán trừ kho ở bảng 🧼 Hàng bẩn / rách'}"
-                                      Command="{Binding DataContext.UnmarkDefectRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                      CommandParameter="{Binding}" />
+                            <MenuItem Header="📋 Chép nội dung khiếu nại" Command="{Binding DataContext.CopyComplaintTextCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                            <MenuItem Header="⚠️ Hàng có vấn đề">
+                                <MenuItem Header="Sai hàng (và khiếu nại)" Command="{Binding DataContext.MarkWrongRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                <MenuItem Header="Thiếu hàng (và khiếu nại)" Command="{Binding DataContext.MarkMissingRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                <MenuItem Header="Túi rỗng (và khiếu nại)" Command="{Binding DataContext.MarkEmptyRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                <MenuItem Header="Bẩn" Command="{Binding DataContext.MarkDirtyRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                <MenuItem Header="Rách" Command="{Binding DataContext.MarkTornRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                                <Separator />
+                                <MenuItem Header="↩️ Bỏ đánh dấu" Command="{Binding DataContext.UnmarkDefectRowCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                            </MenuItem>
                             <Separator />
                             <MenuItem Header="📦 Dời sang kho lưu trữ"
                                       ToolTipService.ShowOnDisabled="True"
@@ -476,6 +481,12 @@
                                     </Style.Triggers>
                                 </Style>
                             </DataGridTextColumn.CellStyle>
+                        </DataGridTextColumn>
+
+                        <!-- Hạn khiếu nại: chỉ hiện ở lọc "Cần khiếu nại" -->
+                        <DataGridTextColumn x:Name="ClaimColumn" Header="Hạn khiếu nại" Binding="{Binding ClaimText}" Width="124" SortMemberPath="ArrivedAtDate" Visibility="Collapsed">
+                            <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
+                                <Style.Triggers><DataTrigger Binding="{Binding ClaimOpen}" Value="True"><Setter Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" /></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>
 
                         <!-- 11. Ngày về kho (đã nhận) -->

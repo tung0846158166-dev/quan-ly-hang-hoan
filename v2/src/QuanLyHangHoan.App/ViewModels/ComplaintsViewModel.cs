@@ -80,6 +80,7 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     private readonly Action<string, bool>? _onNotify;
     private readonly Action<Order>? _onOpenDetail;
     private readonly WriteGate _writeGate;
+    private readonly IClipboardService? _clipboard;
     private List<ComplaintRowViewModel> _allRows = [];
 
     public ComplaintsViewModel(
@@ -88,8 +89,10 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         Func<Task>? onDataChangedAsync = null,
         Action<string, bool>? onNotify = null,
         Action<Order>? onOpenDetail = null,
-        WriteGate? writeGate = null)
+        WriteGate? writeGate = null,
+        IClipboardService? clipboard = null)
     {
+        _clipboard = clipboard;
         _editService = editService;
         _dialogService = dialogService;
         _onDataChangedAsync = onDataChangedAsync;
@@ -257,6 +260,28 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         if (shots is null) return;
         if (shots.Count == 0) { _onNotify?.Invoke("Chưa dán ảnh nào.", true); return; }
         await UploadShotsAsync(target.Source.Id, shots);
+    }
+
+    /// <summary>Nội dung khiếu nại soạn sẵn của một đơn (27/12/2026). Không có thông tin khách.</summary>
+    internal static string DraftText(Order o)
+    {
+        var received = AlertThresholds.IsOrderPending(o.Status) ? "" : o.RecvDate;
+        var problem = o.Defect.Length > 0 ? o.Defect : received.Length > 0 ? "xem chi tiết bên dưới" : "";
+        var last = o.ComplaintNote.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
+        var cut = last.IndexOf(": ", StringComparison.Ordinal);   // "ngày giờ · trạng thái: lý do" -> chỉ lấy lý do
+        var note = cut >= 0 ? last[(cut + 2)..] : last;
+        var partial = o.Items.Any(i => i.ReturnedQty > 0);
+        var products = string.Join("; ", o.Items.Where(i => i.Product.Length > 0 && (!partial || i.ReturnedQty > 0)).Select(i =>
+            i.Product + (i.Color.Length + i.Size.Length > 0 ? " · " + string.Join(", ", new[] { i.Color, i.Size }.Where(x => x.Length > 0)) : "") + $" × {(partial ? i.ReturnedQty : Math.Max(1, i.Qty))}"));
+        return ComplaintDraft.Build(o.OrderId, o.ReturnTrack.Length > 0 ? o.ReturnTrack : o.Track, products, problem, note == problem ? "" : note.StartsWith(problem + ": ", StringComparison.Ordinal) ? note[(problem.Length + 2)..] : note, AlertThresholds.ArrivedText(o), received);
+    }
+
+    [RelayCommand]
+    public void CopyText(ComplaintRowViewModel? row = null)
+    {
+        if ((row ?? SelectedRow) is not { } target || _clipboard is null) return;
+        _clipboard.SetText(DraftText(target.Source));
+        _onNotify?.Invoke($"Đã chép nội dung khiếu nại đơn {target.OrderId}. Dán vào ô khiếu nại trên sàn.", false);
     }
 
     [RelayCommand]

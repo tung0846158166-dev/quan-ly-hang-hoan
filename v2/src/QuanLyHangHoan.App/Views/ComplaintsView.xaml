@@ -116,6 +116,8 @@
                             <Separator />
                             <MenuItem Header="📝 Ghi chú khiếu nại..."
                                       Command="{Binding DataContext.EditNoteCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                            <MenuItem Header="📋 Chép nội dung khiếu nại"
+                                      Command="{Binding DataContext.CopyTextCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                             <MenuItem Header="🖼️ Thêm ảnh khiếu nại..."
                                       Command="{Binding DataContext.AddPhotosCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                             <MenuItem Header="↩️ Bỏ khiếu nại"

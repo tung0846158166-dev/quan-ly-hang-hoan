@@ -22,7 +22,7 @@
         <Border Grid.Row="0" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,10,24,2">
             <StackPanel>
                 
-                <TextBlock Text="Đơn có hàng hoàn về bị BẨN hoặc RÁCH. Đánh dấu ở bảng đơn: chuột phải &gt; 🧼 Hàng bẩn / rách. Chọn khoảng ngày rồi bấm Xuất Excel để gửi kế toán trừ kho (gộp theo tên + màu + size + loại lỗi). Nhấp đúp để xem chi tiết đơn."
+                <TextBlock Text="Đơn mở kiện ra thấy có vấn đề: sai hàng, thiếu hàng, rách, bẩn, túi rỗng. Đánh dấu ở bảng đơn (chuột phải &gt; Hàng có vấn đề) hoặc trên iPhone. Chọn khoảng ngày rồi bấm Xuất Excel để gửi kế toán trừ kho (gộp theo tên + màu + size + loại lỗi). Nhấp đúp để xem chi tiết đơn."
                            FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
@@ -76,12 +76,12 @@
                         </Button.Style>
                     </Button>
                     <Button Content="📤 Xuất Excel cho kế toán" Command="{Binding ExportCommand}" Style="{StaticResource PrimaryActionButtonStyle}" Background="{DynamicResource PrimaryBtnBgBrush}" Margin="14,0,0,0" Padding="14,6"
-                            ToolTip="Xuất các đơn đang hiện, gộp theo tên + màu + size + loại lỗi (Bẩn / Rách), kèm mã đơn" />
+                            ToolTip="Xuất các đơn đang hiện, gộp theo tên + màu + size + loại lỗi, kèm mã đơn" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="🔎" VerticalAlignment="Center" Margin="0,0,6,0" />
                     <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=200}" Width="360" Padding="8,6" FontSize="13"
-                             AutomationProperties.Name="Tìm đơn bẩn rách" ToolTip="Mã đơn, mã vận đơn, tên sản phẩm (không dấu cũng được)" />
+                             AutomationProperties.Name="Tìm đơn có vấn đề" ToolTip="Mã đơn, mã vận đơn, tên sản phẩm (không dấu cũng được)" />
                     <Button Content="✕" Command="{Binding ClearSearchCommand}" Margin="4,0,0,0" Padding="8,4" ToolTip="Xóa ô tìm" />
                 </StackPanel>
             </DockPanel>
@@ -107,7 +107,7 @@
                     </DataGrid.ContextMenu>
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Ngày đánh dấu" Binding="{Binding MarkedAt}" Width="130" SortMemberPath="At" />
-                        <DataGridTextColumn Header="Loại" Binding="{Binding Defect}" Width="70">
+                        <DataGridTextColumn Header="Loại" Binding="{Binding Defect}" Width="96">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="FontWeight" Value="Bold" /><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="Foreground" Value="#92400E" />

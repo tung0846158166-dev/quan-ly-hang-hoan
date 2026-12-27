@@ -57,6 +57,65 @@ final class CloudActionsTests: XCTestCase {
         XCTAssertTrue(t.requests.isEmpty)
     }
 
+    // MARK: tự gửi lại + ghi hàng loạt
+
+    func testADroppedConnectionIsRetriedWithTheSameOpId() async throws {
+        var n = 0
+        let t = Transport { _ in
+            n += 1
+            if n < 3 { throw URLError(.networkConnectionLost) }
+            return (200, #"{"results":[{"opId":"x","ok":true,"rev":5,"result":{"outcome":"received","ack":true,"message":""}}]}"#)
+        }
+        let api = try CloudAPI(baseURL: "https://a.workers.dev", token: "t", transport: t)
+        api.retryDelay = 0
+        let r = try await api.scan(code: "SPXTHU1")
+        XCTAssertEqual(r.outcome, .received)
+        XCTAssertEqual(t.requests.count, 3)
+        let ids = Set(t.bodies.compactMap { ($0["ops"] as? [[String: Any]])?.first?["opId"] as? String })
+        XCTAssertEqual(ids.count, 1)                              // cùng mã thao tác: cloud không nhận hai lần
+    }
+
+    func testRetryGivesUpAndNeverRepeatsAClearAnswer() async throws {
+        let dead = Transport { _ in throw URLError(.notConnectedToInternet) }
+        let api = try CloudAPI(baseURL: "https://a.workers.dev", token: "t", transport: dead)
+        api.retryDelay = 0
+        do { _ = try await api.scan(code: "SPXTHU1"); XCTFail("phải lỗi") } catch let e as CloudAPIError { XCTAssertTrue(e.isNetwork) }
+        XCTAssertEqual(dead.requests.count, 3)
+
+        let slow = Transport { _ in throw URLError(.timedOut) }
+        let api2 = try CloudAPI(baseURL: "https://a.workers.dev", token: "t", transport: slow)
+        api2.retryDelay = 0
+        do { _ = try await api2.scan(code: "SPXTHU1"); XCTFail("phải lỗi") } catch {}
+        XCTAssertEqual(slow.requests.count, 2)
+
+        let full = Transport { _ in (429, "{}") }
+        let api3 = try CloudAPI(baseURL: "https://a.workers.dev", token: "t", transport: full)
+        do { _ = try await api3.scan(code: "SPXTHU1"); XCTFail("phải lỗi") } catch {}
+        XCTAssertEqual(full.requests.count, 1)
+    }
+
+    func testBatchReportsExactlyWhichOrdersWereSaved() async throws {
+        let ops = (0..<60).map { CloudOps.setStatus(id: "p\($0)", status: "Hàng đã trả") }
+        // lô đầu 50 đơn: đơn thứ 2 bị từ chối; lô sau: hết hạn mức
+        var call = 0
+        let t = Transport { _ in
+            call += 1
+            if call > 1 { return (429, #"{"error":{"code":"quota_exceeded","message":"Hết hạn mức"}}"#) }
+            let items = (0..<50).map { $0 == 1 ? #"{"opId":"x","ok":false,"error":{"code":"conflict","message":"Trạng thái đã đổi"}}"# : #"{"opId":"x","ok":true,"rev":5,"result":{}}"# }
+            return (200, "{\"results\":[" + items.joined(separator: ",") + "]}")
+        }
+        var refreshed = 0
+        let r = await CloudSyncClient.performAll(ops, api: try CloudAPI(baseURL: "https://a.workers.dev", token: "t", transport: t), refresh: { refreshed += 1 })
+        XCTAssertEqual(r.saved.count, 60)
+        XCTAssertEqual(r.savedCount, 49)
+        XCTAssertFalse(r.saved[1]); XCTAssertTrue(r.saved[2]); XCTAssertFalse(r.saved[50])
+        XCTAssertEqual(r.error, "Hết hạn mức")
+        XCTAssertEqual(r.summary(done: "xong"), "Đã lưu 49/60 đơn, còn 11 đơn chưa lưu")
+        XCTAssertEqual(refreshed, 1)
+        XCTAssertEqual(t.requests.count, 2)
+        XCTAssertEqual(CloudBatchResult(saved: [true], error: nil).summary(done: "xong"), "xong")
+    }
+
     // MARK: tạo đơn mới qua cloud
 
     func testNewOrderSendsTheCodeAndMapsOutcomes() async throws {

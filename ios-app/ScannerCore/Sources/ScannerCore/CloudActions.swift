@@ -80,6 +80,60 @@ extension CloudSyncClient {
     }
 }
 
+/// Kết quả ghi hàng loạt: thao tác nào đã lưu (theo thứ tự gửi) và lỗi đầu tiên (nil = lưu hết).
+public struct CloudBatchResult: Equatable {
+    public let saved: [Bool]
+    public let error: String?
+    public var savedCount: Int { saved.filter { $0 }.count }
+    /// Câu báo: lưu hết thì dùng `done`; lưu một phần thì nói rõ bao nhiêu.
+    public func summary(done: String) -> String {
+        if error == nil { return done }
+        return savedCount == 0 ? "Chưa lưu được" : "Đã lưu \(savedCount)/\(saved.count) đơn, còn \(saved.count - savedCount) đơn chưa lưu"
+    }
+}
+
+extension CloudSyncClient {
+    /// Gửi nhiều thao tác ghi: gộp 50 thao tác một yêu cầu (cloud cho tối đa 50), lấy thay đổi về một lần ở cuối.
+    public func mutateAll(_ operations: [[String: Any]]) async -> CloudBatchResult {
+        guard canWrite, let a = currentAPI else {
+            return CloudBatchResult(saved: operations.map { _ in false }, error: "Mất kết nối cloud: chưa thể lưu. Kiểm tra mạng rồi thử lại.")
+        }
+        return await CloudSyncClient.performAll(operations, api: a, refresh: { [weak self] in
+            guard let self else { return }
+            try await self.pull(a)
+        })
+    }
+
+    /// Phần lõi của `mutateAll` (tách ra để test). Một đơn bị từ chối không chặn đơn khác; mất mạng / hết hạn mức thì dừng.
+    public static func performAll(_ operations: [[String: Any]], api: CloudAPI, refresh: () async throws -> Void) async -> CloudBatchResult {
+        var saved: [Bool] = []
+        var problem: String?
+        var start = 0
+        while start < operations.count {
+            let chunk = Array(operations[start..<min(start + 50, operations.count)])
+            do {
+                let res = try await api.ops(chunk)
+                for i in chunk.indices {
+                    let r = i < res.count ? res[i] : nil
+                    let ok = r?.ok ?? false
+                    saved.append(ok)
+                    if !ok && problem == nil { problem = r?.errorMessage ?? "Cloud từ chối thao tác." }
+                }
+            } catch let e as CloudAPIError {
+                problem = e.isNetwork ? "Mất mạng giữa chừng. Có mạng lại thì làm lại phần còn thiếu, làm lại không sao." : e.message
+                break
+            } catch {
+                problem = "Không lưu được. Thử lại."
+                break
+            }
+            start += 50
+        }
+        while saved.count < operations.count { saved.append(false) }
+        if saved.contains(true) { try? await refresh() }
+        return CloudBatchResult(saved: saved, error: problem)
+    }
+}
+
 /// Kết quả tạo đơn mới qua cloud.
 public struct CloudNewOrderResult: Equatable {
     public let outcome: String      // success | duplicate | invalid | error

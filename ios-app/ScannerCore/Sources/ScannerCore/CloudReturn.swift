@@ -80,7 +80,8 @@ public extension CloudAPI {
     func stockOp(_ operation: [String: Any]) async throws -> String {
         var op = operation
         if op["opId"] == nil { op["opId"] = UUID().uuidString }
-        let r = try await postJSON("/stock/ops", body: ["ops": [op]])
+        let body: [String: Any] = ["ops": [op]]
+        let r = try await retrying { try await self.postJSON("/stock/ops", body: body) }
         let first = (r["results"] as? [[String: Any]])?.first
         guard first?["ok"] as? Bool == true else {
             throw CloudAPIError(code: "invalid", message: first?["message"] as? String ?? "Cloud không ghi được.", status: 422)

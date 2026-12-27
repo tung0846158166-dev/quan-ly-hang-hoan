@@ -730,8 +730,9 @@ final class SyncEngine: ObservableObject {
         _ = submit(raw: raw, kind: mode, photo: nil, useSnapshot: true)
     }
 
-    func submitManual(_ raw: String) {
-        _ = submit(raw: raw, kind: mode, photo: nil, useSnapshot: true)
+    /// `withPhoto: false`: dán nhiều mã một lúc thì KHÔNG chụp (camera chỉ thấy một chỗ, trước đây cùng một ảnh gắn vào mọi kiện).
+    func submitManual(_ raw: String, withPhoto: Bool = true) {
+        _ = submit(raw: raw, kind: mode, photo: nil, useSnapshot: withPhoto)
     }
 
     private func nextRequestId(prefix: String) -> String {
@@ -1678,15 +1679,15 @@ extension SyncEngine {
         for row in rows { setOrderFeedback(for: row, requestId: rid, state: .pending, message: "Đang lưu lên cloud...") }
         Task { @MainActor [weak self] in
             guard let self else { return }
-            var failed: String?
-            for op in ops {
-                if let err = await self.cloud.mutate(op) { failed = err; break }
-            }
+            // 27/12/2026: gửi gộp + báo đúng TỪNG đơn (trước đây lỗi giữa chừng thì báo hỏng cả những đơn đã lưu xong)
+            let res = await self.cloud.mutateAll(ops)
+            let savedIds = Set(zip(ops, res.saved).filter { $0.1 }.compactMap { $0.0["id"] as? String })
             for row in rows {
-                self.setOrderFeedback(for: row, requestId: rid, state: failed == nil ? .confirmed : .failed, message: failed ?? done)
+                let ok = savedIds.contains(row.cloudId)
+                self.setOrderFeedback(for: row, requestId: rid, state: ok ? .confirmed : .failed, message: ok ? done : (res.error ?? "Chưa lưu được"))
             }
-            self.banner = Banner(code: label, text: failed == nil ? done : "Chưa lưu được", color: failed == nil ? Theme.success : Theme.danger,
-                                 sub: failed ?? "")
+            self.banner = Banner(code: label, text: res.summary(done: done),
+                                 color: res.error == nil ? Theme.success : (res.savedCount > 0 ? Theme.warning : Theme.danger), sub: res.error ?? "")
         }
     }
 

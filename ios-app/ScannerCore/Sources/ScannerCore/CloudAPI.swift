@@ -224,9 +224,35 @@ public final class CloudAPI {
         return def
     }
 
+    /// Chờ trước lần gửi lại đầu tiên (nano giây, lần sau gấp 3). Bài kiểm tra đặt về 0.
+    var retryDelay: UInt64 = 500_000_000
+
+    /// Mạng chớp giữa chừng thì tự gửi lại (27/12/2026; trước đây 4G rớt một nhịp là báo lỗi, bắt người quét tự kiểm tra).
+    /// Chỉ dùng cho thao tác có `opId`: cloud đã làm rồi thì trả lại đúng kết quả cũ, không làm hai lần.
+    /// Đứt mạng: thêm tối đa 2 lần; quá thời gian chờ: thêm 1 lần. Cloud trả lời rõ ràng (từ chối, hết hạn mức) thì không gửi lại.
+    func retrying<T>(_ work: () async throws -> T) async throws -> T {
+        var left = 2
+        var wait = retryDelay
+        while true {
+            do {
+                return try await work()
+            } catch let e as CloudAPIError {
+                guard left > 0, e.code == "network" || e.code == "timeout" else { throw e }
+                left = e.code == "timeout" ? 0 : left - 1
+            }
+            try await Task.sleep(nanoseconds: wait)
+            wait *= 3
+        }
+    }
+
     // ---- thao tác ghi
     public func ops(_ ops: [[String: Any]]) async throws -> [CloudOpResult] {
-        let r = try await json("POST", "/ops", body: ["ops": ops])
+        let list = ops.map { (o: [String: Any]) -> [String: Any] in
+            var x = o
+            if x["opId"] == nil { x["opId"] = UUID().uuidString }
+            return x
+        }
+        let r = try await retrying { try await self.json("POST", "/ops", body: ["ops": list]) }
         var out: [CloudOpResult] = []
         for x in (r["results"] as? [[String: Any]]) ?? [] {
             let err = x["error"] as? [String: Any]

@@ -161,8 +161,8 @@ public final class CloudSyncClient: CloudLink, @unchecked Sendable {
             if let p = r.parcel { store.upsertLocal(p); scheduleSave(); onDataChanged?() }
             return r
         } catch let e as CloudAPIError {
-            // không biết cloud đã nhận hay chưa: KHÔNG ack, yêu cầu kiểm tra lại đơn trước khi quét lại
-            let msg = e.isNetwork ? "Mất kết nối cloud giữa chừng: chưa chắc kiện đã được nhận. Hãy kiểm tra lại đơn trước khi quét lại." : e.message
+            // không biết cloud đã nhận hay chưa: KHÔNG ack, báo quét lại để biết chắc (đã nhận thì cloud báo trùng, không nhận hai lần)
+            let msg = e.isNetwork ? "Mất mạng giữa chừng: chưa rõ kiện đã nhận chưa. Quét lại mã này để biết chắc (không bị nhận hai lần)." : e.message
             return CloudScanResult(outcome: .error, ack: false, message: msg, parcel: nil, receivedBy: nil, receivedAt: nil)
         } catch {
             return CloudScanResult(outcome: .error, ack: false, message: "Không quét được. Thử lại.", parcel: nil, receivedBy: nil, receivedAt: nil)

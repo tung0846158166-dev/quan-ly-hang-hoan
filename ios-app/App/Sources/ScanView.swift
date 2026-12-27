@@ -53,6 +53,7 @@ struct ScanView: View {
         if shouldRun {
             let back = wentBackground
             wentBackground = false
+            userPaused = false   // quay lại màn quét là camera chạy lại: canh gác cũng phải làm việc lại (trước đây bấm Dừng một lần là hết tự cứu camera treo)
             let eng = engine
             let cam = camera
             camera.onCodes = { [weak eng] codes in
@@ -410,7 +411,7 @@ struct ScanView: View {
                         if codes.isEmpty {
                             engine.banner = Banner(code: "", text: "Không thấy mã vận đơn trong nội dung đã sao chép", color: Theme.warning)
                         } else {
-                            codes.forEach { engine.submitManual($0) }
+                            codes.forEach { engine.submitManual($0, withPhoto: codes.count == 1) }
                         }
                     }
                 }

@@ -81,6 +81,12 @@ export function loginMessage(page: string, user: string): string {
   return (user ? text.split(user).join("***") : text).slice(0, 200);
 }
 
+/** Sai nhiều lần thì Salework tạm chặn và để giờ mở lại (mili giây) trong biến countDownDate của trang. */
+export function lockNote(page: string, now: number): string {
+  const until = Number(/countDownDate\s*=\s*"?(\d{10,13})/.exec(page)?.[1] ?? 0);
+  return until > now ? ` (Salework tạm chặn thêm ${Math.ceil((until - now) / 1000)} giây)` : "";
+}
+
 export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, now: number): Promise<SaleworkResult> {
   const jar = new Jar();
   const send = async (step: SaleworkError["step"], url: URL, init: RequestInit): Promise<Response> => {
@@ -122,7 +128,7 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   const page = signed.res.headers.get("Content-Type")?.includes("text/html") ? await signed.res.text() : "";
   if (!signed.res.ok || /name="password"/i.test(page)) {
     const said = loginMessage(page, creds.user);
-    throw new SaleworkError("login", `Salework không cho đăng nhập (kiểu ${byEmail ? "email" : "tên nhân viên"}, mã ${signed.res.status})${said ? `: ${said}` : ", không kèm lời báo."}`);
+    throw new SaleworkError("login", `Salework không cho đăng nhập (kiểu ${byEmail ? "email" : "tên nhân viên"}, mã ${signed.res.status})${said ? `: ${said}` : ", không kèm lời báo."}${lockNote(page, now)}`);
   }
 
   const api = async (step: SaleworkError["step"], path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {

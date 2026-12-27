@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchWaitingReturns, isTikTokCode, loginMessage, SaleworkError } from "../src/salework";
+import { fetchWaitingReturns, isTikTokCode, lockNote, loginMessage, SaleworkError } from "../src/salework";
 
 // Lấy đơn chờ hoàn từ Salework: máy chủ GIẢ, dữ liệu GIẢ.
 const NOW = Date.parse("2026-12-28T02:00:00Z");
@@ -87,6 +87,12 @@ describe("lấy đơn chờ hoàn từ Salework", () => {
   it("đọc lời báo của Salework, bỏ qua đoạn mã trong trang", () => {
     expect(loginMessage('<script>getElementById("message")</script><p class="text-danger small">Sai mật khẩu</p>', "nv1")).toBe("Sai mật khẩu");
     expect(loginMessage("<p>gì đó</p>", "nv1")).toBe("");
+  });
+
+  it("bị tạm chặn: báo còn bao lâu; không bị chặn (giờ = 0 hoặc đã qua) thì không báo", () => {
+    expect(lockNote(`var countDownDate = ${NOW + 90_500};`, NOW)).toContain("91 giây");
+    expect(lockNote("var countDownDate = 0;", NOW)).toBe("");
+    expect(lockNote(`var countDownDate = ${NOW - 1};`, NOW)).toBe("");
   });
 
   it("bị chuyển sang trang ngoài salework.net thì dừng, không gửi gì tới đó", async () => {

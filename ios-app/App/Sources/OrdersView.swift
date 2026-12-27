@@ -16,6 +16,7 @@ enum OrderFilter: String, CaseIterable {
     case arrived = "Đã về shop"
     case notArrived = "Chưa về shop"
     case arrivedPending = "Về shop chưa nhận"
+    case suspectLost = "Nghi thất lạc"
     case received = "Đã nhận"
     case cancelled = "Đơn hủy"
     case archived = "Lưu trữ"
@@ -24,7 +25,7 @@ enum OrderFilter: String, CaseIterable {
 
     var accentColor: Color {
         switch self {
-        case .overdue: return Theme.danger
+        case .overdue, .suspectLost: return Theme.danger
         case .soon, .watch: return Theme.warning
         case .complaint, .complaintOpen: return Theme.warning
         case .complaintWon: return Theme.success
@@ -151,6 +152,7 @@ struct OrdersView: View {
         case .arrived: return r.k == "m" && r.ar > 0
         case .notArrived: return r.k == "m" && r.pd && r.ar == 0
         case .arrivedPending: return r.k == "m" && r.pd && r.ar > 0
+        case .suspectLost: return LongWait.isSuspectLost(r, now: now)
         case .received: return r.rv && r.k == "m"
         case .cancelled: return r.isCancelled
         case .pre: return r.pre
@@ -196,6 +198,7 @@ struct OrdersView: View {
             if isMain && r.ar > 0 { counts[.arrived, default: 0] += 1 }
             if isMain && r.pd && r.ar == 0 { counts[.notArrived, default: 0] += 1 }
             if isMain && r.pd && r.ar > 0 { counts[.arrivedPending, default: 0] += 1 }
+            if LongWait.isSuspectLost(r, now: now) { counts[.suspectLost, default: 0] += 1 }
             if r.pre { counts[.pre, default: 0] += 1 }
             if belongs(r, filter, now: now) { shown.append(r) }
         }
@@ -213,8 +216,8 @@ struct OrdersView: View {
             let p = DashboardMetrics.normalizedPlatform(r.p)
             if !p.isEmpty && p != "Khác" { platSet.insert(p) }
             if r.inReturnWatch && r.returnWatchStage < 4 { rwActive += 1 }
-            if r.k == "c" && !r.rv { cxlPending += 1 }
-            if !r.rv && r.isCancelAfterPrep { prepPending += 1 }   // 09/12/2026: đơn này thuộc loại Đơn hủy, trước lọc nhầm đơn hoàn -> bảng trống
+            if r.k == "c" && r.pd { cxlPending += 1 }   // 27/12/2026: "Không cần nhận" không còn là việc phải làm
+            if r.pd && r.isCancelAfterPrep { prepPending += 1 }   // 09/12/2026: đơn này thuộc loại Đơn hủy, trước lọc nhầm đơn hoàn -> bảng trống
         }
         let prodCount = ProductMetrics.compute(rows: rows).products.count
         return SummaryOutput(
@@ -461,7 +464,7 @@ struct OrdersView: View {
     }
 
     // MARK: - Bảng phụ: 5 ô chia đều một hàng, không cuộn (chủ dự án 27/11/2026: gọn lại phần lựa chọn)
-    private enum MoreTable: Hashable { case afterPrep, defects, products }
+    private enum MoreTable: Hashable { case shelf, afterPrep, defects, products }
     @State private var moreTable: MoreTable?
 
     private var shortcutRow: some View {
@@ -480,6 +483,7 @@ struct OrdersView: View {
             }
             // 3 bảng ít dùng gom vào một nút để hàng trên gọn (24/12/2026)
             Menu {
+                Button { moreTable = .shelf } label: { Label("Chờ vào kệ", systemImage: "tray.and.arrow.down.fill") }
                 Button { moreTable = .afterPrep } label: { Label(afterPrepPending > 0 ? "Sau chuẩn bị (\(afterPrepPending))" : "Sau chuẩn bị", systemImage: "shippingbox.fill") }
                 Button { moreTable = .defects } label: { Label("Bẩn / rách", systemImage: "exclamationmark.triangle.fill") }
                 Button { moreTable = .products } label: { Label("Sản phẩm", systemImage: "tshirt.fill") }
@@ -492,6 +496,7 @@ struct OrdersView: View {
         .padding(.top, 2)
         .navigationDestination(isPresented: Binding(get: { moreTable != nil }, set: { if !$0 { moreTable = nil } })) {
             switch moreTable {
+            case .shelf: WaitingShelfView()
             case .afterPrep: CancelAfterPrepView()
             case .defects: DefectsView()
             case .products: ProductStatsView()
@@ -537,7 +542,7 @@ struct OrdersView: View {
 
     // MARK: - Lọc: 4 lựa chọn chính dạng thanh chia đều + nút "Lọc" gom phần còn lại và lọc sàn
     private static let primaryFilters: [OrderFilter] = [.main, .pending, .overdue, .received]
-    private static let moreFilters: [OrderFilter] = [.arrivedPending, .arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
+    private static let moreFilters: [OrderFilter] = [.arrivedPending, .suspectLost, .arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
 
     private var filterBar: some View {
         HStack(spacing: 6) {
@@ -677,7 +682,7 @@ struct OrdersView: View {
 
     // MARK: - Hàng đơn gọn 3 dòng
     // MARK: - Việc hôm nay (09/12/2026): chỉ hiện những lọc đang có đơn cần làm, bấm là lọc ngay
-    private static let todayFilters: [OrderFilter] = [.overdue, .soon, .arrivedPending, .complaintOpen, .watch]
+    private static let todayFilters: [OrderFilter] = [.overdue, .soon, .arrivedPending, .suspectLost, .complaintOpen, .watch]
 
     @ViewBuilder private var todayRow: some View {
         let items = Self.todayFilters.filter { (counts[$0] ?? 0) > 0 }

@@ -53,6 +53,19 @@ struct StockView: View {
                     }
                     .padding(.horizontal, Theme.screenPadding)
                 }
+                NavigationLink { WaitingShelfView() } label: {
+                    HStack {
+                        Label("Kiện đã nhận chờ vào kệ", systemImage: "tray.and.arrow.down").font(Theme.Typography.secondaryBold)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: Theme.minTapTarget)
+                    .background(Theme.cardBackground)
+                    .clipShape(RoundedRectangle(cornerRadius: Theme.smallRadius))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, Theme.screenPadding)
                 if section == .count, let p = snapshot?.countProgress(now: nowMs) {
                     Text("Đã đếm \(p.done)/\(p.total) kệ trong \(CloudStockSnapshot.countEveryDays) ngày. Bấm vào kệ, gõ số đếm được rồi chọn Đếm lại.")
                         .font(Theme.Typography.caption).foregroundStyle(.secondary).padding(.horizontal, Theme.screenPadding)

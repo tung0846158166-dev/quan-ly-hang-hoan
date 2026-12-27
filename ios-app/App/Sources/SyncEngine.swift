@@ -1109,6 +1109,12 @@ final class SyncEngine: ObservableObject {
         banner = Banner(code: "\(ids.count) đơn hủy", text: received ? "Đã gửi đánh dấu đã nhận, chờ PC" : "Đã gửi đánh dấu chưa nhận, chờ PC", color: Theme.warning)
     }
 
+    /// Đơn hủy không có hàng về: bỏ khỏi danh sách chờ (27/12/2026). Đổi lại được ở chi tiết đơn.
+    func setCancelledNotNeeded(_ rows: [OrderRow]) {
+        guard !rows.isEmpty else { return }
+        sendOrderEdits(rows, fields: ["st": "Không cần nhận"])
+    }
+
     // MARK: thống kê & xuất
     func todayStats(kind: ScanKind) -> (total: Int, valid: Int, dup: Int, missing: Int, pending: Int) {
         let start = Int(Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000)
@@ -1534,6 +1540,12 @@ extension SyncEngine {
     func stockSnapshot() async -> CloudStockSnapshot? {
         guard let api = cloud.currentAPI else { return nil }
         return try? await api.stockSnapshot()
+    }
+
+    /// Danh sách "Chờ vào kệ": số cái đã xử lý của từng kiện (nil = chưa kết nối / lỗi).
+    func stockShelved() async -> CloudShelved? {
+        guard let api = cloud.currentAPI else { return nil }
+        return try? await api.stockShelved()
     }
 
     var stockCanWrite: Bool { cloud.canWrite }

@@ -21,6 +21,14 @@ public struct ProductVariantStat: Identifiable, Equatable, Hashable {
     }
 }
 
+/// Một lý do hoàn và số kiện ghi lý do đó (27/12/2026).
+public struct ProductReasonStat: Identifiable, Equatable, Hashable {
+    public var reason: String
+    public var parcels: Int
+    public var id: String { reason }
+    public init(reason: String, parcels: Int) { self.reason = reason; self.parcels = parcels }
+}
+
 /// Thống kê cho một sản phẩm bị hoàn (nhóm theo tên chuẩn hóa, tương đương PC `ProductStatistics`).
 public struct ProductStatItem: Identifiable, Equatable, Hashable {
     public var key: String
@@ -37,6 +45,8 @@ public struct ProductStatItem: Identifiable, Equatable, Hashable {
     public var orderIds: [String]
     public var premiumUnits: Int
     public var standardUnits: Int
+    /// Mọi lý do, nhiều kiện nhất trước.
+    public var reasons: [ProductReasonStat] = []
 
     public var id: String { key }
 
@@ -673,11 +683,12 @@ public enum ProductMetrics {
             units += u
             if isPremium { premiumUnits += u }
 
-            if orderIdSet.insert(orderId).inserted {
+            let firstLine = orderIdSet.insert(orderId).inserted   // kiện có 2 dòng cùng mẫu: lý do chỉ đếm một lần
+            if firstLine {
                 orderIds.append(orderId)
             }
 
-            if !reason.isEmpty {
+            if firstLine && !reason.isEmpty {
                 let rk = reason.lowercased()
                 reasons[rk, default: 0] += 1
                 if reasonDisplay[rk] == nil { reasonDisplay[rk] = reason }
@@ -703,13 +714,13 @@ public enum ProductMetrics {
                 }
                 .first?.key ?? key
 
-            let bestReasonKey = reasons
+            let reasonList = reasons
                 .sorted { a, b in
                     if a.value != b.value { return a.value > b.value }
                     return a.key < b.key
                 }
-                .first?.key
-            let topReason = bestReasonKey.flatMap { reasonDisplay[$0] } ?? ""
+                .map { ProductReasonStat(reason: reasonDisplay[$0.key] ?? $0.key, parcels: $0.value) }
+            let topReason = reasonList.first?.reason ?? ""
 
             let variantList = variants
                 .map { ProductVariantStat(color: $0.key.color, size: $0.key.size, units: $0.value) }
@@ -722,7 +733,7 @@ public enum ProductMetrics {
 
             let share = totalUnits == 0 ? 0.0 : Double(units) / Double(totalUnits)
 
-            return ProductStatItem(
+            var item = ProductStatItem(
                 key: key,
                 name: bestName,
                 units: units,
@@ -738,6 +749,8 @@ public enum ProductMetrics {
                 premiumUnits: premiumUnits,
                 standardUnits: units - premiumUnits
             )
+            item.reasons = reasonList
+            return item
         }
     }
 }

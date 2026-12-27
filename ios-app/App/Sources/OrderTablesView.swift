@@ -9,6 +9,11 @@ struct CancelledTableView: View {
     @State private var show: Show = .pending
     @State private var picked: Set<String> = []
     @State private var confirmAll = false
+    /// 27/12/2026: chỉ xem đơn hủy chờ quá 16 ngày để dọn.
+    @State private var onlyOld = false
+    @State private var confirmOld = false
+    private var nowMs: Int { Int(Date().timeIntervalSince1970 * 1000) }
+    private var oldRows: [OrderRow] { let n = nowMs; return ranged.filter { LongWait.isOldCancel($0, now: n) } }
     @State private var detail: OrderRow?
     @State private var all: [OrderRow] = []
     /// 26/12/2026: lọc theo ngày hủy (giống danh sách Đơn hàng chính).
@@ -38,8 +43,9 @@ struct CancelledTableView: View {
     }
 
     private var list: [OrderRow] {
+        if onlyOld { return oldRows }
         switch show {
-        case .pending: return ranged.filter { !$0.rv }
+        case .pending: return ranged.filter { $0.pd }
         case .received: return ranged.filter { $0.rv }
         case .all: return ranged
         }
@@ -47,7 +53,7 @@ struct CancelledTableView: View {
     /// Chỉ chọn được đơn có id từ máy tính (máy tính bản cũ chưa gửi id).
     private var selectable: [OrderRow] { list.filter { !$0.ci.isEmpty } }
     private var allPicked: Bool { !selectable.isEmpty && selectable.allSatisfy { picked.contains($0.ci) } }
-    private var pendingIds: [String] { ranged.filter { !$0.rv && !$0.ci.isEmpty }.map { $0.ci } }
+    private var pendingIds: [String] { ranged.filter { $0.pd && !$0.ci.isEmpty }.map { $0.ci } }
     private var dataToken: String { "\(store.revision)|\(store.isDemoMode ? 1 : 0)|\(store.rows.count)" }
 
     var body: some View {
@@ -70,6 +76,22 @@ struct CancelledTableView: View {
                 Spacer()
             }
             .padding(.horizontal, 14)
+
+            if onlyOld || !oldRows.isEmpty {
+                Button { Haptics.tap(); onlyOld.toggle(); picked = [] } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: onlyOld ? "checkmark.square.fill" : "square").foregroundColor(Theme.accent)
+                        Text("\(oldRows.count) đơn chờ quá \(LongWait.oldCancelDays) ngày, nhiều khả năng không có hàng về")
+                            .font(.caption.bold()).multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .background(Theme.warning.opacity(0.12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 14)
+            }
 
             if let b = engine.banner { BannerStrip(banner: b).padding(.horizontal, 14) }
 
@@ -121,6 +143,23 @@ struct CancelledTableView: View {
                         .buttonStyle(.bordered)
                         .disabled(picked.isEmpty)
                     }
+                    if onlyOld {
+                        Button { confirmOld = true } label: {
+                            Text(picked.isEmpty ? "Không cần nhận: cả \(oldRows.count) đơn" : "Không cần nhận: \(picked.count) đơn đã chọn")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity, minHeight: 42)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(Theme.accent)
+                        .disabled(oldRows.isEmpty)
+                        .confirmationDialog("Chuyển \(notNeededTargets.count) đơn hủy sang Không cần nhận? Đơn không bị xóa, đổi lại được nếu hàng về.", isPresented: $confirmOld, titleVisibility: .visible) {
+                            Button("Không cần nhận") {
+                                Haptics.medium()
+                                engine.setCancelledNotNeeded(notNeededTargets)
+                                picked = []
+                            }
+                        }
+                    } else {
                     Button { confirmAll = true } label: {
                         Text("Nhận hết đơn chưa nhận (\(pendingIds.count))")
                             .font(.subheadline.bold())
@@ -129,6 +168,7 @@ struct CancelledTableView: View {
                     .buttonStyle(.bordered)
                     .tint(Theme.accent)
                     .disabled(pendingIds.isEmpty)
+                    }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(.ultraThinMaterial)
@@ -141,7 +181,7 @@ struct CancelledTableView: View {
                 }
             }
             .sheet(item: $detail) { DetailView(row: $0) }
-            .onChange(of: show) { _ in picked = [] }
+            .onChange(of: show) { _ in picked = []; onlyOld = false }
             .onChange(of: range) { _ in picked = [] }
             .task(id: dataToken) {
                 let rowsSnapshot = store.rows
@@ -158,9 +198,11 @@ struct CancelledTableView: View {
             }
         }
 
+        private var notNeededTargets: [OrderRow] { picked.isEmpty ? oldRows : oldRows.filter { picked.contains($0.ci) } }
+
         private func count(_ s: Show) -> Int {
             switch s {
-            case .pending: return ranged.filter { !$0.rv }.count
+            case .pending: return ranged.filter { $0.pd }.count
             case .received: return ranged.filter { $0.rv }.count
             case .all: return ranged.count
             }
@@ -210,7 +252,7 @@ struct CancelledTableView: View {
                         if !sub.isEmpty { Text(sub).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
                     }
                     Spacer(minLength: 0)
-                    StatusPill(text: r.rv ? "Đã nhận" : "Chưa nhận", color: r.rv ? Theme.success : Theme.warning)
+                    StatusPill(text: r.rv ? "Đã nhận" : (r.pd ? "Chưa nhận" : "Không cần nhận"), color: r.rv ? Theme.success : (r.pd ? Theme.warning : .secondary))
                     Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
                 }
                 .contentShape(Rectangle())
@@ -233,7 +275,7 @@ struct CancelAfterPrepView: View {
 
     private var list: [OrderRow] {
         switch show {
-        case .pending: return all.filter { !$0.rv }
+        case .pending: return all.filter { $0.pd }
         case .received: return all.filter { $0.rv }
         case .all: return all
         }
@@ -321,7 +363,7 @@ struct CancelAfterPrepView: View {
 
     private func count(_ s: Show) -> Int {
         switch s {
-        case .pending: return all.filter { !$0.rv }.count
+        case .pending: return all.filter { $0.pd }.count
         case .received: return all.filter { $0.rv }.count
         case .all: return all.count
         }

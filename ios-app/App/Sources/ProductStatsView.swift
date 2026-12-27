@@ -690,6 +690,9 @@ struct ProductStatDetailView: View {
                 if stat.premiumUnits > 0 {
                     premiumBreakdownCard
                 }
+                if stat.reasons.count > 1 {
+                    reasonsCard
+                }
                 platformBreakdownCard
                 if !stat.variants.isEmpty {
                     variantsCard
@@ -915,14 +918,27 @@ struct ProductStatDetailView: View {
         .card(padding: 16, radius: 18)
     }
 
-    private func barRow(label: String, units: Int, ratio: Double, color: Color) -> some View {
+    // MARK: - Lý do hoàn (27/12/2026)
+    private var reasonsCard: some View {
+        let top = max(1, stat.reasons.first?.parcels ?? 1)
+        return VStack(alignment: .leading, spacing: 12) {
+            SectionTitleRow(title: "Lý do hoàn / hủy", icon: "text.bubble.fill", iconColor: Theme.warning)
+            ForEach(stat.reasons.prefix(8)) { r in
+                barRow(label: r.reason, units: r.parcels, ratio: Double(r.parcels) / Double(top), color: Theme.warning, unit: "kiện")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: 16, radius: 18)
+    }
+
+    private func barRow(label: String, units: Int, ratio: Double, color: Color, unit: String = "cái") -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(label)
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(.primary)
                 Spacer()
-                Text("\(units) cái")
+                Text("\(units) \(unit)")
                     .font(.system(.subheadline, design: .rounded).bold())
                     .foregroundColor(.primary)
                     .monospacedDigit()

@@ -60,6 +60,13 @@ public static class ParcelMerge
         return o;
     }
 
+    /// <summary>
+    /// Đơn "Shopee Xử Lý" (kho Shopee giữ hàng, đóng gói và giao): hàng hoàn về KHO SHOPEE, không về kho mình -> không phải nhận
+    /// (quyết định chủ dự án 27/12/2026). Nhận ra theo đơn vị vận chuyển, vd "Nhanh - Shopee Xử Lý-SPX Express". Cùng quy tắc với cloud/core merge.ts.
+    /// </summary>
+    public static bool IsShopeeFulfilled(string? forwardCarrier) =>
+        !string.IsNullOrEmpty(forwardCarrier) && forwardCarrier.Normalize(System.Text.NormalizationForm.FormC).Contains("shopee xử lý", StringComparison.OrdinalIgnoreCase);
+
     // ------------------------------------------------------------ ngày gửi
     /// <summary>resolveOrderShipDate (tầng 1, 4, 5; tầng 2-3 dùng rawDetails/bộ nhớ tra cứu cũ nên không áp dụng cho v2).</summary>
     public static string ResolveShipDate(ImportedParcel p, int year)
@@ -98,7 +105,8 @@ public static class ParcelMerge
         if (match.ReturnDate.Length > 0 && order.ReturnDate.Length == 0) order.ReturnDate = match.ReturnDate;
         // Đơn huỷ bị đặt "Không cần nhận" CHỈ vì lúc nhập chưa có mã (ShopeeMapper/TikTokMapper.ForNewRow): có mã rồi thì chờ nhận
         // (quyết định chủ dự án 26/11/2026: đơn "Huỷ sau chuẩn bị" có hàng về). Trạng thái khác (đã nhận, bị mất, ...) không đụng tới.
-        if (order.Status == ReceiveStatus.NotNeeded && order.OrderType == "Đơn hủy" && order.TrackingCodes.Count > 0)
+        if (order.Status == ReceiveStatus.NotNeeded && order.OrderType == "Đơn hủy" && order.TrackingCodes.Count > 0 &&
+            !IsShopeeFulfilled(order.Import.ForwardCarrier) && !IsShopeeFulfilled(match.RawDetails?.GetValueOrDefault("forwardCarrier")))
             order.Status = order.Platform == "TikTok" ? ReceiveStatus.NotYetArrived : ReceiveStatus.NotReturned;
         if (match.Items.Any(i => i.Product.Length > 0) &&
             !order.Items.Any(i => i.Product.Length > 0 && !Regex.IsMatch(i.Product, "Sản phẩm mới|Chưa rõ sản phẩm")))
@@ -181,6 +189,9 @@ public static class ParcelMerge
         if (match.Deadline.Length > 0 && (force || order.Deadline.Length == 0)) changed |= Set(order.Deadline, match.Deadline, v => order.Deadline = v);
         if (match.ImportPriceBasis.Length > 0) im.ImportPriceBasis = match.ImportPriceBasis;
         if (matchOrder.Import.ForwardCarrier.Length > 0 && (force || im.ForwardCarrier.Length == 0)) changed |= Set(im.ForwardCarrier, matchOrder.Import.ForwardCarrier, v => im.ForwardCarrier = v);
+        // đơn đang chờ mà nay biết là Shopee Xử Lý: không phải nhận (27/12/2026)
+        if (IsShopeeFulfilled(matchOrder.Import.ForwardCarrier) && order.Status is (ReceiveStatus.NotReturned or ReceiveStatus.NotYetArrived))
+        { order.Status = ReceiveStatus.NotNeeded; changed = true; }
         if (matchOrder.Import.ReturnCarrier.Length > 0 && (force || im.ReturnCarrier.Length == 0)) changed |= Set(im.ReturnCarrier, matchOrder.Import.ReturnCarrier, v => im.ReturnCarrier = v);
         if (match.RawDetails is { Count: > 0 })
         {

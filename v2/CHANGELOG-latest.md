@@ -1,4 +1,5 @@
-Bản 2.7.9 — bớt báo lỗi khi mạng chớp, chuông thông báo gọn lại:
-- Mạng rớt một nhịp lúc quét hoặc sửa đơn thì app tự gửi lại, không bị nhận hai lần. Mất mạng hẳn thì báo quét lại mã để biết chắc.
-- Chuông thông báo: đơn quá hạn gom thành một dòng Đỏ và một dòng Vàng mỗi ngày, không còn che mất thông báo lỗi.
-- Lấy Salework bị lỗi thì app nhắc lấy lại khi đã lấy được (nếu do hết hạn mức cloud thì nhắc sau 07:00).
+Bản 2.8.0 — gọn danh sách chờ, đơn Shopee giao không phải nhận:
+- Đơn do Shopee giữ kho và giao (ghi "Shopee Xử Lý") tự chuyển sang Không cần nhận.
+- Hàng hoàn > Chờ nhận có thêm "Nghi thất lạc": sàn báo hàng đã về trên 7 ngày mà kho chưa quét, để khiếu nại.
+- Thêm "Đơn hủy cũ": đơn hủy chờ quá 16 ngày, chuyển cả loạt sang Không cần nhận. App luôn hỏi lại trước khi chuyển.
+- Báo cáo: chọn một mẫu áo sẽ hiện đủ các lý do hoàn, không chỉ lý do hay gặp nhất.

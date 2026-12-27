@@ -280,13 +280,20 @@ public sealed partial class StatisticsViewModel : ObservableObject
     partial void OnSelectedProductChanged(ProductRowVm? value)
     {
         OnPropertyChanged(nameof(HasSelectedProduct));
-        if (value is null) { VariantRows = Array.Empty<VariantRowVm>(); VariantTitle = ""; return; }
+        if (value is null) { VariantRows = Array.Empty<VariantRowVm>(); ReasonRows = Array.Empty<VariantRowVm>(); VariantTitle = ""; return; }
         VariantTitle = value.PremiumText.Length == 0 ? $"Màu / size của: {value.Name}" : $"Màu / size của: {value.Name}{Environment.NewLine}{value.PremiumText}";
         VariantRows = value.Source.Variants.Select(v => new VariantRowVm(
             VariantLabel(v), v.Units,
             (value.Units == 0 ? 0 : (double)v.Units / value.Units).ToString("P0", ViCulture),
             value.Units == 0 ? 0 : 100.0 * v.Units / value.Units)).ToList();
+        var reasons = value.Source.Reasons;
+        double all = reasons.Sum(r => r.Parcels);
+        ReasonRows = reasons.Select(r => new VariantRowVm(r.Reason, r.Parcels, (r.Parcels / all).ToString("P0", ViCulture), 100.0 * r.Parcels / all)).ToList();
     }
+
+    /// <summary>Mọi lý do hoàn của mẫu đang chọn, theo số kiện (27/12/2026).</summary>
+    [ObservableProperty] [NotifyPropertyChangedFor(nameof(HasReasons))] private IReadOnlyList<VariantRowVm> _reasonRows = Array.Empty<VariantRowVm>();
+    public bool HasReasons => ReasonRows.Count > 0;
 
     /// <summary>Các sàn có sản phẩm này: "Shopee 3 • TikTok 2 • Khác 1" (Khác = ngoài sàn / sàn khác); chỉ một nơi thì ghi tên nơi đó.</summary>
     private static string PlatformLabel(ProductStat p)

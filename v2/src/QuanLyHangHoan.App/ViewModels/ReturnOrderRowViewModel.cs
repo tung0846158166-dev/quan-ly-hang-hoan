@@ -43,6 +43,7 @@ public sealed class ReturnOrderRowViewModel
         RecvDateParsed = AlertThresholds.TryParseVietnamDateTime(source.RecvDate);
         ImportedAtParsed = AlertThresholds.TryParseVietnamDateTime(source.ImportedAt);
         AlertLevel = AlertThresholds.EvaluateOrder(source, now, policy);
+        EvaluatedAt = now;
 
         if (ArrivedAtDate is not null && AlertLevel is AlertLevel.Safe or AlertLevel.Yellow or AlertLevel.Red)
         {
@@ -144,6 +145,8 @@ public sealed class ReturnOrderRowViewModel
     public string NoteDisplay { get; }
 
     public DateTime? ArrivedAtDate { get; }
+    /// <summary>Lúc tính cảnh báo cho dòng này.</summary>
+    public DateTime EvaluatedAt { get; }
     public DateTime? ShipDateParsed { get; }
     public DateTime? ReturnDateParsed { get; }
     /// <summary>Ngày nhận tại kho (cột RecvDate), dùng cho bộ lọc "Nhận kho từ/đến".</summary>

@@ -11,6 +11,14 @@ public interface IOrderEditService
         string? expectedOld = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Đổi trạng thái nhiều đơn; kết quả theo đúng thứ tự gửi vào. Mặc định từng đơn một; cloud gửi theo lô 50 đơn (27/12/2026).</summary>
+    async Task<IReadOnlyList<EditResult>> SetStatusManyAsync(IReadOnlyList<(string Id, string ExpectedOld)> orders, string status, CancellationToken cancellationToken = default)
+    {
+        var list = new List<EditResult>(orders.Count);
+        foreach (var (id, old) in orders) list.Add(await SetFieldAsync(id, EditField.Status, status, old, cancellationToken));
+        return list;
+    }
+
     /// <summary>
     /// Khiếu nại / đổi trạng thái khiếu nại kèm lý do (chủ dự án 27/11/2026): lý do thành một dòng có ngày giờ trong ghi chú khiếu nại.
     /// Mặc định (dịch vụ giả): bỏ qua lý do.

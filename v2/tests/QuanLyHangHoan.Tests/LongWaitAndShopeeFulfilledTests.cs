@@ -1,0 +1,154 @@
+using QuanLyHangHoan.App.Services;
+using QuanLyHangHoan.App.ViewModels;
+using QuanLyHangHoan.Core.Import;
+using QuanLyHangHoan.Core.Models;
+using QuanLyHangHoan.Core.Stats;
+using QuanLyHangHoan.Data;
+
+namespace QuanLyHangHoan.Tests;
+
+/// <summary>Chủ dự án 27/12/2026: đơn Shopee Xử Lý không phải nhận; lọc nghi thất lạc / đơn hủy cũ; đủ lý do hoàn. Dữ liệu GIẢ.</summary>
+public sealed class LongWaitAndShopeeFulfilledTests
+{
+    private static readonly DateTime Now = new(2026, 12, 27, 10, 0, 0);
+
+    private static ImportedParcel Fbs(string carrier = "Nhanh - Shopee Xử Lý-SPX Express", string type = "Đơn hủy") => new()
+    {
+        Platform = "Shopee", OrderType = type, OrderId = "FAKEFBS1", Track = "SPXVN0FAKE1", ForwardTrack = "SPXVN0FAKE1", PlatformStatus = "Huỷ sau chuẩn bị",
+        RawDetails = new Dictionary<string, string> { ["forwardCarrier"] = carrier },
+    };
+
+    [Fact]
+    public void New_shopee_fulfilled_parcels_do_not_wait_for_receiving()
+    {
+        Assert.Equal(ReceiveStatus.NotNeeded, ParcelMerge.NewRow(Fbs(), Now, ShopeeMapper.ForNewRow).Status);
+        Assert.Equal(ReceiveStatus.NotNeeded, ParcelMerge.NewRow(Fbs(type: "Trả hàng/Hoàn tiền"), Now, ShopeeMapper.ForNewRow).Status);
+        Assert.Equal(ReceiveStatus.NotReturned, ParcelMerge.NewRow(Fbs("Nhanh-SPX Express"), Now, ShopeeMapper.ForNewRow).Status);
+        Assert.False(ParcelMerge.IsShopeeFulfilled(null));
+    }
+
+    [Theory]
+    [InlineData("Chưa trả", "Không cần nhận")]
+    [InlineData("Chưa về", "Không cần nhận")]
+    [InlineData("Hàng đã trả", "Hàng đã trả")]
+    [InlineData("Bị mất", "Bị mất")]
+    public void Reimport_that_reveals_shopee_fulfilled_closes_only_waiting_parcels(string before, string after)
+    {
+        var o = new Order { Id = "x", OrderId = "FAKEFBS1", Platform = "Shopee", OrderType = "Đơn hủy", Track = "SPXVN0FAKE1", TrackingCodes = ["SPXVN0FAKE1"], Status = before };
+        ParcelMerge.ApplyMatch(o, Fbs(), force: false, ImportProductMode.Supplement, 2026);
+        Assert.Equal(after, o.Status);
+    }
+
+    [Fact]
+    public void Getting_a_tracking_code_does_not_reopen_a_shopee_fulfilled_order()
+    {
+        var o = new Order { Id = "x", OrderId = "FAKEFBS1", Platform = "Shopee", OrderType = "Đơn hủy", Status = ReceiveStatus.NotNeeded };
+        ParcelMerge.FillTrackless(o, Fbs());
+        Assert.Equal(ReceiveStatus.NotNeeded, o.Status);
+        var normal = new Order { Id = "y", OrderId = "FAKE2", Platform = "Shopee", OrderType = "Đơn hủy", Status = ReceiveStatus.NotNeeded };
+        ParcelMerge.FillTrackless(normal, Fbs("Nhanh-SPX Express"));
+        Assert.Equal(ReceiveStatus.NotReturned, normal.Status);
+    }
+
+    private sealed class Edit : IOrderEditService
+    {
+        public readonly List<string> Changed = new();
+        public Task<EditResult> SetFieldAsync(string orderId, EditField field, string newValue, string? expectedOld = null, CancellationToken ct = default)
+        { Changed.Add($"{orderId}:{expectedOld}>{newValue}"); return Task.FromResult(new EditResult(EditKind.Saved, "ok")); }
+        public Task<EditResult> DeleteAsync(string orderId, string from, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EditResult> RestoreAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EditResult> ArchiveAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EditResult> UnarchiveAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+
+    private sealed class Dialogs : IOrderActionDialogService
+    {
+        public bool Answer = true;
+        public int AskedFor;
+        public string? PromptStatus(string orderId, string tracking, string currentStatus) => null;
+        public string? PromptMultilineText(string title, string subtitle, string label, string initialValue) => null;
+        public (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool isWatchlist, string currentReason) => null;
+        public bool ConfirmDeleteSingle(string tracking, string orderId, string sourceTable) => Answer;
+        public bool ConfirmBulkAction(string title, int count, string detail) { AskedFor = count; return Answer; }
+        public void ShowHistory(string orderId, string tracking, IReadOnlyList<HistoryEntry> entries) { }
+    }
+
+    private static Order O(string id, string type, int daysAgo, string status = "Chưa trả")
+    {
+        var at = Now.AddDays(-daysAgo).ToString("dd/MM/yyyy HH:mm");
+        return new Order
+        {
+            Id = id, OrderId = "O-" + id, Track = "T-" + id, Platform = "Shopee", OrderType = type, Status = status, ReturnDate = at,
+            ReturnedAt = type == "Đơn hủy" ? "" : at, Items = { new OrderItem { Product = "Áo", Qty = 1 } },
+        };
+    }
+
+    private static (ReturnOrdersViewModel Vm, Edit Edit, Dialogs Dlg) Make()
+    {
+        var edit = new Edit(); var dlg = new Dialogs();
+        var vm = new ReturnOrdersViewModel(new FakeDataService(() => Now), ReturnTableScope.Returns, editService: edit, dialogService: dlg, onDataChangedAsync: () => Task.CompletedTask, loadInitialData: false);
+        vm.LoadOrders(new[]
+        {
+            O("r3", "Trả hàng/Hoàn tiền", 3), O("r8", "Trả hàng/Hoàn tiền", 8), O("r9done", "Trả hàng/Hoàn tiền", 9, "Hàng đã trả"),
+            O("c10", "Đơn hủy", 10), O("c17", "Đơn hủy", 17), O("c40", "Đơn hủy", 40), O("c40no", "Đơn hủy", 40, "Không cần nhận"),
+        }, Now);
+        return (vm, edit, dlg);
+    }
+
+    [Fact]
+    public void Long_wait_filters_separate_lost_returns_from_old_cancels()
+    {
+        var (vm, _, _) = Make();
+        Assert.Equal((1, 2), (vm.SuspectLostCount, vm.OldCancelCount));
+        Assert.False(vm.ShowLongWaitStrip);
+        vm.StatusFilter = ReturnOrdersViewModel.SuspectLostFilter;
+        Assert.Equal(new[] { "r8" }, vm.FilteredOrders.Select(r => r.Source.Id));
+        Assert.True(vm.ShowLongWaitStrip);
+        Assert.False(vm.MarkAllOldCancelsNotNeededCommand.CanExecute(null));
+        vm.StatusFilter = ReturnOrdersViewModel.OldCancelFilter;
+        Assert.Equal(new[] { "c17", "c40" }, vm.FilteredOrders.Select(r => r.Source.Id).Order());
+        Assert.True(vm.MarkAllOldCancelsNotNeededCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task Tidying_old_cancels_asks_first_and_touches_only_the_listed_orders()
+    {
+        var (vm, edit, dlg) = Make();
+        vm.StatusFilter = ReturnOrdersViewModel.OldCancelFilter;
+        dlg.Answer = false;
+        await vm.MarkAllOldCancelsNotNeededAsync();
+        Assert.Equal(2, dlg.AskedFor);
+        Assert.Empty(edit.Changed);
+        dlg.Answer = true;
+        await vm.MarkAllOldCancelsNotNeededAsync();
+        Assert.Equal(new[] { "c17:Chưa trả>Không cần nhận", "c40:Chưa trả>Không cần nhận" }, edit.Changed.Order());
+        // ngoài danh sách này thì lệnh "tất cả" không làm gì
+        vm.StatusFilter = "all"; edit.Changed.Clear();
+        await vm.MarkAllOldCancelsNotNeededAsync();
+        Assert.Empty(edit.Changed);
+    }
+
+    [Fact]
+    public async Task Bulk_not_needed_skips_orders_already_received()
+    {
+        var (vm, edit, _) = Make();
+        vm.UpdateSelectedRows(vm.FilteredOrders.Where(r => r.Source.Id is "r8" or "r9done"));
+        await vm.BulkNotNeededAsync();
+        Assert.Equal(new[] { "r8:Chưa trả>Không cần nhận" }, edit.Changed);
+    }
+
+    [Fact]
+    public void Product_statistics_list_every_reason_once_per_parcel()
+    {
+        static Order P(string id, string note, int lines = 1)
+        {
+            var o = new Order { Id = id, OrderId = id, Platform = "Shopee", Note = note, Status = "Hàng đã trả" };
+            for (var i = 0; i < lines; i++) o.Items.Add(new OrderItem { Product = "Áo Polo", Color = "Đen", Size = i == 0 ? "M" : "L", Qty = 1 });
+            return o;
+        }
+        var p = Assert.Single(ProductStatistics.Compute(new[] { P("1", "Đổi ý"), P("2", "đổi ý"), P("3", "Khác mô tả", 2), P("4", "") }).Products);
+        Assert.Equal(new[] { ("Đổi ý", 2), ("Khác mô tả", 1) }, p.Reasons.Select(r => (r.Reason, r.Parcels)));
+        Assert.Equal("Đổi ý", p.TopReason);
+    }
+}

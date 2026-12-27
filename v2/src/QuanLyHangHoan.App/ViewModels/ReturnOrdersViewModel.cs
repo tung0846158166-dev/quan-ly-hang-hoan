@@ -172,6 +172,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         BulkDeleteCommand.NotifyCanExecuteChanged();
         HandleDeleteKeyCommand.NotifyCanExecuteChanged();
         BulkComplainCommand.NotifyCanExecuteChanged();
+        BulkNotNeededCommand.NotifyCanExecuteChanged();
+        MarkAllOldCancelsNotNeededCommand.NotifyCanExecuteChanged();
         MarkDirtyRowCommand.NotifyCanExecuteChanged(); MarkTornRowCommand.NotifyCanExecuteChanged(); UnmarkDefectRowCommand.NotifyCanExecuteChanged();
         ComplainRowCommand.NotifyCanExecuteChanged();
     }
@@ -693,6 +695,20 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public bool IsStatusReceived => StatusFilter == "received";
     public bool IsStatusYellow => StatusFilter == "yellow";
     public bool IsStatusRed => StatusFilter == "red";
+    // Chờ quá lâu (27/12/2026): hai danh sách để kiểm tra, không tự đổi trạng thái
+    public const string SuspectLostFilter = "suspect", OldCancelFilter = "oldcancel";
+    public bool IsStatusSuspectLost => StatusFilter == SuspectLostFilter;
+    public bool IsStatusOldCancel => StatusFilter == OldCancelFilter;
+    [ObservableProperty] private int _suspectLostCount;
+    [ObservableProperty] private int _oldCancelCount;
+    public bool ShowLongWaitStrip => IsStatusSuspectLost || IsStatusOldCancel;
+    public string LongWaitText => IsStatusSuspectLost
+        ? $"Sàn báo {_filtered.Count:N0} kiện hoàn đã về trên {LongWait.SuspectLostDays} ngày mà kho chưa quét nhận. Tìm lại trong kho; không thấy thì chọn đơn rồi bấm Khiếu nại, hoặc Xuất danh sách gửi đơn vị vận chuyển."
+        : $"{_filtered.Count:N0} đơn hủy chờ quá {LongWait.OldCancelDays} ngày. Hàng của đơn hủy gần như luôn về trong {LongWait.OldCancelDays} ngày, nên các đơn này nhiều khả năng không có hàng về. Xem lại rồi chuyển sang Không cần nhận để danh sách chờ gọn lại.";
+    private static bool IsCancelledRow(ReturnOrderRowViewModel row) => AlertThresholds.IsCancelledOrder(row.Source);
+    private static bool IsSuspectLost(ReturnOrderRowViewModel row) => LongWait.IsSuspectLost(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt);
+    private static bool IsOldCancel(ReturnOrderRowViewModel row) => LongWait.IsOldCancel(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt);
+
     public bool IsStatusLost => StatusFilter == "lost";
     public bool IsStatusUnneeded => StatusFilter == "unneeded";
 
@@ -851,6 +867,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         OnPropertyChanged(nameof(IsStatusRed));
         OnPropertyChanged(nameof(IsStatusLost));
         OnPropertyChanged(nameof(IsStatusUnneeded));
+        OnPropertyChanged(nameof(IsStatusSuspectLost));
+        OnPropertyChanged(nameof(IsStatusOldCancel));
         if (_suppressFilterRefresh) return;
         ApplyFiltersAndSort();
     }
@@ -1105,7 +1123,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
     private void RecalculateStatusCounts()
     {
-        int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0;
+        int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0, suspect = 0, oldCancel = 0;
         // 29/11/2026: số trên các nút trạng thái theo CÙNG bộ lọc đang chọn (ngày, giờ về, tìm kiếm...), chỉ trừ chính lọc trạng thái
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
         var kws = SearchTokens();
@@ -1136,6 +1154,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             else
             {
                 pending++;
+                if (IsSuspectLost(row)) suspect++;
+                else if (IsOldCancel(row)) oldCancel++;
                 if (row.AlertLevel == AlertLevel.Yellow) yellow++;
                 else if (row.AlertLevel == AlertLevel.Red) red++;
             }
@@ -1147,6 +1167,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         RedAlertCount = red;
         LostCount = lost;
         UnneededCount = unneeded;
+        SuspectLostCount = suspect;
+        OldCancelCount = oldCancel;
 
         CountsUpdated?.Invoke();
     }
@@ -1237,6 +1259,9 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
         sw.Stop();
         _filtered = filtered;
+        OnPropertyChanged(nameof(ShowLongWaitStrip));
+        OnPropertyChanged(nameof(LongWaitText));
+        MarkAllOldCancelsNotNeededCommand.NotifyCanExecuteChanged();
         TotalPages = Math.Max(1, (filtered.Count + PageSize - 1) / PageSize);
         if (resetPage) _currentPage = 1;
         RefreshPage(scrollTop: resetPage);
@@ -1534,6 +1559,30 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             _onNotify);
     }
 
+    /// <summary>Các đơn đang chọn -> "Không cần nhận" (27/12/2026).</summary>
+    [RelayCommand(CanExecute = nameof(CanWrite))]
+    public Task BulkNotNeededAsync() => NotNeededAsync(GetBulkTargets());
+
+    /// <summary>Danh sách "Đơn hủy chờ quá 16 ngày": chuyển TẤT CẢ đơn đang lọc (mọi trang) sang "Không cần nhận".</summary>
+    [RelayCommand(CanExecute = nameof(CanTidyOldCancels))]
+    public Task MarkAllOldCancelsNotNeededAsync() => IsStatusOldCancel ? NotNeededAsync(_filtered.ToList()) : Task.CompletedTask;
+    private bool CanTidyOldCancels() => CanWrite && IsStatusOldCancel && _filtered.Count > 0;
+
+    private async Task NotNeededAsync(IReadOnlyList<ReturnOrderRowViewModel> picked)
+    {
+        if (!CanWrite || _editService is null || _dialogService is null) return;
+        var targets = picked.Where(r => AlertThresholds.IsOrderPending(r.Status)).ToList();   // không đụng đơn đã nhận / bị mất
+        if (targets.Count == 0) { _onNotify?.Invoke("Không có đơn nào đang chờ nhận trong các đơn đã chọn.", false); return; }
+        if (!_dialogService.ConfirmBulkAction("Không cần nhận", targets.Count,
+                $"Chuyển {targets.Count:N0} đơn sang \"{ReceiveStatus.NotNeeded}\". Đơn không bị xóa: xem lại ở tab Tất cả, nút Không cần, và đổi lại được nếu hàng về."))
+            return;
+        var results = await _editService.SetStatusManyAsync(targets.Select(r => (r.Source.Id, r.Status)).ToList(), ReceiveStatus.NotNeeded);
+        var saved = results.Count(r => r.Kind == EditKind.Saved);
+        var error = results.FirstOrDefault(r => r.Kind is not (EditKind.Saved or EditKind.NoChange))?.Message;
+        if (saved > 0 && _onDataChangedAsync is not null) await _onDataChangedAsync();
+        _onNotify?.Invoke(error is null ? $"Đã chuyển {saved:N0} đơn sang Không cần nhận." : $"Đã chuyển {saved:N0}/{targets.Count:N0} đơn. Lỗi: {error}", error is not null);
+    }
+
     [RelayCommand(CanExecute = nameof(CanWrite))]
     public async Task BulkArchiveAsync()
     {
@@ -1685,6 +1734,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
                        || row.Status.Equals("Đã nhận", StringComparison.OrdinalIgnoreCase),
             "yellow" => row.AlertLevel == AlertLevel.Yellow,
             "red" => row.AlertLevel == AlertLevel.Red,
+            SuspectLostFilter => IsSuspectLost(row),
+            OldCancelFilter => IsOldCancel(row),
             "lost" => row.Status.Equals(ReceiveStatus.Lost, StringComparison.OrdinalIgnoreCase)
                    || row.Status.Equals("Hư hỏng", StringComparison.OrdinalIgnoreCase),
             "unneeded" => row.Status.Equals(ReceiveStatus.NotNeeded, StringComparison.OrdinalIgnoreCase),

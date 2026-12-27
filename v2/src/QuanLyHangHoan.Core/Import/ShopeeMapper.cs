@@ -464,16 +464,16 @@ public static class ShopeeMapper
         var p = raw.Clone();
         var cleanTrack = LegacyText.CleanTrackingCode(p.Track);
         if (p.ReturnDate.Length == 0) p.ReturnDate = p.ShipDate.Length > 0 ? p.ShipDate : today.ToString("dd/MM/yyyy");
-        var rs = p.RawDetails?["returnStatus"] ?? "";
+        var rs = p.RawDetails?.GetValueOrDefault("returnStatus") ?? "";
         if (p.PlatformStatus.Length == 0)
             p.PlatformStatus = rs.Length > 0 ? rs : p.OrderType == "Đơn hủy" ? "Đã hủy" : p.OrderType == "Giao không thành công" ? "Giao hàng thất bại" : "Chờ bạn xác nhận hàng trả về";
         if (p.OrderType.Length == 0) p.OrderType = "Trả hàng/Hoàn tiền";
-        if ((p.RawDetails?["isFullReturn"] ?? "").ToLowerInvariant().Contains("một phần")) p.IsPartialReturn = true;
+        if ((p.RawDetails?.GetValueOrDefault("isFullReturn") ?? "").ToLowerInvariant().Contains("một phần")) p.IsPartialReturn = true;
         p.TrackingCodes = TikTokMapper.TrackingCodesOf(p);
         if (cleanTrack.Length > 0) p.Track = cleanTrack;
         p.AltTrack = LegacyText.CleanTrackingCode(p.AltTrack).Length > 0 ? LegacyText.CleanTrackingCode(p.AltTrack) : p.AltTrack;
         if (p.Carrier.Length == 0) p.Carrier = "SPX Express";
-        p.Status = p.OrderType == "Đơn hủy" && cleanTrack.Length == 0 && p.Track.Length == 0 ? "Không cần nhận" : rs.Contains("hủy") ? "Không cần nhận" : "Chưa trả";
+        p.Status = p.OrderType == "Đơn hủy" && cleanTrack.Length == 0 && p.Track.Length == 0 ? "Không cần nhận" : rs.Contains("hủy") || ParcelMerge.IsShopeeFulfilled(p.RawDetails?.GetValueOrDefault("forwardCarrier")) ? "Không cần nhận" : "Chưa trả";
         if (p.Items.Count == 0) p.Items.Add(new ImportedItem { Qty = 1 });
         return p;
     }

@@ -6,6 +6,9 @@ namespace QuanLyHangHoan.Core.Stats;
 
 public sealed record VariantStat(string Color, string Size, int Units);
 
+/// <summary>Một lý do và số kiện ghi lý do đó.</summary>
+public sealed record ReasonStat(string Reason, int Parcels);
+
 public sealed record ProductStat(
     string Name,
     int Units,
@@ -16,7 +19,11 @@ public sealed record ProductStat(
     int TikTokUnits,
     IReadOnlyList<VariantStat> Variants,
     int PremiumUnits = 0,
-    int StandardUnits = 0);
+    int StandardUnits = 0)
+{
+    /// <summary>Mọi lý do hoàn / hủy của mẫu này, nhiều nhất trước (27/12/2026).</summary>
+    public IReadOnlyList<ReasonStat> Reasons { get; init; } = Array.Empty<ReasonStat>();
+}
 
 public sealed record ProductStatsResult(
     IReadOnlyList<ProductStat> Products,
@@ -127,9 +134,9 @@ public static class ProductStatistics
             _spellings[spelling] = (_spellings.TryGetValue(spelling, out var s) ? s : 0) + 1;
             _units += units;
             if (premium) _premium += units;
-            _orderIds.Add(order.Id);
+            var firstLine = _orderIds.Add(order.Id);   // kiện có 2 dòng cùng mẫu: lý do chỉ đếm một lần
             var reason = Clean(order.Note);
-            if (reason.Length > 0 && reason.Length <= 120) _reasons[reason] = (_reasons.TryGetValue(reason, out var r) ? r : 0) + 1;
+            if (firstLine && reason.Length > 0 && reason.Length <= 120) _reasons[reason] = (_reasons.TryGetValue(reason, out var r) ? r : 0) + 1;
             var color = Clean(item.Color); var size = Clean(item.Size);
             _variants[(color, size)] = (_variants.TryGetValue((color, size), out var v) ? v : 0) + units;
             if (order.Platform.Contains("Shopee", StringComparison.OrdinalIgnoreCase)) _shopee += units;
@@ -139,11 +146,12 @@ public static class ProductStatistics
         public ProductStat ToStat(int totalUnits)
         {
             var name = ProductNames.PickDisplay(_spellings);
-            var reason = _reasons.Count == 0 ? "" : _reasons.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).First().Key;
+            var reasons = _reasons.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase).Select(kv => new ReasonStat(kv.Key, kv.Value)).ToList();
+            var reason = reasons.Count == 0 ? "" : reasons[0].Reason;
             var variants = _variants
                 .OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key.Item1, StringComparer.CurrentCultureIgnoreCase).ThenBy(kv => kv.Key.Item2, StringComparer.CurrentCultureIgnoreCase)
                 .Select(kv => new VariantStat(kv.Key.Item1, kv.Key.Item2, kv.Value)).ToList();
-            return new ProductStat(name, _units, _orderIds.Count, totalUnits == 0 ? 0 : (double)_units / totalUnits, reason, _shopee, _tiktok, variants, _premium, _units - _premium);
+            return new ProductStat(name, _units, _orderIds.Count, totalUnits == 0 ? 0 : (double)_units / totalUnits, reason, _shopee, _tiktok, variants, _premium, _units - _premium) { Reasons = reasons };
         }
     }
 }

@@ -122,6 +122,14 @@
                                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusYellow}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
                                     <TextBlock><Run Text="12 đến 24 giờ" /><Run Text="{Binding YellowAlertCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
                                 </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="suspect" ToolTip="Sàn báo hàng hoàn đã về trên 7 ngày mà kho chưa quét nhận">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusSuspectLost}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Nghi thất lạc" /><Run Text="{Binding SuspectLostCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="oldcancel" ToolTip="Đơn hủy chờ quá 16 ngày, nhiều khả năng không có hàng về">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusOldCancel}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Đơn hủy cũ" /><Run Text="{Binding OldCancelCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
                             </StackPanel></Border>
                         </Border>
                         <Border Visibility="{Binding ShowFullStatusFilter, Converter={StaticResource BoolToVis}}">
@@ -172,6 +180,18 @@
                         </Border>
                     </WrapPanel>
                 </DockPanel>
+
+                <!-- Chờ quá lâu (27/12/2026): giải thích + dọn đơn hủy cũ -->
+                <Border Margin="0,8,0,0" Padding="12,8" CornerRadius="10" BorderThickness="1"
+                        Background="{DynamicResource InfoBlueCardBgBrush}" BorderBrush="{DynamicResource InfoBlueCardBorderBrush}"
+                        Visibility="{Binding ShowLongWaitStrip, Converter={StaticResource BoolToVis}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Chuyển tất cả sang Không cần nhận" Command="{Binding MarkAllOldCancelsNotNeededCommand}"
+                                Style="{StaticResource PrimaryActionButtonStyle}" Background="{DynamicResource PrimaryBtnBgBrush}" Margin="12,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsStatusOldCancel, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding LongWaitText}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center" Foreground="{DynamicResource InfoBlueTextBrush}" />
+                    </DockPanel>
+                </Border>
 
                 <!-- Bộ lọc nâng cao theo cột -->
                 <WrapPanel Margin="0,8,0,0"
@@ -241,6 +261,12 @@
                         Background="#7C3AED"
                         Margin="0,0,8,0"
                         ToolTip="{Binding WriteDisabledTooltip, TargetNullValue='Chuyển các đơn đang chọn sang bảng Khiếu nại'}" />
+                <Button Content="🚫 Không cần nhận"
+                        Command="{Binding BulkNotNeededCommand}"
+                        Style="{StaticResource PrimaryActionButtonStyle}"
+                        Background="#475569"
+                        Margin="0,0,8,0"
+                        ToolTip="{Binding WriteDisabledTooltip, TargetNullValue='Đơn đang chọn không có hàng về: bỏ khỏi danh sách chờ (đổi lại được)'}" />
                 <Button Content="🗑️ Xóa"
                         Command="{Binding BulkDeleteCommand}"
                         ToolTip="{Binding WriteDisabledTooltip}"

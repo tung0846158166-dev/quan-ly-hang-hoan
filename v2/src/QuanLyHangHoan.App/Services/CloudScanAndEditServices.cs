@@ -73,17 +73,46 @@ public sealed class CloudOrderEditService : IOrderEditService
         if (!_link.CanWrite || _link.Api is not { } api) return Offline();
         try
         {
-            var res = await api.OpAsync(op, ct).ConfigureAwait(false);
-            if (!res.Ok)
-                return new(res.ErrorCode switch
-                {
-                    "conflict" => EditKind.Conflict, "not_found" => EditKind.NotFound, "invalid" => EditKind.Invalid, _ => EditKind.Error,
-                }, res.ErrorMessage ?? "Cloud từ chối thao tác.");
-            if (res.Result?["parcel"] is JsonObject p)
-                try { _link.Engine?.ApplyLocal(p); } catch (Exception) { /* sẽ đồng bộ lại */ }
-            return new(EditKind.Saved, "Đã lưu.");
+            return Apply(await api.OpAsync(op, ct).ConfigureAwait(false));
         }
-        catch (CloudApiException ex) { return new(EditKind.Error, ex.IsNetwork ? "Mất kết nối cloud giữa chừng: chưa chắc đã lưu. Hãy tải lại rồi kiểm tra." : ex.Message); }
+        catch (CloudApiException ex) { return Failed(ex); }
+    }
+
+    private static EditResult Failed(CloudApiException ex) =>
+        new(EditKind.Error, ex.IsNetwork ? "Mất kết nối cloud giữa chừng: chưa chắc đã lưu. Hãy tải lại rồi kiểm tra." : ex.Message);
+
+    private EditResult Apply(CloudOpResult res)
+    {
+        if (!res.Ok)
+            return new(res.ErrorCode switch
+            {
+                "conflict" => EditKind.Conflict, "not_found" => EditKind.NotFound, "invalid" => EditKind.Invalid, _ => EditKind.Error,
+            }, res.ErrorMessage ?? "Cloud từ chối thao tác.");
+        if (res.Result?["parcel"] is JsonObject p)
+            try { _link.Engine?.ApplyLocal(p); } catch (Exception) { /* sẽ đồng bộ lại */ }
+        return new(EditKind.Saved, "Đã lưu.");
+    }
+
+    /// <summary>Lô 50 đơn mỗi lần gửi (giới hạn của cloud). Lô nào lỗi mạng thì các đơn của lô đó báo lỗi và DỪNG, đơn còn lại chưa gửi.</summary>
+    public async Task<IReadOnlyList<EditResult>> SetStatusManyAsync(IReadOnlyList<(string Id, string ExpectedOld)> orders, string status, CancellationToken cancellationToken = default)
+    {
+        var list = new List<EditResult>(orders.Count);
+        EditResult? stop = null;
+        foreach (var chunk in orders.Chunk(50))
+        {
+            if (stop is null && (!_link.CanWrite || _link.Api is null)) stop = Offline();
+            if (stop is not null) { list.AddRange(chunk.Select(_ => stop)); continue; }
+            var ops = chunk.Select(o => new JsonObject
+                { ["opId"] = Guid.NewGuid().ToString(), ["type"] = "setStatus", ["id"] = o.Id, ["status"] = status, ["expectedStatus"] = o.ExpectedOld }).ToList();
+            try
+            {
+                var byId = (await _link.Api!.OpsAsync(ops, cancellationToken).ConfigureAwait(false)).GroupBy(r => r.OpId).ToDictionary(g => g.Key, g => g.First());
+                foreach (var op in ops)
+                    list.Add(byId.TryGetValue(op["opId"]!.GetValue<string>(), out var r) ? Apply(r) : new EditResult(EditKind.Error, "Cloud không trả kết quả cho đơn này."));
+            }
+            catch (CloudApiException ex) { stop = Failed(ex); list.AddRange(chunk.Select(_ => stop)); }
+        }
+        return list;
     }
 
     public Task<EditResult> SetFieldAsync(string orderId, EditField field, string newValue, string? expectedOld = null, CancellationToken cancellationToken = default)

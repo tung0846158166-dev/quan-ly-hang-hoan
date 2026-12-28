@@ -100,4 +100,12 @@ final class ScanProductSummaryTests: XCTestCase {
         let single = row(#"[{"product":"A","qty":1,"returnedQty":1}]"#)
         XCTAssertEqual(ProductMetrics.scanText(single), "A")
     }
+
+    // Khách gửi trả 2 món bằng 2 kiện: quét kiện nào chỉ hiện món của kiện đó
+    func testTwoParcelsEachShowTheirOwnItem() {
+        let first = row(#"[{"product":"RONAN","color":"Nâu","size":"L","qty":1,"returnedQty":1},{"product":"RONAN","color":"Hồng","size":"M","qty":1,"returnedQty":0}]"#)
+        let second = row(#"[{"product":"RONAN","color":"Nâu","size":"L","qty":1,"returnedQty":0},{"product":"RONAN","color":"Hồng","size":"M","qty":1,"returnedQty":1}]"#, partial: true)
+        XCTAssertEqual(ProductMetrics.scanText(first), "Hoàn 1 cái: RONAN · Nâu · L")
+        XCTAssertEqual(ProductMetrics.scanText(second), "Hoàn 1 cái: RONAN · Hồng · M")
+    }
 }

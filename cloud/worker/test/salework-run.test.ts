@@ -214,6 +214,46 @@ describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
     expect(await qty(1)).toEqual([0, 1]);
   });
 
+  it("khách trả 2 món bằng 2 KIỆN: mỗi mã kiện một dòng, mỗi dòng 1 món; quét kiện này không nhận kiện kia; nạp lại không sinh thêm", async () => {
+    const A = "841000001001", B = "854000000002";
+    orders = [order(1, two)];
+    await cron();
+    requests = [req(1, "Quần giả", "Be, M", "ĐANG GỬI TRẢ HÀNG", { return_tracking_id: A }), req(1, "Áo giả", "Đen, L", "ĐANG GỬI TRẢ HÀNG", { return_tracking_id: B })];
+    const dry = await call("POST", "/admin/salework", { items: true });
+    expect(dry.data).toMatchObject({ dry: true, fixed: 1, split: [{ order: code(1), track: B, qty: [1, 0] }] });
+    expect(await parcels()).toHaveLength(1);
+    await cron(); await rounds();
+    const row = async (t: string) => (await parcels()).find((p) => p.returnTrack === t);
+    expect((await row(A)).items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
+    expect(await row(B)).toMatchObject({ status: "Chưa về", recvDate: "", photoId: "", orderId: code(1), platform: "TikTok" });
+    expect((await row(B)).items.map((i: any) => i.returnedQty)).toEqual([1, 0]);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: B }] }, phone);
+    expect((await row(B)).recvDate).not.toBe("");
+    expect((await row(A)).recvDate).toBe("");
+    const rev = (await call("GET", "/sync?since=0")).data.rev;
+    await cron(); await rounds();
+    expect(await parcels()).toHaveLength(2);
+    expect((await call("GET", "/sync?since=" + rev)).data.changes).toEqual([]);
+  });
+
+  it("đã nhận đủ 2 món nhưng khách gửi 2 kiện: sửa về đúng món của kiện đã nhận, thêm kiện kia Chưa về; đơn một kiện và kiện người dùng đã xóa thì không đụng", async () => {
+    const A = "841000001001", B = "854000000002";
+    orders = [order(1, two), order(2, two)];
+    await cron();
+    for (const t of [A, "841000001002"]) await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: t }] }, phone);
+    const before = await mine(1);
+    requests = [req(1, "Quần giả", "Be, M", "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG", { return_tracking_id: A }), req(1, "Áo giả", "Đen, L", "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG", { return_tracking_id: B }), req(2, "Áo giả", "Đen, L")];
+    expect((await call("POST", "/admin/salework", { items: true, run: true })).data).toMatchObject({ checked: 0 });
+    expect((await call("POST", "/admin/salework", { items: true, run: true, days: 30 })).data).toMatchObject({ checked: 2, fixed: 1, split: [{ track: B }] });
+    const [a, b] = [(await parcels()).find((p) => p.returnTrack === A), (await parcels()).find((p) => p.returnTrack === B)];
+    expect(a).toMatchObject({ id: before.id, status: before.status, recvDate: before.recvDate });
+    expect(a.items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
+    expect(b).toMatchObject({ status: "Chưa về", recvDate: "" });
+    expect(await qty(2)).toEqual([1, 1]);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "delete", parcelId: b.id }] });
+    expect((await call("POST", "/admin/salework", { items: true, run: true, days: 30 })).data).toMatchObject({ fixed: 0, split: [] });
+  });
+
   it("nhiều đơn thì chia đợt, đợt nào cũng dưới 50 lần gọi ra ngoài; tra đủ hết rồi thôi", async () => {
     orders = Array.from({ length: 30 }, (_, i) => order(i + 1, { ...two, delivery: { id: `8400000${90000 + i}`, logistic: "J&T" } }));
     requests = orders.map((_, i) => req(i + 1, "Quần giả", "Be, M"));

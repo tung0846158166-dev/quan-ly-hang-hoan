@@ -2,7 +2,7 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { checkSaleworkOrders, fetchWaitingReturns, SaleworkError } from "./salework";
+import { checkSaleworkOrders, fetchShopeeDelivered, fetchWaitingReturns, SaleworkError } from "./salework";
 import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
@@ -616,6 +616,7 @@ export class ShopDO extends DurableObject<Env> {
   private async saleworkManual(b: Record<string, unknown>): Promise<Response> {
     if (!this.env.SALEWORK_USER || !this.env.SALEWORK_PASS) return fail(503, "not_configured", "Chưa gõ tài khoản Salework vào cloud.");
     if ((this.saleworkState().loginFails ?? 0) > 0 && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
+    if (b.shopee === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || 25)), b.list === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }
 
@@ -1292,30 +1293,66 @@ export class ShopDO extends DurableObject<Env> {
           filled++;
         }
       }
-      for (const raw of fbs) {
-        const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-        const orderId = typeof o.orderId === "string" ? o.orderId.trim() : "";
-        if (!orderId) continue;
-        const sent = typeof o.carrier === "string" ? o.carrier.trim().slice(0, 100) : "";
-        const found = this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0", normalizeForLookup(orderId))
-          .map((r) => JSON.parse(r.data as string) as Parcel)
-          .filter((p) => p.platform === "Shopee" && p.orderId.trim().toUpperCase() === orderId.toUpperCase());
-        if (found.length === 0) { fbsMissing.push(orderId); continue; }
-        for (const p of found) {
-          const known = isShopeeFulfilled(String(p.extra.forwardCarrier ?? ""));
-          const waiting = (p.status === ReceiveStatus.notReturned || p.status === ReceiveStatus.notYetArrived) && !this.userSetStatus(p.id);
-          if (known && !waiting) continue;
-          const before = { status: p.status, forwardCarrier: p.extra.forwardCarrier ?? "" };
-          if (!known) p.extra = { ...p.extra, forwardCarrier: isShopeeFulfilled(sent) ? sent : "Shopee Xử Lý" };
-          if (waiting) { p.status = ReceiveStatus.notNeeded; fbsClosed++; }
-          this.writeParcel(p, "");
-          this.audit(dev?.deviceId ?? "sheet", "shopeeFulfilled", p.id, before, { status: p.status, forwardCarrier: p.extra.forwardCarrier });
-          fbsMarked++;
-        }
-      }
+      const r = this.markShopeeFulfilled(fbs, dev?.deviceId ?? "sheet");
+      fbsClosed = r.closed; fbsMarked = r.marked; fbsMissing.push(...r.missing);
     });
     if (filled + fbsMarked > 0) this.broadcast();
     return json({ filled, notFound, skipped, missing, fbsClosed, fbsMissing });
+  }
+
+  /** Đánh dấu đơn Shopee do Shopee giữ kho và giao: đơn còn chờ thành "Không cần nhận". Không đụng đơn đã nhận hay đơn người dùng tự đặt trạng thái. Gọi trong transaction. */
+  private markShopeeFulfilled(list: readonly unknown[], by: string): { closed: number; marked: number; found: number; received: number; missing: string[] } {
+    let closed = 0, marked = 0, foundN = 0, received = 0;
+    const missing: string[] = [];
+    for (const raw of list) {
+      const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+      const orderId = typeof o.orderId === "string" ? o.orderId.trim() : "";
+      if (!orderId) continue;
+      const sent = typeof o.carrier === "string" ? o.carrier.trim().slice(0, 100) : "";
+      const found = this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0", normalizeForLookup(orderId))
+        .map((r) => JSON.parse(r.data as string) as Parcel)
+        .filter((p) => p.platform === "Shopee" && p.orderId.trim().toUpperCase() === orderId.toUpperCase());
+      if (found.length === 0) { missing.push(orderId); continue; }
+      foundN++;
+      for (const p of found) {
+        if (p.status === ReceiveStatus.received) received++;
+        const known = isShopeeFulfilled(String(p.extra.forwardCarrier ?? ""));
+        const waiting = (p.status === ReceiveStatus.notReturned || p.status === ReceiveStatus.notYetArrived) && !this.userSetStatus(p.id);
+        if (known && !waiting) continue;
+        const before = { status: p.status, forwardCarrier: p.extra.forwardCarrier ?? "" };
+        if (!known) p.extra = { ...p.extra, forwardCarrier: isShopeeFulfilled(sent) ? sent : "Shopee Xử Lý" };
+        if (waiting) { p.status = ReceiveStatus.notNeeded; closed++; }
+        this.writeParcel(p, "");
+        this.audit(by, "shopeeFulfilled", p.id, before, { status: p.status, forwardCarrier: p.extra.forwardCarrier });
+        marked++;
+      }
+    }
+    return { closed, marked, found: foundN, received, missing };
+  }
+
+  /** Đọc "Đơn giao bởi Shopee" trên Salework rồi đánh dấu. dry = chỉ tính, không ghi. */
+  private async saleworkShopee(dry: boolean, days: number, wantList = false): Promise<SaleworkOutcome> {
+    if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
+    this.saleworkBusy = true;
+    const t0 = Date.now();
+    try {
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      const got = await fetchShopeeDelivered((u, i) => fetch(u, i), { company, user, pass }, t0, days);
+      let r = { closed: 0, marked: 0, found: 0, received: 0, missing: [] as string[] };
+      try {
+        this.ctx.storage.transactionSync(() => {
+          r = this.markShopeeFulfilled(got.codes.map((orderId) => ({ orderId })), "salework");
+          if (dry) throw new DryRun();
+        });
+      } catch (e) { if (!(e instanceof DryRun)) throw e; }
+      if (r.marked > 0 && !dry) this.broadcast();
+      return { ok: true, dry, ms: Date.now() - t0, read: got.read, odd: got.odd, pages: got.pages, complete: got.complete, orders: got.codes.length,
+        found: r.found, closed: r.closed, marked: r.marked, received: r.received, missing: r.missing.length, ...(wantList ? { list: got.codes } : {}) };
+    } catch (e) {
+      if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message, refused: e.refused, retry: !e.refused };
+      if (isWriteQuotaError(e)) { this.hardStopDay = this.dayKey(); return { ok: false, step: "quota", message: QUOTA_LOCKED }; }
+      throw e;
+    } finally { this.saleworkBusy = false; }
   }
 
   /**

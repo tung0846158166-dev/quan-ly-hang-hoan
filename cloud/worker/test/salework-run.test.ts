@@ -22,11 +22,12 @@ const order = (n: number, o: object = {}) => ({
   tiktok: { items: [{ item_name: "Áo giả", model_name: "Đen, L", amount: 1, price: 100 }] }, swItems: [{ productCode: "A", amount: 1, price: 90 }], ...o,
 });
 
+let shopee: any[] = [];
 let orders: any[] = [], mode: "ok" | "down" | "badpass" = "ok", logins = 0;
 const cron = () => worker.scheduled({ cron: "0 3,6,10,15 * * *", scheduledTime: Date.now(), noRetry() {} } as ScheduledController, E);
 
 beforeEach(async () => {
-  orders = [order(1), order(2)]; mode = "ok"; logins = 0;
+  shopee = []; orders = [order(1), order(2)]; mode = "ok"; logins = 0;
   await inDo((inst, st) => {
     for (const t of ["import_issues", "import_log", "ai_digest", "return_watch", "devices", "pair_codes", "parcels", "parcel_codes", "ops_done", "audit_log", "scans", "import_state", "quota"]) st.storage.sql.exec(`DELETE FROM ${t}`);
     st.storage.sql.exec("DELETE FROM meta WHERE k <> 'rev'");
@@ -45,7 +46,7 @@ beforeEach(async () => {
     }
     if (url.endsWith("/api/verify")) return Response.json({ token: "tok" });
     if (url.endsWith("/api/getInitData")) return Response.json({ company_id: "c1", companyInfo: { tiktokShopId: [] } });
-    if (url.endsWith("/api/checkpayment")) { const p = JSON.parse(String(init.body)).params; return Response.json({ orders: orders.slice(p.start, p.start + p.pageSize) }); }
+    if (url.endsWith("/api/checkpayment")) { const p = JSON.parse(String(init.body)).params; if (p.channel === "Shopee") { expect(p.shopeeFulfilled).toEqual([1]); return Response.json({ orders: shopee.filter((o) => o.returned === p.returned).slice(p.start, p.start + p.pageSize) }); } return Response.json({ orders: orders.slice(p.start, p.start + p.pageSize) }); }
     return html("trang");
   });
 });
@@ -140,5 +141,29 @@ describe("cloud tự lấy đơn Salework theo giờ", () => {
     expect((await call("POST", "/admin/salework", { run: true, force: true })).data).toMatchObject({ ok: true, added: 2 });
     await cron();
     expect(logins).toBe(5);
+  });
+});
+
+describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
+  const sp = (id: string, o: object = {}) => ({ code: id, channel: "Shopee", returned: "ĐANG CHỜ HOÀN", fulfillment_flag: "fulfilled_by_shopee", customer: { name: "NGUOI MUA GIA" }, ...o });
+  const parcel = (id: string, orderId: string, o: object = {}) => ({ id, orderId, track: "SPXVN" + id, platform: "Shopee", orderType: "Trả hàng", status: "Chưa trả", price: 1,
+    items: [{ product: "Áo", color: "Đen", size: "M", qty: 1, returnedQty: 0 }], ...o });
+  const status = async () => Object.fromEntries((await parcels()).map((p) => [p.id, p.status]));
+
+  it("chạy khô không ghi; chạy thật chỉ đóng đơn còn chờ có dấu Giao bởi Shopee; đơn đã nhận và đơn shop tự giao giữ nguyên", async () => {
+    const im = await SELF.fetch(BASE + "/import", { method: "POST", headers: { "Content-Type": "application/json", "X-Import-Key": "test-import-key" }, body: JSON.stringify({ source: "sheet", signature: "s", parcels: [
+      parcel("a", "2612280000AAAA"), parcel("b", "2612280000BBBB"), parcel("c", "2612280000CCCC"), parcel("d", "2612280000DDDD")] }) });
+    expect(im.status).toBe(200);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "SPXVNb" }] }, phone);
+    const before = await status();
+    expect(before.b).toBe("Hàng đã trả");
+    shopee = [sp("2612280000AAAA"), sp("2612280000BBBB", { returned: "ĐÃ HOÀN KHO" }), sp("2612280000CCCC", { fulfillment_flag: "fulfilled_by_local_seller" }), sp("2612280000ZZZZ")];
+    const dry = (await call("POST", "/admin/salework", { shopee: true })).data;
+    expect(dry).toMatchObject({ ok: true, dry: true, read: 4, odd: 1, complete: true, orders: 3, found: 2, closed: 1, received: 1, missing: 1 });
+    expect(await status()).toEqual(before);
+    expect((await call("POST", "/admin/salework", { shopee: true, run: true })).data).toMatchObject({ ok: true, closed: 1 });
+    expect(await status()).toEqual({ ...before, a: "Không cần nhận" });
+    expect(JSON.stringify(await parcels())).not.toContain("NGUOI MUA");
+    expect((await call("POST", "/admin/salework", { shopee: true, run: true })).data).toMatchObject({ closed: 0, marked: 0 });
   });
 });

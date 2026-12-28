@@ -92,7 +92,11 @@ export function lockNote(page: string, now: number): string {
   return until > now ? ` (Salework tạm chặn thêm ${Math.ceil((until - now) / 1000)} giây)` : "";
 }
 
-export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, now: number): Promise<SaleworkResult> {
+type Api = (step: SaleworkError["step"], path: string, body: Record<string, unknown>) => Promise<Record<string, unknown>>;
+interface Session { api: Api; token: string; companyId: string; shops: Map<string, string> }
+
+/** Đăng nhập + lấy phiên làm việc của trang kho. */
+async function openSession(fetcher: Fetch, creds: SaleworkCreds, now: number): Promise<Session> {
   const jar = new Jar();
   const send = async (step: SaleworkError["step"], url: URL, init: RequestInit): Promise<Response> => {
     if (!trusted(url)) throw new SaleworkError(step, `Salework chuyển sang địa chỉ lạ (${url.hostname}), đã dừng.`);
@@ -137,7 +141,7 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
     throw new SaleworkError("login", `Salework không cho đăng nhập (kiểu ${byEmail ? "email" : "tên nhân viên"}, mã ${signed.res.status})${said ? `: ${said}` : ", không kèm lời báo."}${lockNote(page, now)}`, true);
   }
 
-  const api = async (step: SaleworkError["step"], path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> => {
+  const api: Api = async (step, path, body) => {
     const res = await send(step, new URL(path, STOCK), {
       method: "POST", headers: { "Content-Type": "application/json", frontend_version: "1", platform: "stock_webapp" }, body: JSON.stringify(body),
     });
@@ -156,25 +160,55 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   const companyId = str(init.company_id);
   if (!companyId) throw new SaleworkError("company", "Salework không trả mã cửa hàng.");
   const shops = new Map(list(obj(init.companyInfo).tiktokShopId).map((s) => [str(s.shopId), str(s.shopName)]));
+  return { api, token, companyId, shops };
+}
 
-  // 3. đúng bộ lọc mặc định của trang Đơn hoàn: Tiktok, ĐANG CHỜ HOÀN, 25 ngày gần nhất (giờ Việt Nam)
+/** Đọc hết các trang của một bộ lọc trên trang Đơn hoàn (giờ Việt Nam). `complete` = false: còn trang chưa đọc. */
+async function readReturns(s: Session, now: number, days: number, filter: Record<string, unknown>, each: (raw: unknown) => void): Promise<{ pages: number; complete: boolean }> {
   const vnMidnight = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
   const params = {
-    pageSize: PAGE, channel: "Tiktok", returned: "ĐANG CHỜ HOÀN",
-    timestart: new Date(vnMidnight - DAYS * 86_400_000).toISOString(), timeend: new Date(vnMidnight + 86_400_000 - 1).toISOString(),
-    search: "", searchType: "phrase", typeCreated: "createdAt", company_id: companyId, selectedLogistic: "all", typeReturned: "all",
-    checkHandle: "", shopeeId: "", tiktokId: "", lazadaAccount: "", tikiAccount: "", shopId: "",
+    pageSize: PAGE,
+    timestart: new Date(vnMidnight - days * 86_400_000).toISOString(), timeend: new Date(vnMidnight + 86_400_000 - 1).toISOString(),
+    search: "", searchType: "phrase", typeCreated: "createdAt", company_id: s.companyId, selectedLogistic: "all", typeReturned: "all",
+    checkHandle: "", shopeeId: "", tiktokId: "", lazadaAccount: "", tikiAccount: "", shopId: "", ...filter,
   };
-  const orders: SaleworkOrder[] = [];
   let pages = 0, complete = false;
   while (pages < MAX_PAGES && !complete) {
-    const data = await api("orders", "/api/checkpayment", { method: "getOrdersReturn", params: { ...params, start: pages * PAGE }, token });
+    const data = await s.api("orders", "/api/checkpayment", { method: "getOrdersReturn", params: { ...params, start: pages * PAGE }, token: s.token });
     if (!Array.isArray(data.orders)) throw new SaleworkError("orders", "Salework không trả danh sách đơn.");
     pages++;
-    for (const o of data.orders) orders.push(pickOrder(o, (id) => shops.get(id) ?? ""));
+    data.orders.forEach(each);
     complete = data.orders.length < PAGE;
   }
-  return { orders, pages, complete };
+  return { pages, complete };
+}
+
+/** Bộ lọc mặc định của trang Đơn hoàn: Tiktok, ĐANG CHỜ HOÀN, 25 ngày gần nhất. */
+export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, now: number): Promise<SaleworkResult> {
+  const s = await openSession(fetcher, creds, now);
+  const orders: SaleworkOrder[] = [];
+  const r = await readReturns(s, now, DAYS, { channel: "Tiktok", returned: "ĐANG CHỜ HOÀN" }, (o) => orders.push(pickOrder(o, (id) => s.shops.get(id) ?? "")));
+  return { orders, ...r };
+}
+
+export interface ShopeeDelivered { codes: string[]; read: number; odd: number; pages: number; complete: boolean }
+/**
+ * Đơn hoàn kênh Shopee, bộ lọc "Đơn giao bởi Shopee" (chủ dự án chỉ ra 28/12/2026). Chỉ giữ MÃ ĐƠN.
+ * Không tin riêng bộ lọc: từng đơn phải mang dấu fulfillment_flag = "fulfilled_by_shopee"; đơn không mang dấu thì đếm vào `odd` và bỏ.
+ */
+export async function fetchShopeeDelivered(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number): Promise<ShopeeDelivered> {
+  const s = await openSession(fetcher, creds, now);
+  const codes = new Set<string>();
+  let read = 0, odd = 0, pages = 0, complete = true;
+  for (const returned of ["ĐANG CHỜ HOÀN", "ĐÃ HOÀN KHO"]) {
+    const r = await readReturns(s, now, days, { channel: "Shopee", returned, shopeeFulfilled: [1] }, (raw) => {
+      const o = obj(raw), code = str(o.code).toUpperCase();
+      read++;
+      if (str(o.fulfillment_flag) === "fulfilled_by_shopee" && /^[0-9A-Z]{10,20}$/.test(code)) codes.add(code); else odd++;
+    });
+    pages += r.pages; complete &&= r.complete;
+  }
+  return { codes: [...codes], read, odd, pages, complete };
 }
 
 /** Kiểm tra trước khi nạp: thiếu hoặc lạ dù một đơn cũng KHÔNG nạp lượt đó. Trả câu báo, "" = dùng được. */

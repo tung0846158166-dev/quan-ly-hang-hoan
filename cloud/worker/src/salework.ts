@@ -191,6 +191,43 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   return { orders, ...r };
 }
 
+export interface TiktokRequest { order: string; request: string; status: string; items: { name: string; model: string; sku: string; qty: number }[] }
+/**
+ * Trang Đơn hoàn > YÊU CẦU HOÀN, kênh Tiktok: ĐÚNG các món khách trả (trang "Đang chờ hoàn" thì liệt kê mọi món đã mua). Lệnh đọc.
+ * `keys` / `itemKeys`: chỉ TÊN các ô Salework trả, để biết dữ liệu có gì. `waiting`: đếm đơn chờ hoàn theo trạng thái và dấu hoàn một phần.
+ */
+export async function fetchTiktokRequests(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number, withWaiting = false):
+  Promise<{ requests: TiktokRequest[]; keys: string[]; itemKeys: string[]; waiting: Record<string, number>; partial: string[]; pages: number; complete: boolean }> {
+  const s = await openSession(fetcher, creds, now);
+  const vnMidnight = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
+  const params = {
+    pageSize: PAGE, timestart: new Date(vnMidnight - days * 86_400_000).toISOString(), timeend: new Date(vnMidnight + 86_400_000 - 1).toISOString(),
+    search: "", searchType: "phrase", company_id: s.companyId, reverseType: 3,
+  };
+  const requests: TiktokRequest[] = [], keys = new Set<string>(), itemKeys = new Set<string>();
+  let pages = 0, complete = false;
+  while (pages < MAX_PAGES && !complete) {
+    const data = await s.api("orders", "/api/tiktok", { method: "getTiktokReturns", params: { ...params, start: pages * PAGE }, token: s.token });
+    if (!Array.isArray(data.tiktokReturns)) throw new SaleworkError("orders", "Salework không trả danh sách yêu cầu hoàn.");
+    pages++;
+    for (const raw of data.tiktokReturns) {
+      const o = obj(raw), items = list(o.return_item_list);
+      Object.keys(o).forEach((k) => keys.add(k));
+      items.forEach((i) => Object.keys(i).forEach((k) => itemKeys.add(k)));
+      requests.push({ order: str(o.ordersn), request: str(o.returnsn), status: str(o.status),
+        items: items.map((i) => ({ name: str(i.item_name), model: str(i.model_name), sku: str(i.sku_id), qty: num(i.amount) })) });
+    }
+    complete = data.tiktokReturns.length < PAGE;
+  }
+  const waiting: Record<string, number> = {}, partial: string[] = [];
+  if (withWaiting) await readReturns(s, now, DAYS, { channel: "Tiktok", returned: "ĐANG CHỜ HOÀN" }, (raw) => {
+    const o = obj(raw), k = `${str(o.state)}|${o.partial_return ? "một phần" : "-"}|${list(obj(o.tiktok).items).length > 1 ? "nhiều món" : "1 món"}`;
+    waiting[k] = (waiting[k] ?? 0) + 1;
+    if (o.partial_return) partial.push(str(o.code));
+  });
+  return { requests, keys: [...keys], itemKeys: [...itemKeys], waiting, partial, pages, complete };
+}
+
 /** Trang "Đơn hủy" kênh Shopee: chỉ mã đơn, kèm số đếm dấu ai giao. Lệnh đọc, không đổi gì trên Salework. */
 export async function fetchShopeeCancelled(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number, states: readonly string[]): Promise<ShopeeDelivered> {
   const s = await openSession(fetcher, creds, now);

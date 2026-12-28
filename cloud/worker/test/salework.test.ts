@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchWaitingReturns, isTikTokCode, lockNote, loginMessage, SaleworkError } from "../src/salework";
+import { fetchTiktokRequests, fetchWaitingReturns, isTikTokCode, lockNote, loginMessage, SaleworkError } from "../src/salework";
 
 // Lấy đơn chờ hoàn từ Salework: máy chủ GIẢ, dữ liệu GIẢ.
 const NOW = Date.parse("2026-12-28T02:00:00Z");
@@ -34,6 +34,11 @@ function server(total: number, opt: { badPass?: boolean; hop?: string; apiError?
     if (url.endsWith("/api/checkpayment")) {
       const all = Array.from({ length: total }, (_, i) => order(i));
       return Response.json({ orders: all.slice(b.params.start, b.params.start + b.params.pageSize) });
+    }
+    if (url.endsWith("/api/tiktok")) {
+      const all = Array.from({ length: total }, (_, i) => ({ ordersn: order(i).code, returnsn: `40${i}`, status: 3, buyer_name: "NGUOI MUA GIA", reason_text: "GHI CHU GIA",
+        return_item_list: [{ item_name: "Áo giả", model_name: "Đen, L", sku_id: 77, amount: 1, image: "x" }] }));
+      return Response.json({ total, tiktokReturns: all.slice(b.params.start, b.params.start + b.params.pageSize) });
     }
     return new Response("?", { status: 404 });
   };
@@ -105,6 +110,18 @@ describe("lấy đơn chờ hoàn từ Salework", () => {
 
   it("Salework báo lỗi khi đọc đơn: báo đúng bước, không coi là 0 đơn", async () => {
     await expect(fetchWaitingReturns(server(3, { apiError: "Server busy" }).fetcher, creds, NOW)).rejects.toMatchObject({ step: "orders", message: "Salework báo: Server busy" });
+  });
+
+  it("trang Yêu cầu hoàn TikTok: đọc đủ trang, chỉ món khách trả, chỉ lệnh đọc, không mang dữ liệu người mua", async () => {
+    const s = server(130);
+    const r = await fetchTiktokRequests(s.fetcher, creds, NOW, 60);
+    expect(r).toMatchObject({ pages: 2, complete: true });
+    expect(r.requests).toHaveLength(130);
+    expect(r.requests[0]).toEqual({ order: order(0).code, request: "400", status: "3", items: [{ name: "Áo giả", model: "Đen, L", sku: "77", qty: 1 }] });
+    expect(r.keys).toContain("return_item_list");
+    expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA|GHI CHU/);
+    const asked = s.calls.filter((c) => c.url.endsWith("/api/tiktok")).map((c) => JSON.parse(c.body));
+    expect(asked.map((b) => [b.method, b.params.reverseType, b.params.start])).toEqual([["getTiktokReturns", 3, 0], ["getTiktokReturns", 3, 100]]);
   });
 
   it("nhận ra mã đơn TikTok", () => {

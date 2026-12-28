@@ -2,7 +2,7 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { checkSaleworkOrders, fetchShopeeCancelled, fetchShopeeDelivered, fetchWaitingReturns, SaleworkError } from "./salework";
+import { checkSaleworkOrders, fetchShopeeCancelled, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, SaleworkError } from "./salework";
 import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
@@ -639,6 +639,12 @@ export class ShopDO extends DurableObject<Env> {
         const g = await fetchShopeeCancelled((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 5)), states);
         return json({ ok: true, read: g.read, pages: g.pages, complete: g.complete, flags: g.flags, list: g.codes });
       } catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
+    }
+    if (b.requests === true) {   // chỉ đọc: khách TikTok trả đúng những món nào
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      try { const { requests, ...rest } = await fetchTiktokRequests((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 30)), true);
+        return json({ ok: true, ...rest, count: requests.length, list: requests }); }
+      catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
     if (b.shopee === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));

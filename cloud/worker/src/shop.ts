@@ -2,8 +2,8 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { checkSaleworkOrders, fetchShopeeCancelled, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, SaleworkError, unitsOf, type SaleworkResult } from "./salework";
-import { returnedQty } from "./returnedqty";
+import { checkSaleworkOrders, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, SaleworkError, unitsOf, type SaleworkResult } from "./salework";
+import { isLiveRequest, returnedQty } from "./returnedqty";
 import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
@@ -41,6 +41,7 @@ class ApiError extends Error {
 }
 const fail = (status: number, code: string, message: string): never => { throw new ApiError(status, code, message); };
 
+const ITEMS_BATCH = 25;   // mỗi lượt gọi chỉ được ra ngoài 50 lần, đăng nhập đã tốn khoảng 10
 const SHOPEE_DAYS = 60, SALEWORK_TRIES = 3, SALEWORK_RETRY_MS = 5 * 60_000;
 interface SaleworkOutcome { ok: boolean; step?: string; message?: string; retry?: boolean | number; [k: string]: unknown }
 interface SaleworkState { at?: number; loginFails?: number; retry?: number; ok?: boolean; step?: string; message?: string; [k: string]: unknown }
@@ -194,7 +195,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/import/mapped") return this.importMapped(await this.body(req), dev);
     if (m === "GET" && path === "/ai/digests") return this.listDigests(url);
     if (m === "POST" && path === "/admin/ai-digest") { this.requireOwner(dev); return json(await this.runDigest()); }
-    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null") });
+    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
@@ -550,9 +551,84 @@ export class ShopDO extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const next = this.saleworkState().retry ?? 0;
     if (next > 1) { if ((await this.saleworkAttempt(next)).ok) await this.saleworkShopeeTurn(); return; }
-    if (this.meta("salework_cancel_due") !== "1") return;
-    this.setMeta("salework_cancel_due", "0");
-    await this.saleworkShopeeStep("cancelled");
+    if (this.meta("salework_cancel_due") === "1") {
+      this.setMeta("salework_cancel_due", "0");
+      this.setMeta("salework_items_due", "0");      // "0" + mã = tra tiếp sau mã đó
+      await this.ctx.storage.setAlarm(Date.now() + 60_000);
+      await this.saleworkShopeeStep("cancelled");
+      return;
+    }
+    const due = this.meta("salework_items_due") ?? "";
+    if (due) await this.saleworkItemsStep(due.slice(1));
+  }
+
+  /** Bước cuối của mỗi lượt: tra món khách trả cho mọi đơn TikTok từ 2 món còn chờ, mỗi đợt 25 đơn (ITEMS_BATCH), cách nhau 1 phút. */
+  private async saleworkItemsStep(after: string): Promise<void> {
+    this.setMeta("salework_items_due", "");
+    let old: { fails?: number; checked?: number; fixed?: number } = {};
+    try { old = JSON.parse(this.meta("salework_items") ?? "{}") as typeof old; } catch { /* coi như chưa có */ }
+    let r: SaleworkOutcome;
+    try { r = await this.saleworkItems(false, after); }
+    catch (e) { console.error("salework items", e); r = { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được." }; }
+    const fails = r.ok ? 0 : (Number(old.fails) || 0) + 1, sum = (k: "checked" | "fixed") => (after ? Number(old[k]) || 0 : 0) + (Number(r[k]) || 0);
+    this.setMeta("salework_items", JSON.stringify({ ...r, checked: sum("checked"), fixed: sum("fixed"), at: Date.now(), fails }));
+    if (r.ok && r.next) { this.setMeta("salework_items_due", "0" + String(r.next)); await this.ctx.storage.setAlarm(Date.now() + 60_000); }
+    if (fails !== 2) return;
+    const now = Date.now();
+    this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
+      `⚠ Hai lượt liền cloud chưa tra được khách trả món nào trên Salework: ${r.message ?? ""} Đơn TikTok từ 2 món mới về có thể chưa ghi rõ số món trả. Đơn vẫn nạp bình thường.`);
+    this.broadcast();
+  }
+
+  /**
+   * Đơn TikTok từ 2 món CÒN CHỜ (cả đơn cũ, cả đơn Salework không gắn cờ): ghi số món khách trả theo trang "Yêu cầu hoàn".
+   * Trả 1 ghi 1, trả đủ ghi đủ. Không có yêu cầu hoặc món không khớp chắc chắn thì để nguyên. Chỉ đụng số món trả, không đụng cờ của sàn.
+   */
+  private async saleworkItems(dry: boolean, after: string): Promise<SaleworkOutcome> {
+    if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
+    this.saleworkBusy = true;
+    const t0 = Date.now();
+    try {
+      const waiting = (p: Parcel) => p.platform === "TikTok" && !p.recvDate && p.status !== ReceiveStatus.received && p.items.reduce((n, i) => n + (i.qty > 0 ? i.qty : 1), 0) > 1;
+      const all = [...new Set(this.db.all<Row>("SELECT data FROM parcels WHERE is_deleted = 0 AND is_archived = 0 AND status <> ? AND json_extract(data, '$.platform') = 'TikTok'", ReceiveStatus.received)
+        .map((r) => JSON.parse(r.data as string) as Parcel).filter(waiting).map((p) => p.orderId.trim()).filter((o) => /^\d{16,20}$/.test(o)))].sort();
+      const left = all.filter((o) => o > after), codes = left.slice(0, ITEMS_BATCH), next = left.length > codes.length ? codes[codes.length - 1]! : "";
+      const none: string[] = [], unsure: string[] = [], changes: { order: string; id: string; before: number[]; after: number[] }[] = [];
+      if (codes.length === 0) return { ok: true, dry, ms: Date.now() - t0, total: all.length, checked: 0, fixed: 0, failed: 0, none, unsure, next };
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      const got = await fetchRequestsFor((u, i) => fetch(u, i), { company, user, pass }, t0, codes);
+      try {
+        this.ctx.storage.transactionSync(() => {
+          for (const [code, list] of got.requests) {
+            if (!list.some(isLiveRequest)) { none.push(code); continue; }
+            const found = this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0", normalizeForLookup(code))
+              .map((r) => JSON.parse(r.data as string) as Parcel).filter((p) => p.platform === "TikTok" && p.orderId.trim() === code);
+            for (const p of found.filter(waiting)) {
+              const known = this.returnedOf(p, list, found.length);
+              if (!known) { unsure.push(code); continue; }
+              const before = p.items.map((i) => Number(i.returnedQty) || 0);
+              if (known.every((n, i) => n === before[i])) continue;
+              p.items.forEach((i, k) => { i.returnedQty = known[k]!; });
+              this.writeParcel(p);
+              this.audit("salework", "returnedItems", p.id, { returnedQty: before }, { returnedQty: known });
+              changes.push({ order: code, id: p.id, before, after: known });
+            }
+          }
+          if (dry) throw new DryRun();
+        });
+      } catch (e) { if (!(e instanceof DryRun)) throw e; }
+      return { ok: true, dry, ms: Date.now() - t0, total: all.length, checked: got.requests.size, fixed: changes.length, failed: got.failed, none, unsure, next, ...(dry ? { changes } : {}) };
+    } catch (e) {
+      if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message, refused: e.refused };
+      if (isWriteQuotaError(e)) { this.hardStopDay = this.dayKey(); return { ok: false, step: "quota", message: QUOTA_LOCKED }; }
+      throw e;
+    } finally { this.saleworkBusy = false; }
+  }
+
+  /** Số món trả của MỘT kiện: có yêu cầu trùng mã vận đơn hoàn thì chỉ tính yêu cầu đó; đơn nhiều kiện mà không có mã khớp thì chịu (null). */
+  private returnedOf(p: Parcel, all: SaleworkResult["requests"][string], siblings: number): number[] | null {
+    const mine = p.returnTrack ? all.filter((r) => r.track && r.track === p.returnTrack) : [];
+    return siblings > 1 && mine.length === 0 ? null : returnedQty(p.items, mine.length > 0 ? mine : all);
   }
 
   /** Phần đơn hoàn làm ngay, phần đơn hủy hẹn 1 phút sau: mỗi lượt gọi chỉ được ra ngoài 50 lần. */
@@ -662,13 +738,10 @@ export class ShopDO extends DurableObject<Env> {
             const some = before.reduce((a, b) => a + b, 0), mixed = some > 0 && before.some((n, i) => n < full[i]!);
             let after = before;
             if (partial) {
-              const all = got.requests[o.code] ?? [];
-              const mine = p.returnTrack ? all.filter((r) => r.track && r.track === p.returnTrack) : [];
-              const known = found.length > 1 && mine.length === 0 ? null : returnedQty(p.items, mine.length > 0 ? mine : all);
+              const known = this.returnedOf(p, got.requests[o.code] ?? [], found.length);
               if (known) after = known;
               else { out.unknown.push(o.code); if (!mixed) after = before.map(() => 0); }
-            } else if (mixed && found.length === 1) after = p.returnTrack ? full : before.map(() => 0);   // khách đổi thành trả cả đơn
-            else continue;
+            } else continue;   // Salework không gắn cờ: saleworkItems tra trang "Yêu cầu hoàn" rồi mới ghi
             if (after.every((n, i) => n === before[i]) && p.isPartialReturn === partial) continue;
             p.items.forEach((i, k) => { i.returnedQty = after[k]!; });
             p.isPartialReturn = partial;
@@ -693,6 +766,7 @@ export class ShopDO extends DurableObject<Env> {
         return json({ ok: true, ...rest, count: requests.length, list: requests }); }
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
+    if (b.items === true) return json(await this.saleworkItems(b.run !== true, typeof b.after === "string" ? b.after : ""));
     if (b.shopee === true || b.cancelled === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true, b.cancelled === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }

@@ -79,6 +79,9 @@ public enum CloudRowMapper {
         // hoàn một phần: tên các sản phẩm ĐÃ HOÀN, chỉ khi có cả hoàn lẫn không hoàn
         let returned = items.filter { $0.returnedQty > 0 }.map { clip($0.product, 70) }.filter { !$0.isEmpty }
         if !returned.isEmpty && returned.count < items.count { row.rn = join(returned, 160) }
+        if items.contains(where: { $0.returnedQty > 0 }) {
+            if items.contains(where: { $0.returnedQty < max(1, $0.qty) }) { row.ri = items.map { String(max(0, $0.returnedQty)) }.joined(separator: ",") }
+        } else if p.isPartialReturn { row.ri = "?" }
 
         var lv = 0
         if pending, let a = arrived {

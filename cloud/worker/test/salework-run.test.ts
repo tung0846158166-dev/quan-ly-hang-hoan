@@ -181,9 +181,49 @@ describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
     await cron();
     expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
     orders = [order(1, two)];            // khách đổi thành trả cả đơn
-    await cron();
+    requests = [req(1, "Quần giả", "Be, M"), req(1, "Áo giả", "Đen, L")];
+    await cron(); await rounds();
     expect(await mine(1)).toMatchObject({ isPartialReturn: false });
     expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([1, 1]);
+  });
+
+  const rounds = () => inDo(async (i, st) => { let n = 0; while (await st.storage.getAlarm() !== null && n < 10) { await st.storage.deleteAlarm(); await i.alarm(); n++; } return n; });
+  const qty = async (n: number) => (await mine(n)).items.map((i: any) => i.returnedQty);
+
+  it("tra MỌI đơn từ 2 món còn chờ, kể cả đơn Salework không gắn cờ và đơn không còn trong danh sách: trả 1 ghi 1, trả 2 ghi 2", async () => {
+    const wait = { ...two, delivery: { id: "840000009001", logistic: "J&T" } };   // chưa có mã vận đơn hoàn: chưa có số trả
+    orders = [order(1, wait), order(2, { ...wait, delivery: { id: "840000009002", logistic: "J&T" } }), order(3, { ...wait, delivery: { id: "840000009003", logistic: "J&T" } }), order(4)];
+    await cron();
+    expect([await qty(1), await qty(2), await qty(3)]).toEqual([[0, 0], [0, 0], [0, 0]]);
+    orders = [order(4)];                 // đơn 1, 2, 3 quá 25 ngày, Salework không liệt kê nữa
+    requests = [req(1, "Quần giả", "Be, M"), req(2, "Quần giả", "Be, M"), req(2, "Áo giả", "Đen, L")];
+    const dry = await call("POST", "/admin/salework", { items: true });
+    expect(dry.data).toMatchObject({ ok: true, dry: true, checked: 3, fixed: 2, none: [code(3)], next: "" });
+    expect(await qty(1)).toEqual([0, 0]);
+    await cron(); await rounds();
+    expect([await qty(1), await qty(2), await qty(3)]).toEqual([[0, 1], [1, 1], [0, 0]]);   // không có yêu cầu: để nguyên, không đoán
+    expect((await call("GET", "/salework")).data).toMatchObject({ items: { ok: true, checked: 3, fixed: 2, fails: 0 } });
+    const rev = (await call("GET", "/sync?since=0")).data.rev;
+    await cron(); await rounds();
+    expect((await call("GET", "/sync?since=" + rev)).data.changes).toEqual([]);
+    requests = [];                       // Salework lỗi: giữ nguyên, hỏng 2 lượt liền mới báo một lần
+    await cron(); await rounds();
+    expect(await digests()).toEqual([]);
+    await cron(); await rounds(); await cron(); await rounds();
+    expect(await digests()).toHaveLength(1);
+    expect(await qty(1)).toEqual([0, 1]);
+  });
+
+  it("nhiều đơn thì chia đợt, đợt nào cũng dưới 50 lần gọi ra ngoài; tra đủ hết rồi thôi", async () => {
+    orders = Array.from({ length: 30 }, (_, i) => order(i + 1, { ...two, delivery: { id: `8400000${90000 + i}`, logistic: "J&T" } }));
+    requests = orders.map((_, i) => req(i + 1, "Quần giả", "Be, M"));
+    await cron();
+    const real = globalThis.fetch; let calls = 0; const most: number[] = [];
+    vi.stubGlobal("fetch", (u: any, i: any) => { calls++; return (real as any)(u, i); });
+    await inDo(async (i, st) => { while (await st.storage.getAlarm() !== null) { calls = 0; await st.storage.deleteAlarm(); await i.alarm(); most.push(calls); } });
+    expect(Math.max(...most)).toBeLessThan(45);
+    expect((await parcels()).every((p) => p.items.map((x: any) => x.returnedQty).join() === "0,1")).toBe(true);
+    expect((await call("GET", "/salework")).data.items).toMatchObject({ checked: 30, fixed: 30 });
   });
 
   it("kiện đã nhận không bị đụng; chạy khô không ghi", async () => {
@@ -252,6 +292,7 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     expect(await fire()).toBe(true);
     expect(await status()).toMatchObject({ ...before, a: "Không cần nhận" });
     expect((await call("GET", "/salework")).data).toMatchObject({ ok: true, cancelled: { ok: true, closed: 1, fails: 0 } });
+    expect(await fire()).toBe(true);    // phần tra món trả của đơn TikTok
     expect(await fire()).toBe(false);   // xong thì không hẹn thêm
     cancels = [sp("2612280000BBBB", { fulfillment_flag: undefined })];
     await cron(); await fire();

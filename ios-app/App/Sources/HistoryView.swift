@@ -421,10 +421,9 @@ struct HistoryView: View {
     /// "Tên sản phẩm · màu · size" của đơn khớp với lượt quét; nil nếu chưa khớp đơn hoặc đơn chưa có tên sản phẩm.
     private func productText(for it: ScanItem) -> String? {
         guard let r = store.orderRow(forScan: it) else { return nil }
-        let name = r.n.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return nil }
-        let rest = [r.co, r.sz].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        return ([name] + rest).joined(separator: " · ")
+        // 29/12/2026: chỉ món khách trả, kèm số cái (mua 2 trả 1 thì ghi "Hoàn 1 cái")
+        let text = ProductMetrics.scanText(r)
+        return text.isEmpty ? nil : text
     }
 
     private func row(_ it: ScanItem, isStaleTemp: Bool) -> some View {
@@ -459,7 +458,7 @@ struct HistoryView: View {
                     Text(p)
                         .font(Theme.Typography.micro)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                 }
 
                 HStack(spacing: 5) {

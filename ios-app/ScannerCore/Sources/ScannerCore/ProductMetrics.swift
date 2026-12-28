@@ -321,14 +321,42 @@ public enum ProductMetrics {
         return groupKey(cleaned).isEmpty
     }
 
+    /// Số cái khách trả của từng món, theo đúng thứ tự `names`; nil nếu không có hoặc lệch số món (tên bị cắt).
+    static func returnedCounts(_ row: OrderRow, names: [String]) -> [Int]? {
+        let v = row.ri.split(separator: ",").compactMap { Int($0) }
+        return !v.isEmpty && v.count == names.count && v.contains(where: { $0 > 0 }) ? v : nil
+    }
+
+    /// Món nào được trả. So theo VỊ TRÍ (hai món cùng tên khác màu là hai món); dữ liệu cũ không có số từng món thì so theo tên như trước.
+    static func returnedFlags(_ row: OrderRow, names: [String]) -> [Bool] {
+        if let v = returnedCounts(row, names: names) { return v.map { $0 > 0 } }
+        let raw = splitPipe(row.rn).filter { !$0.isEmpty }
+        if raw.isEmpty { return names.map { _ in true } }
+        let keys = Set(raw.map { groupKey($0) }.filter { !$0.isEmpty })
+        return names.map { keys.contains(groupKey($0)) }
+    }
+
+    /// Dòng sản phẩm của một lượt quét: chỉ món khách TRẢ, có số cái ở đầu khi khác 1 cái / hoàn một phần. Rỗng nếu đơn chưa có tên sản phẩm.
+    public static func scanText(_ row: OrderRow) -> String {
+        let lines = productLines(for: row)
+        guard !lines.isEmpty else { return "" }
+        let names = splitPipe(row.n).filter { !$0.isEmpty }
+        func text(_ l: OrderProductLine) -> String { [l.name, l.color, l.size].filter { !$0.isEmpty }.joined(separator: " · ") }
+        let returned = lines.filter { $0.isReturned }
+        let body = returned.map(text).joined(separator: " | ")
+        if row.ri == "?" { return "Chưa rõ trả món nào (kiện có \(max(1, row.q)) cái): " + body }
+        if let v = returnedCounts(row, names: names) { return "Hoàn \(v.reduce(0, +)) cái: " + body }
+        if returned.count < lines.count { return "Hoàn \(returned.count) cái: " + body }
+        return row.q > 1 ? "\(row.q) cái: " + body : body
+    }
+
     /// Tách các dòng sản phẩm của một `OrderRow` kèm màu/size song song (nếu số phần tử khớp) và cờ hoàn một phần.
     public static func productLines(for row: OrderRow) -> [OrderProductLine] {
         let names = splitPipe(row.n).filter { !$0.isEmpty }
         guard !names.isEmpty else { return [] }
 
-        let returnedRaw = splitPipe(row.rn).filter { !$0.isEmpty }
-        let isPartial = !returnedRaw.isEmpty
-        let returnedKeys = Set(returnedRaw.map { groupKey($0) }.filter { !$0.isEmpty })
+        let isPartial = splitPipe(row.rn).contains { !$0.isEmpty }
+        let flags = returnedFlags(row, names: names)
 
         let colors = splitPipe(row.co)
         let sizes = splitPipe(row.sz)
@@ -338,14 +366,13 @@ public enum ProductMetrics {
         return names.enumerated().map { idx, name in
             let color = colorsAligned ? colors[idx] : ""
             let size = sizesAligned ? sizes[idx] : ""
-            let returned = !isPartial || returnedKeys.contains(groupKey(name))
             return OrderProductLine(
                 id: idx,
                 name: name,
                 color: color,
                 size: size,
                 isPartialContext: isPartial,
-                isReturned: returned
+                isReturned: flags[idx]
             )
         }
     }
@@ -546,9 +573,7 @@ public enum ProductMetrics {
                 continue
             }
 
-            let returnedRaw = splitPipe(row.rn).filter { !$0.isEmpty }
-            let isPartial = !returnedRaw.isEmpty
-            let returnedKeys = Set(returnedRaw.map { groupKey($0) }.filter { !$0.isEmpty })
+            let flags = returnedFlags(row, names: names)
 
             let colors = splitPipe(row.co)
             let sizes = splitPipe(row.sz)
@@ -564,10 +589,7 @@ public enum ProductMetrics {
             var countedOrder = false
 
             for (idx, rawName) in names.enumerated() {
-                if isPartial {
-                    let rawKey = groupKey(rawName)
-                    if !returnedKeys.contains(rawKey) { continue }
-                }
+                if !flags[idx] { continue }
 
                 let color = colorsAligned ? colors[idx] : ""
                 let size = sizesAligned ? sizes[idx] : ""
@@ -633,12 +655,10 @@ public enum ProductMetrics {
         return rows.filter { row in
             let names = splitPipe(row.n).filter { !$0.isEmpty }
             guard !names.isEmpty else { return false }
-            let returnedRaw = splitPipe(row.rn).filter { !$0.isEmpty }
-            let isPartial = !returnedRaw.isEmpty
-            let returnedKeys = Set(returnedRaw.map { groupKey($0) }.filter { !$0.isEmpty })
+            let flags = returnedFlags(row, names: names)
 
-            for rawName in names {
-                if isPartial && !returnedKeys.contains(groupKey(rawName)) { continue }
+            for (idx, rawName) in names.enumerated() {
+                if !flags[idx] { continue }
                 let mergedName = stripPremium(rawName)
                 if isUnknownProduct(mergedName) { continue }
                 let k = families.key(mergedName)

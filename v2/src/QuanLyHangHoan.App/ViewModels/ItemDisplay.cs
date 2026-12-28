@@ -50,6 +50,28 @@ public static class ItemDisplay
         return isPartialFlag ? "Hoàn một phần" : "";
     }
 
+    /// <summary>
+    /// Màn quét nhận hàng (29/12/2026, cùng câu với điện thoại): chỉ liệt kê món khách TRẢ và nói rõ tổng số cái,
+    /// để mua 2 trả 1 hiện 1, trả cả 2 hiện 2. Sàn không ghi số trả thì nói đó là số trong kiện, không đoán.
+    /// </summary>
+    public static string ScanText(IReadOnlyList<OrderItem> items, bool isPartialFlag)
+    {
+        if (items.Count == 0) return "(Chưa có thông tin sản phẩm)";
+        var known = items.Any(i => i.ReturnedQty > 0);
+        var lines = (known ? items.Where(i => i.ReturnedQty > 0) : items)
+            .Select(i => (Item: i, Qty: known ? i.ReturnedQty : Math.Max(1, i.Qty))).ToList();
+        var total = lines.Sum(l => l.Qty);
+        var head = known ? $"Hoàn về {total} sản phẩm"
+            : isPartialFlag ? $"Hoàn một phần, chưa rõ món nào · kiện có {total} sản phẩm"
+            : $"Trong kiện {total} sản phẩm";
+        return head + ": " + string.Join(" | ", lines.Select(l =>
+        {
+            var variant = string.Join(" ", new[] { l.Item.Color, l.Item.Size }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            var name = string.IsNullOrWhiteSpace(l.Item.Product) ? "(chưa rõ sản phẩm)" : l.Item.Product;
+            return variant.Length == 0 ? $"{name} x{l.Qty}" : $"{name} ({variant}) x{l.Qty}";
+        }));
+    }
+
     /// <summary>Mỗi sản phẩm một dòng (cho tooltip).</summary>
     public static string Tooltip(IReadOnlyList<OrderItem> items, bool isPartialFlag)
     {

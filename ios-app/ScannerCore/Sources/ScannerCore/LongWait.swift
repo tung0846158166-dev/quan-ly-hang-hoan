@@ -46,6 +46,8 @@ public struct CloudShelved: Equatable {
 
     /// Số cái quay về: hoàn một phần thì chỉ đếm các sản phẩm đã hoàn.
     static func units(_ r: OrderRow) -> Int {
+        let each = r.ri.split(separator: ",").compactMap { Int($0) }.reduce(0, +)
+        if each > 0 { return each }
         let returned = r.rn.components(separatedBy: " | ").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.count
         return max(1, returned > 0 ? min(returned, r.q) : r.q)
     }

@@ -110,7 +110,7 @@ struct ScanDetailView: View {
                                             .font(Theme.Typography.code)
                                             .foregroundColor(.primary)
                                         if !row.n.isEmpty {
-                                            Text(row.n)
+                                            Text(ProductMetrics.scanText(row))
                                                 .font(.caption)
                                                 .foregroundStyle(.secondary)
                                                 .lineLimit(2)
@@ -127,10 +127,8 @@ struct ScanDetailView: View {
 
                     if attachedRow == nil, case .unique(let r) = match {
                         Section("Thông tin đơn (từ máy tính)") {
-                            LabeledContent("Sản phẩm", value: r.n.isEmpty ? "—" : r.n)
-                            let cs = [r.co, r.sz].filter { !$0.isEmpty }.joined(separator: " / ")
-                            LabeledContent("Màu / Size", value: cs.isEmpty ? "—" : cs)
-                            LabeledContent("Số lượng", value: "\(r.q)")
+                            let products = ProductMetrics.scanText(r)
+                            LabeledContent("Hàng hoàn", value: products.isEmpty ? "— · \(max(1, r.q)) cái" : products)
                             LabeledContent("Còn lại", value: Deadline.text(due: r.due, now: Int(Date().timeIntervalSince1970 * 1000)))
                             Button("Mở chi tiết đơn") {
                                 Haptics.tap()

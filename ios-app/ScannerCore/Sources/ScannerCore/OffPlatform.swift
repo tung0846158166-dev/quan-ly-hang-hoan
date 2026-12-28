@@ -209,12 +209,11 @@ extension ProductMetrics {
         if row.st == "Không cần nhận" { return [] }   // hủy trước khi giao: không có hàng về (28/11/2026)
         let names = splitPipe(row.n).filter { !$0.isEmpty }
         if names.isEmpty { return [] }
-        let returnedRaw = splitPipe(row.rn).filter { !$0.isEmpty }
-        let returnedKeys = Set(returnedRaw.map { groupKey($0) }.filter { !$0.isEmpty })
+        let flags = returnedFlags(row, names: names)
         let unitsPer = names.count == 1 ? (row.q > 0 ? row.q : 1) : 1
         var out: [(key: String, name: String, units: Int)] = []
-        for raw in names {
-            if !returnedRaw.isEmpty && !returnedKeys.contains(groupKey(raw)) { continue }
+        for (idx, raw) in names.enumerated() {
+            if !flags[idx] { continue }
             let name = stripPremium(raw)
             if isUnknownProduct(name) { continue }
             let key = families?.key(name) ?? groupKey(name)

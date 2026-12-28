@@ -210,7 +210,21 @@ async function findRequests(s: Session, now: number, code: string): Promise<Tikt
   const params = { start: 0, pageSize: PAGE, timestart: new Date(now - 90 * 86_400_000).toISOString(), timeend: new Date(now + 86_400_000).toISOString(),
     search: code, searchType: "phrase", company_id: s.companyId, reverseType: 3 };
   const data = await s.api("orders", "/api/tiktok", { method: "getTiktokReturns", params, token: s.token });
-  return (Array.isArray(data.tiktokReturns) ? data.tiktokReturns : []).map(pickRequest).filter((r) => r.order === code);
+  if (!Array.isArray(data.tiktokReturns)) throw new SaleworkError("orders", "Salework không trả danh sách yêu cầu hoàn.");
+  return data.tiktokReturns.map(pickRequest).filter((r) => r.order === code);
+}
+
+/** Tra yêu cầu hoàn của từng mã đơn (mỗi mã một lần gọi). `failed` = số mã không tra được; hỏng hết thì ném lỗi. */
+export async function fetchRequestsFor(fetcher: Fetch, creds: SaleworkCreds, now: number, codes: readonly string[]): Promise<{ requests: Map<string, TiktokRequest[]>; failed: number }> {
+  const s = await openSession(fetcher, creds, now);
+  const requests = new Map<string, TiktokRequest[]>();
+  let failed = 0, last: SaleworkError | null = null;
+  for (const code of codes) {
+    try { requests.set(code, await findRequests(s, now, code)); }
+    catch (e) { if (!(e instanceof SaleworkError)) throw e; failed++; last = e; if (failed >= 3 && requests.size === 0) break; }
+  }
+  if (last && requests.size === 0) throw last;
+  return { requests, failed };
 }
 
 /**

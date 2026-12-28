@@ -69,4 +69,35 @@ final class ScanProductSummaryTests: XCTestCase {
         XCTAssertEqual(s?.kind, "Đơn hoàn")
         XCTAssertEqual(s?.reason, "")
     }
+
+    // 29/12/2026: mua 2 món CÙNG TÊN khác màu, khách trả 1: mọi màn hình chỉ tính món được trả
+    private func row(_ items: String, partial: Bool = false) -> OrderRow {
+        let json = "{\"id\":\"a1\",\"track\":\"T1\",\"orderId\":\"O1\",\"platform\":\"TikTok\",\"status\":\"Chưa về\",\"isPartialReturn\":\(partial),\"items\":" + items + "}"
+        return CloudRowMapper.row(try! JSONDecoder().decode(CloudParcel.self, from: Data(json.utf8)), now: Date())!
+    }
+
+    func testRowSameNameTwoColorsOnlyReturnedOneCounts() {
+        let r = row(#"[{"product":"RONAN","color":"Nâu","size":"L","qty":1,"returnedQty":0},{"product":"RONAN","color":"Hồng","size":"M","qty":1,"returnedQty":1}]"#, partial: true)
+        XCTAssertEqual(r.ri, "0,1")
+        XCTAssertEqual(ProductMetrics.productLines(for: r).map { $0.isReturned }, [false, true])
+        XCTAssertEqual(ProductMetrics.scanText(r), "Hoàn 1 cái: RONAN · Hồng · M")
+        XCTAssertEqual(ProductMetrics.countedItems(r).count, 1)
+        XCTAssertEqual(RowsCache.decode(RowsCache.encode([r]), now: Date())?.first?.ri, "0,1")
+    }
+
+    func testRowBothReturnedShowsTwo() {
+        let r = row(#"[{"product":"RONAN","color":"Nâu","size":"L","qty":1,"returnedQty":1},{"product":"RONAN","color":"Hồng","size":"M","qty":1,"returnedQty":1}]"#)
+        XCTAssertEqual(r.ri, "")
+        XCTAssertEqual(ProductMetrics.productLines(for: r).map { $0.isReturned }, [true, true])
+        XCTAssertEqual(ProductMetrics.scanText(r), "2 cái: RONAN · Nâu · L | RONAN · Hồng · M")
+    }
+
+    func testRowPartialUnknownAndQuantityPartial() {
+        let unknown = row(#"[{"product":"A","qty":1},{"product":"B","qty":1}]"#, partial: true)
+        XCTAssertEqual(ProductMetrics.scanText(unknown), "Chưa rõ trả món nào (kiện có 2 cái): A | B")
+        let one = row(#"[{"product":"A","color":"Đen","size":"M","qty":3,"returnedQty":1}]"#, partial: true)
+        XCTAssertEqual(ProductMetrics.scanText(one), "Hoàn 1 cái: A · Đen · M")
+        let single = row(#"[{"product":"A","qty":1,"returnedQty":1}]"#)
+        XCTAssertEqual(ProductMetrics.scanText(single), "A")
+    }
 }

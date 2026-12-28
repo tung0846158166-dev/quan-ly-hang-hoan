@@ -305,17 +305,7 @@ public sealed partial class ScanReceiveViewModel : ObservableObject
         ResultPlatform = string.IsNullOrWhiteSpace(order.Platform) ? "-" : order.Platform;
         ResultOrderType = string.IsNullOrWhiteSpace(order.OrderType) ? "-" : order.OrderType;
         ResultRecvDate = string.IsNullOrWhiteSpace(order.RecvDate) ? "-" : order.RecvDate;
-        ResultItemsText = order.Items.Count > 0
-            ? string.Join(" | ", order.Items.Select(FormatItem))
-            : "(Chưa có thông tin sản phẩm)";
-    }
-
-    private static string FormatItem(OrderItem item)
-    {
-        var variant = string.Join(" ", new[] { item.Color, item.Size }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        return string.IsNullOrWhiteSpace(variant)
-            ? $"{item.Product} x{item.Qty}"
-            : $"{item.Product} ({variant}) x{item.Qty}";
+        ResultItemsText = ItemDisplay.ScanText(order.Items, order.IsPartialReturn);
     }
 }
 

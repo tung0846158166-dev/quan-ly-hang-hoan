@@ -222,6 +222,8 @@ describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
     const dry = await call("POST", "/admin/salework", { items: true });
     expect(dry.data).toMatchObject({ dry: true, fixed: 1, split: [{ order: code(1), track: B, qty: [1, 0] }] });
     expect(await parcels()).toHaveLength(1);
+    const told = await inDo(async (i) => { let n = 0; const old = i.broadcast; i.broadcast = () => { n++; }; await i.saleworkItems(false, ""); i.broadcast = old; return n; });
+    expect(told).toBe(1);                // có đổi thì báo máy tính, điện thoại tải lại ngay
     await cron(); await rounds();
     const row = async (t: string) => (await parcels()).find((p) => p.returnTrack === t);
     expect((await row(A)).items.map((i: any) => i.returnedQty)).toEqual([0, 1]);

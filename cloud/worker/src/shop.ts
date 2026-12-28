@@ -635,6 +635,7 @@ export class ShopDO extends DurableObject<Env> {
           if (dry) throw new DryRun();
         });
       } catch (e) { if (!(e instanceof DryRun)) throw e; }
+      if (!dry && changes.length + split.length > 0) this.broadcast();
       return { ok: true, dry, ms: Date.now() - t0, total: all.length, checked: got.requests.size, fixed: changes.length, failed: got.failed, none, unsure, split, next, ...(dry ? { changes } : {}) };
     } catch (e) {
       if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message, refused: e.refused };

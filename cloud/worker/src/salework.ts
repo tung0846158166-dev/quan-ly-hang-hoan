@@ -164,7 +164,7 @@ async function openSession(fetcher: Fetch, creds: SaleworkCreds, now: number): P
 }
 
 /** Đọc hết các trang của một bộ lọc trên trang Đơn hoàn (giờ Việt Nam). `complete` = false: còn trang chưa đọc. */
-async function readReturns(s: Session, now: number, days: number, filter: Record<string, unknown>, each: (raw: unknown) => void): Promise<{ pages: number; complete: boolean }> {
+async function readReturns(s: Session, now: number, days: number, filter: Record<string, unknown>, each: (raw: unknown) => void, method: "getOrdersReturn" | "getOrdersCancel" = "getOrdersReturn"): Promise<{ pages: number; complete: boolean }> {
   const vnMidnight = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
   const params = {
     pageSize: PAGE,
@@ -174,7 +174,7 @@ async function readReturns(s: Session, now: number, days: number, filter: Record
   };
   let pages = 0, complete = false;
   while (pages < MAX_PAGES && !complete) {
-    const data = await s.api("orders", "/api/checkpayment", { method: "getOrdersReturn", params: { ...params, start: pages * PAGE }, token: s.token });
+    const data = await s.api("orders", "/api/checkpayment", { method, params: { ...params, start: pages * PAGE }, token: s.token });
     if (!Array.isArray(data.orders)) throw new SaleworkError("orders", "Salework không trả danh sách đơn.");
     pages++;
     data.orders.forEach(each);
@@ -189,6 +189,24 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   const orders: SaleworkOrder[] = [];
   const r = await readReturns(s, now, DAYS, { channel: "Tiktok", returned: "ĐANG CHỜ HOÀN" }, (o) => orders.push(pickOrder(o, (id) => s.shops.get(id) ?? "")));
   return { orders, ...r };
+}
+
+/** Trang "Đơn hủy" kênh Shopee: chỉ mã đơn, kèm số đếm dấu ai giao. Lệnh đọc, không đổi gì trên Salework. */
+export async function fetchShopeeCancelled(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number, states: readonly string[]): Promise<ShopeeDelivered> {
+  const s = await openSession(fetcher, creds, now);
+  const codes = new Set<string>(), flags: Record<string, number> = {};
+  let read = 0, odd = 0, pages = 0, complete = true;
+  for (const state of states) {
+    const r = await readReturns(s, now, days, { channel: "Shopee", inCancelled: state }, (raw) => {
+      const o = obj(raw), code = str(o.code).toUpperCase(), flag = str(o.fulfillment_flag);
+      read++;
+      const k = `${state}|${flag || "(không có dấu)"}`;
+      flags[k] = (flags[k] ?? 0) + 1;
+      if (flag === "fulfilled_by_shopee" && /^[0-9A-Z]{10,20}$/.test(code)) codes.add(code); else odd++;
+    }, "getOrdersCancel");
+    pages += r.pages; complete &&= r.complete;
+  }
+  return { codes: [...codes], read, odd, flags, pages, complete };
 }
 
 export interface ShopeeDelivered { codes: string[]; read: number; odd: number; flags: Record<string, number>; pages: number; complete: boolean }

@@ -2,7 +2,7 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { checkSaleworkOrders, fetchShopeeDelivered, fetchWaitingReturns, SaleworkError } from "./salework";
+import { checkSaleworkOrders, fetchShopeeCancelled, fetchShopeeDelivered, fetchWaitingReturns, SaleworkError } from "./salework";
 import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
@@ -632,6 +632,14 @@ export class ShopDO extends DurableObject<Env> {
   private async saleworkManual(b: Record<string, unknown>): Promise<Response> {
     if (!this.env.SALEWORK_USER || !this.env.SALEWORK_PASS) return fail(503, "not_configured", "Chưa gõ tài khoản Salework vào cloud.");
     if ((this.saleworkState().loginFails ?? 0) > 0 && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
+    if (b.cancelled === true) {   // chỉ đọc để xem trang Đơn hủy có dấu ai giao không
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      const states = (Array.isArray(b.states) ? b.states : []).filter((x): x is string => typeof x === "string").slice(0, 4);
+      try {
+        const g = await fetchShopeeCancelled((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 5)), states);
+        return json({ ok: true, read: g.read, pages: g.pages, complete: g.complete, flags: g.flags, list: g.codes });
+      } catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
+    }
     if (b.shopee === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }

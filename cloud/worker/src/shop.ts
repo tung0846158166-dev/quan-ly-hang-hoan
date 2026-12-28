@@ -1347,7 +1347,7 @@ export class ShopDO extends DurableObject<Env> {
       } catch (e) { if (!(e instanceof DryRun)) throw e; }
       if (r.marked > 0 && !dry) this.broadcast();
       return { ok: true, dry, ms: Date.now() - t0, read: got.read, odd: got.odd, pages: got.pages, complete: got.complete, orders: got.codes.length,
-        found: r.found, closed: r.closed, marked: r.marked, received: r.received, missing: r.missing.length, ...(wantList ? { list: got.codes } : {}) };
+        found: r.found, closed: r.closed, marked: r.marked, received: r.received, missing: r.missing.length, ...(wantList ? { list: got.codes, flags: got.flags } : {}) };
     } catch (e) {
       if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message, refused: e.refused, retry: !e.refused };
       if (isWriteQuotaError(e)) { this.hardStopDay = this.dayKey(); return { ok: false, step: "quota", message: QUOTA_LOCKED }; }

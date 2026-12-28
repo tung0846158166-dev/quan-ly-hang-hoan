@@ -12,10 +12,11 @@ export interface SaleworkOrder {
   code: string; channel: string; state: string; track: string; returnTrack: string; carrier: string; shop: string; reason: string;
   createdAt: string; returnedDate: string; returnSuccess: string; total: number | null; paid: number | null;
   /** Cột "Loại đơn hoàn": Trả hàng hoàn tiền / Trả hàng hoàn tiền - Một phần / Bom hàng. */
-  kind: string;
+  kind: string; partial: boolean;
   items: SaleworkItem[]; swItems: { code: string; qty: number; price: number }[];
 }
-export interface SaleworkResult { orders: SaleworkOrder[]; pages: number; complete: boolean }
+/** `requests`: đơn hoàn MỘT PHẦN -> các yêu cầu hoàn của đơn đó (món khách thật sự trả). Tra không được thì không có khóa. */
+export interface SaleworkResult { orders: SaleworkOrder[]; pages: number; complete: boolean; requests: Record<string, TiktokRequest[]> }
 
 /** Lỗi có tên bước, để biết hỏng ở đâu. `refused` = Salework từ chối tài khoản/mật khẩu: KHÔNG được tự thử lại (tránh khóa tài khoản). */
 export class SaleworkError extends Error {
@@ -25,7 +26,7 @@ export class SaleworkError extends Error {
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const LOGIN = "https://salework.net/login";
 const STOCK = "https://stock.salework.net";
-const PAGE = 100, MAX_PAGES = 20, DAYS = 25, TIMEOUT_MS = 40_000;
+const PAGE = 100, MAX_PAGES = 20, MAX_PARTIAL = 12, DAYS = 25, TIMEOUT_MS = 40_000;
 
 /** Chỉ gửi cookie đăng nhập tới salework.net qua https. */
 function trusted(url: URL): boolean {
@@ -71,6 +72,7 @@ export function pickOrder(raw: unknown, shopName: (id: string) => string): Salew
     createdAt: str(o.createdAt), returnedDate: str(o.returnedDate), returnSuccess: str(o.returnSuccess),
     total: money(o.totalPrice), paid: money(o.paid),
     kind: o.tiktok_return ? (o.partial_return ? "Trả hàng hoàn tiền - Một phần" : "Trả hàng hoàn tiền") : "Bom hàng",
+    partial: !!o.partial_return,
     items: list(obj(o.tiktok).items).map((i) => ({
       name: [str(i.item_name), str(i.model_name)].filter(Boolean).join(" - "), qty: num(i.amount), price: num(i.price),
     })),
@@ -188,10 +190,29 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   const s = await openSession(fetcher, creds, now);
   const orders: SaleworkOrder[] = [];
   const r = await readReturns(s, now, DAYS, { channel: "Tiktok", returned: "ĐANG CHỜ HOÀN" }, (o) => orders.push(pickOrder(o, (id) => s.shops.get(id) ?? "")));
-  return { orders, ...r };
+  // danh sách trên liệt kê MỌI món đã mua; đơn hoàn một phần phải hỏi thêm món nào được trả
+  const requests: Record<string, TiktokRequest[]> = {};
+  for (const o of orders.filter((x) => isPartialOrder(x) && isTikTokCode(x.code)).slice(0, MAX_PARTIAL)) {
+    try { const found = await findRequests(s, now, o.code); if (found.length > 0) requests[o.code] = found; }
+    catch (e) { if (!(e instanceof SaleworkError)) throw e; }   // không tra được: vẫn nạp đơn, lượt sau tra lại
+  }
+  return { orders, ...r, requests };
 }
 
-export interface TiktokRequest { order: string; request: string; status: string; items: { name: string; model: string; sku: string; qty: number }[] }
+export interface TiktokRequest { order: string; request: string; status: string; track: string; items: { name: string; model: string; sku: string; qty: number }[] }
+function pickRequest(raw: unknown): TiktokRequest {
+  const o = obj(raw);
+  return { order: str(o.ordersn), request: str(o.returnsn), status: str(o.status), track: str(o.return_tracking_id),
+    items: list(o.return_item_list).map((i) => ({ name: str(i.item_name), model: str(i.model_name), sku: str(i.sku_id), qty: num(i.amount) })) };
+}
+/** Tra yêu cầu hoàn của ĐÚNG một đơn TikTok (ô tìm kiếm của trang). Chỉ nhận dòng đúng mã đơn. */
+async function findRequests(s: Session, now: number, code: string): Promise<TiktokRequest[]> {
+  const params = { start: 0, pageSize: PAGE, timestart: new Date(now - 90 * 86_400_000).toISOString(), timeend: new Date(now + 86_400_000).toISOString(),
+    search: code, searchType: "phrase", company_id: s.companyId, reverseType: 3 };
+  const data = await s.api("orders", "/api/tiktok", { method: "getTiktokReturns", params, token: s.token });
+  return (Array.isArray(data.tiktokReturns) ? data.tiktokReturns : []).map(pickRequest).filter((r) => r.order === code);
+}
+
 /**
  * Trang Đơn hoàn > YÊU CẦU HOÀN, kênh Tiktok: ĐÚNG các món khách trả (trang "Đang chờ hoàn" thì liệt kê mọi món đã mua). Lệnh đọc.
  * `keys` / `itemKeys`: chỉ TÊN các ô Salework trả, để biết dữ liệu có gì. `waiting`: đếm đơn chờ hoàn theo trạng thái và dấu hoàn một phần.
@@ -214,8 +235,7 @@ export async function fetchTiktokRequests(fetcher: Fetch, creds: SaleworkCreds, 
       const o = obj(raw), items = list(o.return_item_list);
       Object.keys(o).forEach((k) => keys.add(k));
       items.forEach((i) => Object.keys(i).forEach((k) => itemKeys.add(k)));
-      requests.push({ order: str(o.ordersn), request: str(o.returnsn), status: str(o.status),
-        items: items.map((i) => ({ name: str(i.item_name), model: str(i.model_name), sku: str(i.sku_id), qty: num(i.amount) })) });
+      requests.push(pickRequest(o));
     }
     complete = data.tiktokReturns.length < PAGE;
   }
@@ -276,6 +296,10 @@ export function checkSaleworkOrders(r: SaleworkResult): string {
   const odd = r.orders.filter((o) => !isTikTokCode(o.code) || (o.channel && o.channel.toLowerCase() !== "tiktok")).length;
   return odd > 0 ? `Có ${odd}/${r.orders.length} đơn không phải đơn TikTok.` : "";
 }
+
+/** Khách mua từ 2 cái và Salework ghi "Một phần". */
+export const unitsOf = (o: SaleworkOrder): number => o.items.reduce((n, i) => n + i.qty, 0);
+export const isPartialOrder = (o: SaleworkOrder): boolean => o.partial && unitsOf(o) > 1;
 
 /** Mã đơn TikTok là dãy 17-19 chữ số; mã Shopee có chữ và ngắn hơn. */
 export const isTikTokCode = (code: string): boolean => /^\d{17,19}$/.test(code);

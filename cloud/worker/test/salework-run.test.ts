@@ -22,12 +22,12 @@ const order = (n: number, o: object = {}) => ({
   tiktok: { items: [{ item_name: "Áo giả", model_name: "Đen, L", amount: 1, price: 100 }] }, swItems: [{ productCode: "A", amount: 1, price: 90 }], ...o,
 });
 
-let shopee: any[] = [];
+let shopee: any[] = [], requests: any[] = [];
 let orders: any[] = [], mode: "ok" | "down" | "badpass" = "ok", logins = 0;
 const cron = () => worker.scheduled({ cron: "0 3,6,10,15 * * *", scheduledTime: Date.now(), noRetry() {} } as ScheduledController, E);
 
 beforeEach(async () => {
-  shopee = []; orders = [order(1), order(2)]; mode = "ok"; logins = 0;
+  shopee = []; requests = []; orders = [order(1), order(2)]; mode = "ok"; logins = 0;
   await inDo((inst, st) => {
     for (const t of ["import_issues", "import_log", "ai_digest", "return_watch", "devices", "pair_codes", "parcels", "parcel_codes", "ops_done", "audit_log", "scans", "import_state", "quota"]) st.storage.sql.exec(`DELETE FROM ${t}`);
     st.storage.sql.exec("DELETE FROM meta WHERE k <> 'rev'");
@@ -47,6 +47,7 @@ beforeEach(async () => {
     if (url.endsWith("/api/verify")) return Response.json({ token: "tok" });
     if (url.endsWith("/api/getInitData")) return Response.json({ company_id: "c1", companyInfo: { tiktokShopId: [] } });
     if (url.endsWith("/api/checkpayment")) { const p = JSON.parse(String(init.body)).params; if (p.channel === "Shopee") { expect(p.shopeeFulfilled).toEqual([1]); return Response.json({ orders: shopee.filter((o) => o.returned === p.returned).slice(p.start, p.start + p.pageSize) }); } return Response.json({ orders: orders.slice(p.start, p.start + p.pageSize) }); }
+    if (url.endsWith("/api/tiktok")) { const p = JSON.parse(String(init.body)).params; if (requests.length === 0) return Response.json({ error: "Server busy" }); return Response.json({ tiktokReturns: requests.filter((r) => r.ordersn.includes(p.search)) }); }
     return html("trang");
   });
 });
@@ -141,6 +142,60 @@ describe("cloud tự lấy đơn Salework theo giờ", () => {
     expect((await call("POST", "/admin/salework", { run: true, force: true })).data).toMatchObject({ ok: true, added: 2 });
     await cron();
     expect(logins).toBe(6);   // lượt theo lịch chạy được thì đăng nhập thêm một lần cho phần Shopee
+  });
+});
+
+describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
+  const two = { tiktok: { items: [{ item_name: "Áo giả", model_name: "Đen, L - Premium Cao Cấp", amount: 1, price: 100 }, { item_name: "Quần giả", model_name: "Be, M", amount: 1, price: 50 }] } };
+  const req = (n: number, name: string, model: string, status = "ĐANG GỬI TRẢ HÀNG", o: object = {}) =>
+    ({ ordersn: code(n), returnsn: "R" + n + name, status, customer: { name: "NGUOI MUA GIA" }, return_item_list: [{ item_name: name, model_name: model, amount: 1 }], ...o });
+  const mine = async (n: number) => (await parcels()).find((p) => p.orderId === code(n));
+
+  it("chỉ món khách trả được tính, kể cả khi Salework ghi THẤT THU; bỏ yêu cầu đã hủy; chạy lại không đổi", async () => {
+    orders = [order(1, { ...two, state: "THẤT THU", partial_return: true }), order(2, two)];
+    requests = [req(1, "Quần giả", "Be, M"), req(1, "Áo giả", "Đen, L - Premium Cao Cấp", "HUỶ YÊU CẦU HOÀN")];
+    await cron();
+    const p = await mine(1);
+    expect(p).toMatchObject({ orderType: "THẤT THOÁT", isPartialReturn: true });
+    expect(p.items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
+    expect((await mine(2)).items.map((i: any) => i.returnedQty)).toEqual([1, 1]);   // trả cả đơn: giữ đủ 2
+    expect(JSON.stringify(await parcels())).not.toMatch(/NGUOI MUA/);
+    const rev = await call("GET", "/sync?since=0");
+    await cron();
+    expect((await call("GET", "/sync?since=" + rev.data.rev)).data.changes).toEqual([]);
+    expect((await call("GET", "/salework")).data).toMatchObject({ ok: true, partialOrders: 1, partialFixed: 0, partialUnknown: [] });
+  });
+
+  it("không tra được hoặc món không khớp: báo chưa rõ món nào, không đoán; tra được lượt sau thì sửa", async () => {
+    orders = [order(1, { ...two, partial_return: true })];
+    await cron();
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([0, 0]);
+    expect((await mine(1)).isPartialReturn).toBe(true);
+    requests = [req(1, "Quần giả", "Đỏ, M")];
+    await cron();
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([0, 0]);
+    requests = [req(1, "Quần giả", "Be, M")];
+    await cron();
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
+    requests = [];                       // Salework lỗi: giữ kết quả đã rõ
+    await cron();
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
+    orders = [order(1, two)];            // khách đổi thành trả cả đơn
+    await cron();
+    expect(await mine(1)).toMatchObject({ isPartialReturn: false });
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([1, 1]);
+  });
+
+  it("kiện đã nhận không bị đụng; chạy khô không ghi", async () => {
+    orders = [order(1, two)];
+    await cron();
+    orders = [order(1, { ...two, partial_return: true })]; requests = [req(1, "Quần giả", "Be, M")];
+    const dry = await call("POST", "/admin/salework", { list: true });
+    expect(dry.data).toMatchObject({ dry: true, partialFixed: 1, partialChanges: [{ order: code(1), before: [1, 1], after: [0, 1] }] });
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([1, 1]);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001001" }] }, phone);
+    await cron();
+    expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([1, 1]);
   });
 });
 

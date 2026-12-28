@@ -39,6 +39,7 @@ export function toSheetRows(orders: readonly SaleworkOrder[]): SheetRow[] {
       const sw = o.swItems[i], it = o.items[i], first = i === 0;
       const f = (v: string) => (first ? v : "");
       rows.push({
+        __partial: o.partial && first ? "1" : "",
         "Mã đơn hàng": f(o.code), "Trạng thái": f(o.state), "Ngày tạo đơn": f(vnStamp(o.createdAt)),
         "Mã sản phẩm": sw?.code ?? "", "Số lượng": n2s(sw?.qty), "Giá Salework": n2s(sw?.price),
         "Tên sản phẩm trên sàn": it?.name ?? "", "Số lượng_1": n2s(it?.qty), "Giá sàn TMĐT": n2s(it?.price),
@@ -247,7 +248,7 @@ export function mapSaleworkRows(rows: readonly SheetRow[], year: number): MapRes
 
     const pv = QLHH.parseProductAndVariation(prod, variation, sellerSku);
     const carrier = tiktokCarrier(track) || QLHH.detectCarrierByTrackingCode(track) || get(carrierK).trim() || (track ? "J&T Express" : "Chờ bưu cục tiếp nhận");
-    const partial = (hasRetQty && orderedQty > retQty) || ty.includes("partial") || why.includes("mot phan") || partialKind;
+    const partial = (hasRetQty && orderedQty > retQty) || ty.includes("partial") || why.includes("mot phan") || partialKind || row.__partial === "1";   // THẤT THU + một phần: vẫn là THẤT THOÁT nhưng phải mang cờ một phần
 
     let g = groups.get(gk);
     if (!g) {

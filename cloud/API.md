@@ -121,3 +121,4 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 - `GET /v1/salework`: kết quả lượt gần nhất (`ok`, `at`, `orders`, `added`, `updated`, `step`, `message`).
 - `POST /v1/admin/salework` (chỉ chủ): `{}` = chạy khô, không ghi; `{"run":true}` = nạp thật ngay; `"force":true` = chạy lại sau khi đã sai đăng nhập; `"list":true` (chạy khô) = kèm danh sách kiện.
 - Danh sách thiếu, 0 đơn, hoặc có mã không phải TikTok: không nạp. Lỗi mạng: thử lại sau 5 phút, tối đa 3 lần. Bị từ chối đăng nhập: không thử lại, 3 lượt liền thì ngừng. Lỗi được báo trong mục gợi ý của hai app.
+- Đơn Shopee do Shopee giao: chạy ngay sau mỗi lượt TikTok thành công, đọc đơn chờ hoàn 60 ngày, đơn có `fulfillment_flag = fulfilled_by_shopee` mà còn chờ thì thành "Không cần nhận". Gọi tay: `{"shopee":true}` = chạy khô, thêm `"run":true` = ghi thật, `"all":true` = đọc cả đơn đã hoàn kho, `"days"` tối đa 90. Kết quả ở `GET /v1/salework`, mục `shopee`.

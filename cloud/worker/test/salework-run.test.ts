@@ -140,7 +140,7 @@ describe("cloud tự lấy đơn Salework theo giờ", () => {
     expect((await call("POST", "/admin/salework", { run: true })).status).toBe(409);
     expect((await call("POST", "/admin/salework", { run: true, force: true })).data).toMatchObject({ ok: true, added: 2 });
     await cron();
-    expect(logins).toBe(5);
+    expect(logins).toBe(6);   // lượt theo lịch chạy được thì đăng nhập thêm một lần cho phần Shopee
   });
 });
 
@@ -158,12 +158,28 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     const before = await status();
     expect(before.b).toBe("Hàng đã trả");
     shopee = [sp("2612280000AAAA"), sp("2612280000BBBB", { returned: "ĐÃ HOÀN KHO" }), sp("2612280000CCCC", { fulfillment_flag: "fulfilled_by_local_seller" }), sp("2612280000ZZZZ")];
-    const dry = (await call("POST", "/admin/salework", { shopee: true })).data;
+    const dry = (await call("POST", "/admin/salework", { shopee: true, all: true })).data;
     expect(dry).toMatchObject({ ok: true, dry: true, read: 4, odd: 1, complete: true, orders: 3, found: 2, closed: 1, received: 1, missing: 1 });
     expect(await status()).toEqual(before);
     expect((await call("POST", "/admin/salework", { shopee: true, run: true })).data).toMatchObject({ ok: true, closed: 1 });
     expect(await status()).toEqual({ ...before, a: "Không cần nhận" });
     expect(JSON.stringify(await parcels())).not.toContain("NGUOI MUA");
     expect((await call("POST", "/admin/salework", { shopee: true, run: true })).data).toMatchObject({ closed: 0, marked: 0 });
+  });
+
+  it("theo lịch: tự đánh dấu sau lượt TikTok; Salework bỏ dấu 2 lượt liền thì báo một lần và không sửa đơn", async () => {
+    await SELF.fetch(BASE + "/import", { method: "POST", headers: { "Content-Type": "application/json", "X-Import-Key": "test-import-key" }, body: JSON.stringify({ source: "sheet", signature: "s", parcels: [
+      parcel("a", "2612280000AAAA"), parcel("b", "2612280000BBBB")] }) });
+    shopee = [sp("2612280000AAAA"), sp("2612280000BBBB", { fulfillment_flag: "fulfilled_by_local_seller" })];
+    await cron();
+    expect(await status()).toMatchObject({ a: "Không cần nhận", b: "Chưa trả" });
+    expect((await call("GET", "/salework")).data).toMatchObject({ ok: true, shopee: { ok: true, closed: 1, fails: 0 } });
+    shopee = [sp("2612280000BBBB", { fulfillment_flag: undefined })];
+    await cron();
+    expect(await digests()).toEqual([]);
+    await cron(); await cron();
+    expect(await digests()).toHaveLength(1);
+    expect((await digests())[0]!.text).toContain("Đơn TikTok vẫn lấy bình thường");
+    expect((await status()).b).toBe("Chưa trả");
   });
 });

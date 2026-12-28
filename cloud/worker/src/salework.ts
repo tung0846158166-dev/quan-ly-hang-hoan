@@ -194,14 +194,14 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
 export interface ShopeeDelivered { codes: string[]; read: number; odd: number; flags: Record<string, number>; pages: number; complete: boolean }
 /**
  * Đơn hoàn kênh Shopee, bộ lọc "Đơn giao bởi Shopee" (chủ dự án chỉ ra 28/12/2026). Chỉ giữ MÃ ĐƠN.
- * Không tin riêng bộ lọc: từng đơn phải mang dấu fulfillment_flag = "fulfilled_by_shopee"; đơn không mang dấu thì đếm vào `odd` và bỏ.
+ * Salework không áp bộ lọc này khi gọi từ cloud (trả cả đơn shop tự giao), nên từng đơn phải mang dấu fulfillment_flag = "fulfilled_by_shopee"; đơn không mang dấu thì đếm vào `odd` và bỏ.
  */
-export async function fetchShopeeDelivered(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number): Promise<ShopeeDelivered> {
+export async function fetchShopeeDelivered(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number, states: readonly string[] = ["ĐANG CHỜ HOÀN"]): Promise<ShopeeDelivered> {
   const s = await openSession(fetcher, creds, now);
   const codes = new Set<string>();
   let read = 0, odd = 0, pages = 0, complete = true;
   const flags: Record<string, number> = {};   // đếm để đối chiếu khi Salework đổi cách ghi dấu
-  for (const returned of ["ĐANG CHỜ HOÀN", "ĐÃ HOÀN KHO"]) {
+  for (const returned of states) {
     const r = await readReturns(s, now, days, { channel: "Shopee", returned, shopeeFulfilled: [1] }, (raw) => {
       const o = obj(raw), code = str(o.code).toUpperCase();
       read++;

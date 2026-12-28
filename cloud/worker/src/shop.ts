@@ -194,7 +194,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/import/mapped") return this.importMapped(await this.body(req), dev);
     if (m === "GET" && path === "/ai/digests") return this.listDigests(url);
     if (m === "POST" && path === "/admin/ai-digest") { this.requireOwner(dev); return json(await this.runDigest()); }
-    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null") });
+    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
@@ -549,22 +549,33 @@ export class ShopDO extends DurableObject<Env> {
   /** Hẹn giờ thử lại (chỉ dùng cho Salework). */
   async alarm(): Promise<void> {
     const next = this.saleworkState().retry ?? 0;
-    if (next > 1 && (await this.saleworkAttempt(next)).ok) await this.saleworkShopeeTurn();
+    if (next > 1) { if ((await this.saleworkAttempt(next)).ok) await this.saleworkShopeeTurn(); return; }
+    if (this.meta("salework_cancel_due") !== "1") return;
+    this.setMeta("salework_cancel_due", "0");
+    await this.saleworkShopeeStep("cancelled");
+  }
+
+  /** Phần đơn hoàn làm ngay, phần đơn hủy hẹn 1 phút sau: mỗi lượt gọi chỉ được ra ngoài 50 lần. */
+  private async saleworkShopeeTurn(): Promise<void> {
+    await this.saleworkShopeeStep("returns");
+    this.setMeta("salework_cancel_due", "1");
+    await this.ctx.storage.setAlarm(Date.now() + 60_000);
   }
 
   /** Sau mỗi lượt TikTok: đánh dấu đơn Shopee do Shopee giao. Hỏng một lượt thì lượt sau tự bù; hỏng 2 lượt liền mới báo. */
-  private async saleworkShopeeTurn(): Promise<void> {
+  private async saleworkShopeeStep(kind: "returns" | "cancelled"): Promise<void> {
+    const key = kind === "cancelled" ? "salework_cancelled" : "salework_shopee";
     let fails = 0;
-    try { fails = Number((JSON.parse(this.meta("salework_shopee") ?? "{}") as { fails?: number }).fails) || 0; } catch { /* coi như chưa hỏng */ }
+    try { fails = Number((JSON.parse(this.meta(key) ?? "{}") as { fails?: number }).fails) || 0; } catch { /* coi như chưa hỏng */ }
     let r: SaleworkOutcome;
-    try { r = await this.saleworkShopee(false, SHOPEE_DAYS); }
+    try { r = await this.saleworkShopee(false, SHOPEE_DAYS, false, false, kind === "cancelled"); }
     catch (e) { console.error("salework shopee", e); r = { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được." }; }
     fails = r.ok ? 0 : fails + 1;
-    this.setMeta("salework_shopee", JSON.stringify({ ...r, at: Date.now(), fails }));
+    this.setMeta(key, JSON.stringify({ ...r, at: Date.now(), fails }));
     if (fails !== 2) return;
     const now = Date.now();
     this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
-      `⚠ Hai lượt liền cloud chưa kiểm tra được đơn Shopee do Shopee giao trên Salework: ${r.message ?? ""} Đơn loại này có thể vẫn ghi chờ nhận. Đơn TikTok vẫn lấy bình thường.`);
+      `⚠ Hai lượt liền cloud chưa kiểm tra được ${kind === "cancelled" ? "đơn hủy Shopee" : "đơn hoàn Shopee"} do Shopee giao trên Salework: ${r.message ?? ""} Đơn loại này có thể vẫn ghi chờ nhận. Đơn TikTok vẫn lấy bình thường.`);
     this.broadcast();
   }
 
@@ -676,21 +687,13 @@ export class ShopDO extends DurableObject<Env> {
   private async saleworkManual(b: Record<string, unknown>): Promise<Response> {
     if (!this.env.SALEWORK_USER || !this.env.SALEWORK_PASS) return fail(503, "not_configured", "Chưa gõ tài khoản Salework vào cloud.");
     if ((this.saleworkState().loginFails ?? 0) > 0 && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
-    if (b.cancelled === true) {   // chỉ đọc để xem trang Đơn hủy có dấu ai giao không
-      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
-      const states = (Array.isArray(b.states) ? b.states : []).filter((x): x is string => typeof x === "string").slice(0, 4);
-      try {
-        const g = await fetchShopeeCancelled((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 5)), states);
-        return json({ ok: true, read: g.read, pages: g.pages, complete: g.complete, flags: g.flags, list: g.codes });
-      } catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
-    }
     if (b.requests === true) {   // chỉ đọc: khách TikTok trả đúng những món nào
       const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
       try { const { requests, ...rest } = await fetchTiktokRequests((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 30)), true);
         return json({ ok: true, ...rest, count: requests.length, list: requests }); }
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
-    if (b.shopee === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true));
+    if (b.shopee === true || b.cancelled === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true, b.cancelled === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }
 
@@ -1405,13 +1408,14 @@ export class ShopDO extends DurableObject<Env> {
   }
 
   /** Đọc "Đơn giao bởi Shopee" trên Salework rồi đánh dấu. dry = chỉ tính, không ghi. */
-  private async saleworkShopee(dry: boolean, days: number, wantList = false, all = false): Promise<SaleworkOutcome> {
+  private async saleworkShopee(dry: boolean, days: number, wantList = false, all = false, cancelled = false): Promise<SaleworkOutcome> {
     if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
     this.saleworkBusy = true;
     const t0 = Date.now();
     try {
       const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
-      const got = await fetchShopeeDelivered((u, i) => fetch(u, i), { company, user, pass }, t0, days, all ? ["ĐANG CHỜ HOÀN", "ĐÃ HOÀN KHO"] : undefined);
+      const got = cancelled ? await fetchShopeeCancelled((u, i) => fetch(u, i), { company, user, pass }, t0, days, ["XÁC NHẬN HỦY"])
+        : await fetchShopeeDelivered((u, i) => fetch(u, i), { company, user, pass }, t0, days, all ? ["ĐANG CHỜ HOÀN", "ĐÃ HOÀN KHO"] : undefined);
       // không đơn nào mang một trong hai dấu quen thuộc: Salework đã đổi cách ghi, phải báo chứ không lặng lẽ thôi đánh dấu
       if (got.read > 0 && !Object.keys(got.flags).some((k) => k.includes("|fulfilled_by_"))) return { ok: false, step: "check", message: "Đơn Shopee trên Salework không còn ghi do ai giao." };
       let r = { closed: 0, marked: 0, found: 0, received: 0, missing: [] as string[] };

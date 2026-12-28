@@ -124,3 +124,5 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 - Đơn Shopee do Shopee giao: chạy ngay sau mỗi lượt TikTok thành công, đọc đơn chờ hoàn 60 ngày, đơn có `fulfillment_flag = fulfilled_by_shopee` mà còn chờ thì thành "Không cần nhận". Gọi tay: `{"shopee":true}` = chạy khô, thêm `"run":true` = ghi thật, `"all":true` = đọc cả đơn đã hoàn kho, `"days"` tối đa 90. Kết quả ở `GET /v1/salework`, mục `shopee`.
 
 Đơn TikTok hoàn một phần: mỗi lượt lấy đơn, cloud tra trang "Yêu cầu hoàn" của Salework theo từng mã đơn (tối đa 12) và ghi `returnedQty` đúng món khách trả; không khớp chắc chắn thì để 0 và giữ cờ `isPartialReturn`. Kết quả có `partialOrders`, `partialFixed`, `partialUnknown`. `{"requests":true,"days":N}`: chỉ đọc danh sách yêu cầu hoàn.
+
+Đơn hủy Shopee do Shopee giao: 1 phút sau phần đơn hoàn, cloud đọc trang Đơn hủy ("XÁC NHẬN HỦY", 60 ngày) và đánh dấu như đơn hoàn; kết quả ở `GET /salework` > `cancelled`. Chạy tay: `{"cancelled":true}` = chạy khô, thêm `"run":true` = ghi thật.

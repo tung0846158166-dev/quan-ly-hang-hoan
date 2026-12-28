@@ -22,12 +22,12 @@ const order = (n: number, o: object = {}) => ({
   tiktok: { items: [{ item_name: "Áo giả", model_name: "Đen, L", amount: 1, price: 100 }] }, swItems: [{ productCode: "A", amount: 1, price: 90 }], ...o,
 });
 
-let shopee: any[] = [], requests: any[] = [];
+let shopee: any[] = [], requests: any[] = [], cancels: any[] = [];
 let orders: any[] = [], mode: "ok" | "down" | "badpass" = "ok", logins = 0;
 const cron = () => worker.scheduled({ cron: "0 3,6,10,15 * * *", scheduledTime: Date.now(), noRetry() {} } as ScheduledController, E);
 
 beforeEach(async () => {
-  shopee = []; requests = []; orders = [order(1), order(2)]; mode = "ok"; logins = 0;
+  shopee = []; requests = []; cancels = []; orders = [order(1), order(2)]; mode = "ok"; logins = 0;
   await inDo((inst, st) => {
     for (const t of ["import_issues", "import_log", "ai_digest", "return_watch", "devices", "pair_codes", "parcels", "parcel_codes", "ops_done", "audit_log", "scans", "import_state", "quota"]) st.storage.sql.exec(`DELETE FROM ${t}`);
     st.storage.sql.exec("DELETE FROM meta WHERE k <> 'rev'");
@@ -46,7 +46,7 @@ beforeEach(async () => {
     }
     if (url.endsWith("/api/verify")) return Response.json({ token: "tok" });
     if (url.endsWith("/api/getInitData")) return Response.json({ company_id: "c1", companyInfo: { tiktokShopId: [] } });
-    if (url.endsWith("/api/checkpayment")) { const p = JSON.parse(String(init.body)).params; if (p.channel === "Shopee") { expect(p.shopeeFulfilled).toEqual([1]); return Response.json({ orders: shopee.filter((o) => o.returned === p.returned).slice(p.start, p.start + p.pageSize) }); } return Response.json({ orders: orders.slice(p.start, p.start + p.pageSize) }); }
+    if (url.endsWith("/api/checkpayment")) { const p = JSON.parse(String(init.body)).params; if (JSON.parse(String(init.body)).method === "getOrdersCancel") { expect([p.channel, p.inCancelled]).toEqual(["Shopee", "XÁC NHẬN HỦY"]); return Response.json({ orders: cancels.slice(p.start, p.start + p.pageSize) }); } if (p.channel === "Shopee") { expect(p.shopeeFulfilled).toEqual([1]); return Response.json({ orders: shopee.filter((o) => o.returned === p.returned).slice(p.start, p.start + p.pageSize) }); } return Response.json({ orders: orders.slice(p.start, p.start + p.pageSize) }); }
     if (url.endsWith("/api/tiktok")) { const p = JSON.parse(String(init.body)).params; if (requests.length === 0) return Response.json({ error: "Server busy" }); return Response.json({ tiktokReturns: requests.filter((r) => r.ordersn.includes(p.search)) }); }
     return html("trang");
   });
@@ -128,7 +128,7 @@ describe("cloud tự lấy đơn Salework theo giờ", () => {
     mode = "ok";
     await fire();
     expect(await parcels()).toHaveLength(2);
-    expect(await alarmIn()).toBeNull();
+    expect(await alarmIn()).toBe(1);   // không thử lại nữa, chỉ còn hẹn phần đơn hủy Shopee
   });
 
   it("sai mật khẩu: không thử lại, 3 lượt liền thì tự ngừng tới khi chạy lại bằng tay", async () => {
@@ -235,6 +235,30 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     await cron(); await cron();
     expect(await digests()).toHaveLength(1);
     expect((await digests())[0]!.text).toContain("Đơn TikTok vẫn lấy bình thường");
+    expect((await status()).b).toBe("Chưa trả");
+  });
+
+  it("đơn hủy do Shopee giao: chạy khô không ghi; theo lịch chạy riêng sau phần đơn hoàn; hỏng 2 lượt liền mới báo", async () => {
+    await SELF.fetch(BASE + "/import", { method: "POST", headers: { "Content-Type": "application/json", "X-Import-Key": "test-import-key" }, body: JSON.stringify({ source: "sheet", signature: "s", parcels: [
+      parcel("a", "2612280000AAAA", { orderType: "Đơn hủy" }), parcel("b", "2612280000BBBB", { orderType: "Đơn hủy" }), parcel("c", "2612280000CCCC", { orderType: "Đơn hủy" })] }) });
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "SPXVNc" }] }, phone);
+    cancels = [sp("2612280000AAAA"), sp("2612280000BBBB", { fulfillment_flag: "fulfilled_by_local_seller" }), sp("2612280000CCCC")];
+    const before = await status();
+    expect((await call("POST", "/admin/salework", { cancelled: true })).data).toMatchObject({ ok: true, dry: true, read: 3, orders: 2, found: 2, closed: 1, received: 1 });
+    expect(await status()).toEqual(before);
+    const fire = () => inDo(async (i, st) => { const at = await st.storage.getAlarm(); await st.storage.deleteAlarm(); if (at !== null) await i.alarm(); return at !== null; });
+    await cron();
+    expect(await status()).toMatchObject(before);
+    expect(await fire()).toBe(true);
+    expect(await status()).toMatchObject({ ...before, a: "Không cần nhận" });
+    expect((await call("GET", "/salework")).data).toMatchObject({ ok: true, cancelled: { ok: true, closed: 1, fails: 0 } });
+    expect(await fire()).toBe(false);   // xong thì không hẹn thêm
+    cancels = [sp("2612280000BBBB", { fulfillment_flag: undefined })];
+    await cron(); await fire();
+    expect(await digests()).toEqual([]);
+    await cron(); await fire(); await cron(); await fire();
+    expect(await digests()).toHaveLength(1);
+    expect((await digests())[0]!.text).toContain("đơn hủy Shopee");
     expect((await status()).b).toBe("Chưa trả");
   });
 });

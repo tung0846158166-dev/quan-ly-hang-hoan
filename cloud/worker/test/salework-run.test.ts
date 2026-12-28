@@ -244,13 +244,15 @@ describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
     const before = await mine(1);
     requests = [req(1, "Quần giả", "Be, M", "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG", { return_tracking_id: A }), req(1, "Áo giả", "Đen, L", "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG", { return_tracking_id: B }), req(2, "Áo giả", "Đen, L")];
     expect((await call("POST", "/admin/salework", { items: true, run: true })).data).toMatchObject({ checked: 0 });
+    expect((await call("POST", "/admin/salework", { items: true, days: 30, orders: [code(2)] })).data).toMatchObject({ checked: 1, split: [] });
     expect((await call("POST", "/admin/salework", { items: true, run: true, days: 30 })).data).toMatchObject({ checked: 2, fixed: 1, split: [{ track: B }] });
     const [a, b] = [(await parcels()).find((p) => p.returnTrack === A), (await parcels()).find((p) => p.returnTrack === B)];
     expect(a).toMatchObject({ id: before.id, status: before.status, recvDate: before.recvDate });
     expect(a.items.map((i: any) => i.returnedQty)).toEqual([0, 1]);
     expect(b).toMatchObject({ status: "Chưa về", recvDate: "" });
     expect(await qty(2)).toEqual([1, 1]);
-    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "delete", parcelId: b.id }] });
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "delete", id: b.id }] });
+    expect((await parcels()).find((p) => p.id === b.id).isDeleted).toBe(true);
     expect((await call("POST", "/admin/salework", { items: true, run: true, days: 30 })).data).toMatchObject({ fixed: 0, split: [] });
   });
 

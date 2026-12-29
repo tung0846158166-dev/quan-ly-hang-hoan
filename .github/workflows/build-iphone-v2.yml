@@ -26,7 +26,12 @@ env:
 
 jobs:
   build-v2:
-    runs-on: macos-latest   # 29/12/2026: hai nhom macos-15 va macos-15-intel deu het may (ban 169-171)
+    # 29/12/2026: GitHub hay het may Mac (ban 169-171, 174). Xep hang ca ba nhom cung luc, nhom nao dung dat truoc thi phat hanh.
+    strategy:
+      fail-fast: false
+      matrix:
+        may: [macos-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.may }}
     steps:
       - uses: actions/checkout@v4
 
@@ -85,12 +90,18 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: QuetHangHoan-v2-v${{ env.VERSION }}
+          name: QuetHangHoan-v2-v${{ env.VERSION }}-${{ matrix.may }}
           path: ios-app/App/build/*.ipa
 
       # Mỗi lần đẩy nhánh (không phải PR) đăng IPA lên mục Releases dạng "bản thử" để tải thẳng không cần vào Artifacts (zip, buộc đăng nhập).
+      - name: Nhóm máy khác đã phát hành bản này chưa
+        id: truoc
+        run: |
+          ma=$(curl -sIL -o /dev/null -w '%{http_code}' "https://github.com/${{ github.repository }}/releases/download/ios-v2-build-${{ github.run_number }}/QuetHangHoan-v2-v${VERSION}.ipa")
+          echo "co=$([ "$ma" = 200 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
+
       - name: Phát hành
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.truoc.outputs.co != '1'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && format('ios-v2-v{0}', env.VERSION) || format('ios-v2-build-{0}', github.run_number) }}

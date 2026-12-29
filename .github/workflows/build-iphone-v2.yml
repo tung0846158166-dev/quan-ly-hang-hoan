@@ -37,6 +37,7 @@ jobs:
           swift test > core-test.log 2>&1
           status=$?
           tail -80 core-test.log
+          grep -E "^DO-VIDEO" core-test.log | while IFS= read -r line; do echo "::notice::$line"; done
           if [ $status -ne 0 ]; then
             # Mỗi lỗi biên dịch hoặc test lỗi thành một chú thích (annotation) đọc được công khai ở trang chạy, không cần đăng nhập để xem log.
             grep -E "error:|: error|failed \(" core-test.log | sort -u | head -40 | while IFS= read -r line; do

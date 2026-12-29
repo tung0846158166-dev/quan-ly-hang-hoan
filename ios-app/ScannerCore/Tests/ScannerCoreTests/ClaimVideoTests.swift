@@ -13,6 +13,7 @@ final class ClaimVideoTests: XCTestCase {
     }
 
     func testLongerVideosStartAtASmallerSize() {
+        XCTAssertLessThan(Int(ClaimVideo.maxSeconds) * (ClaimVideo.videoBitrate + ClaimVideo.audioBitrate) / 8, ClaimVideo.maxBytes * 9 / 10)
         XCTAssertEqual(ClaimVideo.levels(seconds: 20), [0, 1, 2])
         XCTAssertEqual(ClaimVideo.levels(seconds: 60), [1, 2])
         XCTAssertEqual(ClaimVideo.levels(seconds: 170), [2])

@@ -48,6 +48,11 @@ enum ClaimVideoFile {
         let seconds = try await asset.load(.duration).seconds
         let levels = ClaimVideo.levels(seconds: seconds)
         guard !levels.isEmpty else { throw ClaimVideoError(text: "Video dài quá \(Int(ClaimVideo.maxSeconds / 60)) phút. Cắt ngắn lại rồi chọn.") }
+        let light = FileManager.default.temporaryDirectory.appendingPathComponent("claim-\(UUID().uuidString).mp4")
+        if (try? await ClaimVideoCompressor.compress(source, to: light)) != nil, fits(light) {
+            return ReadyVideo(url: light, cover: await cover(of: light))
+        }
+        try? FileManager.default.removeItem(at: light)
         let presets = [AVAssetExportPreset1280x720, AVAssetExportPreset960x540, AVAssetExportPreset640x480]
         for level in levels {
             guard let session = AVAssetExportSession(asset: asset, presetName: presets[level]) else { continue }
@@ -56,13 +61,17 @@ enum ClaimVideoFile {
             session.outputFileType = .mp4
             session.shouldOptimizeForNetworkUse = true
             await session.export()
-            let size = ((try? FileManager.default.attributesOfItem(atPath: out.path))?[.size] as? NSNumber)?.intValue ?? 0
-            if session.status == .completed, size > 0, size <= ClaimVideo.maxBytes {
+            if session.status == .completed, fits(out) {
                 return ReadyVideo(url: out, cover: await cover(of: out))
             }
             try? FileManager.default.removeItem(at: out)
         }
         throw ClaimVideoError(text: "Không nén được video này. Quay ngắn hơn rồi thử lại.")
+    }
+
+    private static func fits(_ url: URL) -> Bool {
+        let size = ((try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber)?.intValue ?? 0
+        return size > 0 && size <= ClaimVideo.maxBytes
     }
 
     private static func cover(of url: URL) async -> UIImage? {

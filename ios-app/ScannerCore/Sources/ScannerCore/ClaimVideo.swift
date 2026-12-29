@@ -8,11 +8,14 @@ public enum ClaimVideo {
     public static let maxSeconds = 180.0
     public static let recordSeconds = 60.0
     public static let keepDays = 60
+    /// Khoảng 12 MB một phút; video dài nhất (3 phút) vẫn dưới mức cloud nhận.
+    public static let videoBitrate = 1_500_000
+    public static let audioBitrate = 64_000
 
     public static func newId() -> String { prefix + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
     public static func isVideo(_ photoId: String) -> Bool { photoId.hasPrefix(prefix) }
 
-    /// Mức nén thử lần lượt (0 = 720p, 1 = 540p, 2 = 480p): video càng dài càng bắt đầu ở mức nhỏ. Rỗng = dài quá, không nhận.
+    /// Dự phòng khi bộ nén riêng (ClaimVideoCompressor) không chạy được với video này: mức nén có sẵn của iPhone, thử lần lượt (0 = 720p, 1 = 540p, 2 = 480p): video càng dài càng bắt đầu ở mức nhỏ. Rỗng = dài quá, không nhận.
     public static func levels(seconds: Double) -> [Int] {
         guard seconds > 0, seconds <= maxSeconds else { return [] }
         return Array((seconds <= 45 ? 0 : seconds <= 90 ? 1 : 2)...2)

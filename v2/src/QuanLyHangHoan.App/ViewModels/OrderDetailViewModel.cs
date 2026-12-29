@@ -412,6 +412,34 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         CopiedToastText = $"Đã sao chép: {code}";
     }
 
+    /// <summary>Mở cửa sổ chọn sản phẩm (30/12/2026); null = không sửa được ở đây.</summary>
+    public Func<Task>? EditItems { get; init; }
+    public bool CanEditItems => EditItems is not null;
+    public bool ShowItemsGroup => HasItemsGroup || CanEditItems;
+    public string EditItemsText => _order.Items.Count == 0 || _order.Items.Any(i => ItemText.IsPlaceholder(i.Product)) ? "Chọn sản phẩm" : "Sửa sản phẩm";
+    [RelayCommand]
+    public Task EditItemsAsync() => EditItems?.Invoke() ?? Task.CompletedTask;
+
+    public string PackageRoot { get; init; } = ClaimPackage.DefaultRoot;
+    [ObservableProperty] private string _downloadText = "";
+    public bool CanDownloadPhotos => _photoProvider is not null;
+
+    /// <summary>Tải hết ảnh, video của đơn về máy, đơn nào cũng được (không chỉ đơn khiếu nại).</summary>
+    [RelayCommand]
+    public async Task DownloadPhotosAsync()
+    {
+        if (_photoProvider is null) return;
+        DownloadText = "Đang tải…";
+        try
+        {
+            var (folder, photos, videos, failed) = await ClaimPackage.SaveAsync(_photoProvider, _order.Id, _order.OrderId, _order.PhotoId, PackageRoot);
+            DownloadText = photos + videos + failed == 0 ? "Đơn này chưa có ảnh, video nào."
+                : $"Đã tải {photos} ảnh, {videos} video vào {folder}" + (failed > 0 ? $". Còn {failed} tệp chưa tải được." : "");
+            if (photos + videos > 0) OpenFile(folder);
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { DownloadText = "Chưa lưu được: " + e.Message; }
+    }
+
     [RelayCommand]
     public void OpenPhotoViewer()
     {

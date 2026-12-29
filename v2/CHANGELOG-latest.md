@@ -1,5 +1,4 @@
-Bản 2.8.3 — khiếu nại nhanh hơn:
-- Nội dung khiếu nại tự soạn theo mẫu của shop, một đoạn dưới 500 ký tự.
-- Bảng Khiếu nại có nút "Tải + chép": tải hết ảnh, video của đơn về một thư mục, chép sẵn nội dung và mở thư mục ra.
-- Bấm chuột phải vào đơn để thêm video khiếu nại MP4 hoặc MOV (tối đa 40 MB). Cloud giữ video 60 ngày, ảnh giữ mãi.
-- Chi tiết đơn có nút xem video khiếu nại, kể cả video quay từ điện thoại.
+Bản 2.8.4 — chọn sản phẩm ngay trong chi tiết đơn:
+- Chi tiết đơn có nút "Chọn sản phẩm" (hoặc "Sửa sản phẩm"): gõ vài chữ không dấu rồi bấm chọn sản phẩm đã có, hoặc gõ tên mới. Màu, size có sẵn để chọn. Dùng được cho cả đơn ngoài sàn chưa có tên hàng.
+- Chi tiết đơn có nút "Tải về": tải hết ảnh, video của đơn bất kỳ về máy.
+- Tìm bản cập nhật chắc hơn khi GitHub giới hạn số lượt hỏi.

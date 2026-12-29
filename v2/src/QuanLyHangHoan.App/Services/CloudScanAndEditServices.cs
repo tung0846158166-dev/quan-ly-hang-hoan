@@ -145,6 +145,20 @@ public sealed class CloudOrderEditService : IOrderEditService
         return RunAsync(op, cancellationToken);
     }
 
+    public Task<EditResult> SetItemTextAsync(string orderId, int index, ItemText was, ItemText now, CancellationToken cancellationToken = default) =>
+        RunAsync(ItemTextOp(orderId, index, was, now), cancellationToken);
+
+    public static JsonObject ItemTextOp(string orderId, int index, ItemText was, ItemText now)
+    {
+        var n = now.Cleaned();
+        var op = new JsonObject { ["type"] = "setItemInfo", ["id"] = orderId, ["product"] = n.Product, ["color"] = n.Color, ["size"] = n.Size };
+        if (index < 0) return op;
+        op["index"] = index;
+        op["edit"] = true;
+        op["was"] = new JsonObject { ["product"] = was.Product, ["color"] = was.Color, ["size"] = was.Size };
+        return op;
+    }
+
     public Task<EditResult> SetDefectAsync(string orderId, string defect, CancellationToken cancellationToken = default) =>
         RunAsync(new JsonObject { ["type"] = "setDefect", ["id"] = orderId, ["value"] = defect ?? "" }, cancellationToken);
 

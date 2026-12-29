@@ -17,6 +17,8 @@ public static class UpdateService
     public const string ReleasesApi = "https://api.github.com/repos/tung0846158166-dev/quan-ly-hang-hoan/releases?per_page=100";
     /// <summary>Bản phát hành chính thức mới nhất (bản iPhone tự dựng là bản thử nên không lấn mất bản máy tính).</summary>
     public const string LatestApi = "https://api.github.com/repos/tung0846158166-dev/quan-ly-hang-hoan/releases/latest";
+    /// <summary>Trang công khai, tự chuyển tới bản chính thức mới nhất; không tính vào hạn mức 60 lượt hỏi mỗi giờ của API.</summary>
+    public const string LatestPage = "https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/latest";
     public const string TagPrefix = "pc-v2-";
 
     /// <summary>Phiên bản đang chạy; null = bản chạy thử từ mã nguồn (không tự cập nhật).</summary>
@@ -54,6 +56,16 @@ public static class UpdateService
         return best;
     }
 
+    /// <summary>Bản mới suy từ địa chỉ trang ".../releases/tag/pc-v2-x.y.z" (29/12/2026: API hết lượt hỏi thì máy tính không biết có bản mới).</summary>
+    public static AppUpdate? FromLatestPage(Uri? landed, Version current, string editionTag)
+    {
+        const string mark = "/releases/tag/" + TagPrefix;
+        var url = landed?.GetLeftPart(UriPartial.Path) ?? "";
+        var at = url.IndexOf(mark, StringComparison.OrdinalIgnoreCase);
+        if (at < 0 || !Version.TryParse(url[(at + mark.Length)..], out var v) || v <= current) return null;
+        return new AppUpdate(v, $"{url[..at]}/releases/download/{TagPrefix}{v}/QuanLyHangHoan-v2-{v}-{editionTag}-setup.exe", "");
+    }
+
     private static HttpClient NewClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
@@ -68,7 +80,14 @@ public static class UpdateService
         using var http = NewClient();
         AppUpdate? best = null;
         try { best = PickLatest("[" + await http.GetStringAsync(LatestApi, ct) + "]", cur, EditionTag); } catch (HttpRequestException) { }
-        var fromList = PickLatest(await http.GetStringAsync(ReleasesApi, ct), cur, EditionTag);
+        AppUpdate? fromList;
+        try { fromList = PickLatest(await http.GetStringAsync(ReleasesApi, ct), cur, EditionTag); }
+        catch (HttpRequestException)
+        {
+            if (best is not null) return best;
+            using var page = await http.GetAsync(LatestPage, HttpCompletionOption.ResponseHeadersRead, ct);
+            return FromLatestPage(page.RequestMessage?.RequestUri, cur, EditionTag);
+        }
         return fromList is not null && (best is null || fromList.Version > best.Version) ? fromList : best;
     }
 

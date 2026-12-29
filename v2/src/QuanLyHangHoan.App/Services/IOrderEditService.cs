@@ -34,6 +34,10 @@ public interface IOrderEditService
     Task<EditResult> AddComplaintVideoAsync(string orderId, string file, CancellationToken cancellationToken = default) =>
         Task.FromResult(new EditResult(EditKind.Invalid, "Video khiếu nại chỉ lưu được khi kết nối cloud."));
 
+    /// <summary>Sửa tên / màu / size một món (30/12/2026). `index` âm = đơn chưa có món nào. `was` là chữ đang thấy: máy khác vừa sửa thì cloud từ chối. Mặc định: chỉ cloud.</summary>
+    Task<EditResult> SetItemTextAsync(string orderId, int index, ItemText was, ItemText now, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new EditResult(EditKind.Invalid, "Sửa sản phẩm chỉ dùng được khi kết nối cloud."));
+
     /// <summary>Đánh dấu cả đơn hàng BẨN / RÁCH ("" = bỏ) để xuất cho kế toán trừ kho (08/12/2026). Mặc định: chỉ cloud.</summary>
     Task<EditResult> SetDefectAsync(string orderId, string defect, CancellationToken cancellationToken = default) =>
         Task.FromResult(new EditResult(EditKind.Invalid, "Đánh dấu hàng có vấn đề chỉ dùng được khi kết nối cloud."));

@@ -154,7 +154,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             photoViewerService,
             _orderEditService,
             clipboardService,
-            returnOrderProvider.GetCurrentTime);
+            returnOrderProvider.GetCurrentTime,
+            productCatalog: () => Core.Stats.ProductCatalog.Build(_searchActiveOrders.Concat(_searchArchivedOrders)),
+            onItemsSaved: ReloadAllDataAsync);
         _syncController = syncController ?? new FakeSyncController();
         _syncController.Handled += OnSyncHandled;
         _folderWatchController = folderWatchController ?? new FakeFolderWatchController();

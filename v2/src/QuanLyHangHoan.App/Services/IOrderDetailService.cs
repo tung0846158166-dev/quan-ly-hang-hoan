@@ -17,19 +17,25 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
     private readonly IOrderEditService? _orderEditService;
     private readonly IClipboardService? _clipboardService;
     private readonly Func<DateTime> _clock;
+    private readonly Func<Core.Stats.ProductCatalog>? _productCatalog;
+    private readonly Func<Task>? _onItemsSaved;
 
     public WindowsOrderDetailService(
         IPhotoProvider? photoProvider = null,
         IPhotoViewerService? photoViewerService = null,
         IOrderEditService? orderEditService = null,
         IClipboardService? clipboardService = null,
-        Func<DateTime>? clock = null)
+        Func<DateTime>? clock = null,
+        Func<Core.Stats.ProductCatalog>? productCatalog = null,
+        Func<Task>? onItemsSaved = null)
     {
         _photoProvider = photoProvider;
         _photoViewerService = photoViewerService;
         _orderEditService = orderEditService;
         _clipboardService = clipboardService ?? new WindowsClipboardService();
         _clock = clock ?? (() => DateTime.Now);
+        _productCatalog = productCatalog;
+        _onItemsSaved = onItemsSaved;
     }
 
     public void ShowOrderDetail(Order order, DateTime? now = null)
@@ -42,7 +48,10 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
             _photoProvider,
             _photoViewerService,
             _orderEditService,
-            _clipboardService);
+            _clipboardService)
+        {
+            EditItems = _productCatalog is null || _orderEditService is null ? null : () => EditItemsAsync(order, now),
+        };
 
         var owner = Application.Current?.Windows
                         .OfType<Window>()
@@ -64,6 +73,19 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
     }
 
     private OrderDetailWindow? _current;
+
+    /// <summary>Mở cửa sổ chọn sản phẩm; lưu xong thì mở lại chi tiết đơn với tên mới.</summary>
+    private async Task EditItemsAsync(Order order, DateTime? now)
+    {
+        if (_current is not { } detail) return;
+        Core.Stats.ProductCatalog catalog;
+        try { catalog = _productCatalog!(); } catch (InvalidOperationException) { catalog = Core.Stats.ProductCatalog.Empty; }   // danh sách đơn đang nạp lại
+        var vm = new ItemEditViewModel(order, catalog, _orderEditService!);
+        new ItemEditWindow(vm) { Owner = detail }.ShowDialog();
+        if (!vm.AnySaved) return;
+        ShowOrderDetail(order, now);
+        if (_onItemsSaved is not null) await _onItemsSaved();
+    }
 
     private void CloseCurrent()
     {

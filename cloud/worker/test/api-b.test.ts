@@ -677,6 +677,37 @@ describe("khiếu nại (26/11/2026)", () => {
     expect((await SELF.fetch(`${BASE}/photos/kn-test-0001`, { headers: { Authorization: `Bearer ${phoneA}` } })).status).toBe(200);
   }, 30_000);
 
+  it("video khiếu nại (29/12/2026): đơn khiếu nại hoặc có vấn đề mới nhận; app cũ không thấy; giữ 60 ngày, ảnh giữ mãi", async () => {
+    await importParcels([parcel("v1", { photoId: "" }), parcel("v2")]);
+    const put = (pid: string, id: string, mime = "video/mp4", size = 5, extra = "") => SELF.fetch(`${BASE}/photos/${id}?parcelId=${pid}&mime=${mime}&purpose=complaint${extra}`,
+      { method: "PUT", headers: { Authorization: `Bearer ${phoneA}` }, body: new Uint8Array(size).fill(7) });
+    const get2 = (path: string) => SELF.fetch(BASE + path, { headers: { Authorization: `Bearer ${pc}` } });
+    expect((await put("v2", "kn-video-0001")).status).toBe(409);                      // đơn thường
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "setDefect", id: "v1", value: "Rách" }] }, pc);
+    expect((await put("v1", "kn-video-0001", "application/zip")).status).toBe(422);
+    expect((await put("v1", "kn-0009", "video/mp4")).status).toBe(422);          // mã ảnh thường không được mang video
+    expect((await put("v1", "kn-video-0001", "image/jpeg", 3, "&kind=thumb")).status).toBe(409);
+    expect((await put("v1", "kn-video-0001", "video/mp4", 40_000_001)).status).toBe(413);
+    expect((await put("v1", "kn-video-0001", "video/mp4", 2_500_000)).status).toBe(200);   // nặng hơn mức của ảnh vẫn nhận
+    expect((await get2("/photos/kn-video-0001?size=thumb")).status).toBe(404);
+    expect((await put("v1", "kn-video-0001", "image/jpeg", 3, "&kind=thumb")).status).toBe(200);
+    const full = await get2("/photos/kn-video-0001"), thumb = await get2("/photos/kn-video-0001?size=thumb");
+    expect([full.headers.get("Content-Type"), (await full.arrayBuffer()).byteLength]).toEqual(["video/mp4", 2_500_000]);
+    expect([thumb.headers.get("Content-Type"), (await thumb.arrayBuffer()).byteLength]).toEqual(["image/jpeg", 3]);
+    expect((await get("v1")).photoId).toBe("");
+    expect((await call("GET", "/parcels/v1/photos", undefined, pc)).data).toEqual([]);
+    expect((await call("GET", "/parcels/v1/photos?video=1", undefined, pc)).data.map((x: any) => x.photoId)).toEqual(["kn-video-0001"]);
+    const age = (days: number) => runInDurableObject(await_stub, async (inst: ShopDO, state: DurableObjectState) => {
+      state.storage.sql.exec("UPDATE photos SET taken_at = ? WHERE photo_id = 'kn-video-0001'", Date.now() - days * 86_400_000);
+      return inst.cleanup();
+    });
+    const await_stub = await stub();
+    await age(59);
+    expect((await get2("/photos/kn-video-0001")).status).toBe(200);
+    await age(61);
+    expect((await get2("/photos/kn-video-0001")).status).toBe(410);
+  }, 30_000);
+
   it("lý do khiếu nại / đổi trạng thái (27/11/2026): ghi thêm một dòng có ngày giờ vào ghi chú khiếu nại", async () => {
     await importParcels([parcel("k4")]);
     const send = (value: string, reason?: string) =>

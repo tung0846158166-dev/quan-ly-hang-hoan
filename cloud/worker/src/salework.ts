@@ -280,6 +280,36 @@ export async function fetchShopeeCancelled(fetcher: Fetch, creds: SaleworkCreds,
   return { codes: [...codes], read, odd, flags, pages, complete };
 }
 
+/** Đơn Shopee đã hủy, đọc từ Salework. `packedAt` = lúc nhân viên quét xác nhận đóng gói ("" = chưa quét). */
+export interface CancelledOrder { code: string; track: string; packedAt: string; states: string[]; items: { name: string; model: string; qty: number }[] }
+/**
+ * Quét đóng gói trên Salework đổi đơn sang "CHỜ GỬI HÀNG" với ghi chú "Đóng xong hàng" (đọc từ mã trang quét của Salework 29/12/2026).
+ * Phải đúng cả hai: sàn cũng có thể tự đổi trạng thái đơn mà không ai quét.
+ */
+export function pickCancelled(raw: unknown): CancelledOrder {
+  const o = obj(raw), history = list(o.historyState);
+  const scan = history.find((h) => str(h.state) === "CHỜ GỬI HÀNG" && str(h.note).normalize("NFC").startsWith("Đóng xong hàng"));
+  return {
+    code: str(o.code).toUpperCase(), track: str(obj(o.delivery).id), packedAt: scan ? str(scan.updatedAt) || "?" : "",
+    // chỉ đếm: tên trạng thái + có đúng ghi chú quét đóng gói không; không chép ghi chú hay tên nhân viên
+    states: history.map((h) => `${str(h.state)}${str(h.note).normalize("NFC").startsWith("Đóng xong hàng") ? "|quét đóng gói" : ""}`),
+    items: list(obj(o.shopee).items).map((i) => ({ name: str(i.item_name), model: str(i.model_name), qty: num(i.amount) })),
+  };
+}
+/** Đơn hủy Shopee do shop tự giao trong `days` ngày (tính theo ngày tạo đơn). Lệnh đọc. */
+export async function fetchCancelledPacked(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number): Promise<{ orders: CancelledOrder[]; keys: string[]; read: number; pages: number; complete: boolean }> {
+  const s = await openSession(fetcher, creds, now);
+  const orders: CancelledOrder[] = [], keys = new Set<string>();
+  let read = 0;
+  const r = await readReturns(s, now, days, { channel: "Shopee", inCancelled: "XÁC NHẬN HỦY" }, (raw) => {
+    const o = obj(raw); read++;
+    Object.keys(o).forEach((k) => keys.add(k));
+    Object.keys(obj(o.shopee)).forEach((k) => keys.add("shopee." + k));
+    if (str(o.fulfillment_flag) !== "fulfilled_by_shopee") orders.push(pickCancelled(o));
+  }, "getOrdersCancel");
+  return { orders, keys: [...keys], read, ...r };
+}
+
 export interface ShopeeDelivered { codes: string[]; read: number; odd: number; flags: Record<string, number>; pages: number; complete: boolean }
 /**
  * Đơn hoàn kênh Shopee, bộ lọc "Đơn giao bởi Shopee" (chủ dự án chỉ ra 28/12/2026). Chỉ giữ MÃ ĐƠN.

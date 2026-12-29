@@ -88,7 +88,8 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 Điện thoại là nơi duy nhất chụp. Máy tính chỉ xem.
 - `PUT /photos/{photoId}?parcelId=<id>&mime=image/jpeg&kind=full|thumb` (thân là byte ảnh; điện thoại tự thu nhỏ: bản `full` ≤ 400 KB, bản `thumb` ~300 px; máy chủ từ chối > 1 MB) → `{ "ok": true, "photoId": "...", "sha256": "..." }`. `photoId` gồm chữ, số, `_`, `-` (6–80 ký tự). Máy chủ chỉ nhận ảnh MỚI khi chính thiết bị này vừa quét xác nhận kiện đó (`received`/`alreadyReceived`) trong vòng **15 phút**; không thì `409`. Thiết bị loại `pc` bị `403` (máy tính chỉ xem). Gửi bản `full` xong thì kiện được gắn `photoId` này (các máy khác nhận qua `/sync`). Gửi `thumb` sau cùng `photoId`. Lưu ở R2.
 - `GET /photos/{photoId}?size=thumb|full` → byte ảnh, có `Cache-Control: private, max-age=2592000` (máy khách lưu tạm).
-- `GET /parcels/{id}/photos` → `[{photoId, takenAt, deviceName}]`.
+- `GET /parcels/{id}/photos` → `[{photoId, takenAt, deviceName}]`. Thêm `?video=1` để kèm video khiếu nại (app không biết video thì không thấy).
+- Video khiếu nại (29/12/2026): cùng đường `PUT /photos/{id}` với `purpose=complaint`, mã bắt đầu `kn-video-`, `mime=video/mp4|video/quicktime`, tối đa 40 MB, giữ 60 ngày; gửi video trước, ảnh bìa (`kind=thumb`, JPEG) sau.
 - Ảnh tự xóa sau **90 ngày** (Cron của Worker); xóa là thao tác duy nhất được phép xóa cứng và được ghi `audit_log`.
 - Tối ưu về sau (không bắt buộc): đường dẫn ký sẵn thẳng với R2 để không tính yêu cầu Worker.
 
@@ -120,6 +121,7 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 - Lịch 10:00, 13:00, 17:00, 22:00 giờ Việt Nam. Bí mật: `SALEWORK_USER`, `SALEWORK_PASS` (chủ cửa hàng tự gõ), `SALEWORK_COMPANY` trong `wrangler.jsonc`.
 - `GET /v1/salework`: kết quả lượt gần nhất (`ok`, `at`, `orders`, `added`, `updated`, `step`, `message`).
 - `POST /v1/admin/salework` (chỉ chủ): `{}` = chạy khô, không ghi; `{"run":true}` = nạp thật ngay; `"force":true` = chạy lại sau khi đã sai đăng nhập; `"list":true` (chạy khô) = kèm danh sách kiện.
+  `{"packed":true,"days":14,"orders":["MÃ"]}` (29/12/2026): CHỈ ĐỌC, đối chiếu đơn hủy Shopee đã quét đóng gói trên Salework với app, trả danh sách còn thiếu.
 - Danh sách thiếu, 0 đơn, hoặc có mã không phải TikTok: không nạp. Lỗi mạng: thử lại sau 5 phút, tối đa 3 lần. Bị từ chối đăng nhập: không thử lại, 3 lượt liền thì ngừng. Lỗi được báo trong mục gợi ý của hai app.
 - Đơn Shopee do Shopee giao: chạy ngay sau mỗi lượt TikTok thành công, đọc đơn chờ hoàn 60 ngày, đơn có `fulfillment_flag = fulfilled_by_shopee` mà còn chờ thì thành "Không cần nhận". Gọi tay: `{"shopee":true}` = chạy khô, thêm `"run":true` = ghi thật, `"all":true` = đọc cả đơn đã hoàn kho, `"days"` tối đa 90. Kết quả ở `GET /v1/salework`, mục `shopee`.
 

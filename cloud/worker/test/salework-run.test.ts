@@ -346,4 +346,20 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     expect((await digests())[0]!.text).toContain("đơn hủy Shopee");
     expect((await status()).b).toBe("Chưa trả");
   });
+
+  it("đơn hủy Shopee: chỉ tính đơn đã quét xác nhận đóng gói, chạy thử không ghi gì", async () => {
+    const c = (n: number, history: object[], o: object = {}) => ({ code: `261229FAKE00${n}`, channel: "Shopee", fulfillment_flag: "fulfilled_by_local_seller", customer: { name: "NGUOI MUA GIA" },
+      delivery: { id: `SPXVN0000000${n}` }, shopee: { items: [{ item_name: "Áo giả", model_name: "Đen,L", amount: 1 }] }, historyState: history, ...o });
+    const scan = { state: "CHỜ GỬI HÀNG", note: "Đóng xong hàng", userId: "NHAN VIEN GIA", updatedAt: "2026-12-29T02:00:00.000Z" };
+    cancels = [c(1, [{ state: "ĐANG ĐÓNG GÓI", note: "Chuyển trạng thái" }, scan, { state: "HỦY" }]),
+      c(2, [{ state: "ĐANG ĐÓNG GÓI" }, { state: "HỦY" }]),                                  // in đơn rồi nhưng chưa quét đóng gói
+      c(3, [{ state: "CHỜ GỬI HÀNG", note: "Shopee cập nhật" }]),                            // sàn tự đổi, không ai quét
+      c(4, [scan], { fulfillment_flag: "fulfilled_by_shopee" })];
+    const r = (await call("POST", "/admin/salework", { packed: true, orders: ["261229fake002"] })).data;
+    expect(r).toMatchObject({ ok: true, dry: true, read: 4, local: 3, packed: 1, unpackedWithTrack: 2 });
+    expect(r.missing).toEqual([expect.objectContaining({ code: "261229FAKE001", track: "SPXVN00000001", packedAt: "2026-12-29T02:00:00.000Z" })]);
+    expect(r.look).toEqual([expect.objectContaining({ code: "261229FAKE002", packedAt: "" })]);
+    expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA|NHAN VIEN/);
+    expect(await parcels()).toEqual([]);
+  });
 });

@@ -2,7 +2,7 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { checkSaleworkOrders, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, SaleworkError, unitsOf, type SaleworkResult } from "./salework";
+import { checkSaleworkOrders, fetchCancelledPacked, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, SaleworkError, unitsOf, type SaleworkResult } from "./salework";
 import { isLiveRequest, returnedQty } from "./returnedqty";
 import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
@@ -32,6 +32,10 @@ const VALID_STATUS = new Set<string>(Object.values(ReceiveStatus));
 const EDITABLE_CELLS = new Set(["complaintStatus", "complaintNote", "platformStatus", "carrier", "shipDate", "returnDate", "recvDate", "returnedAt", "deadline", "orderType", "price", "note", "userNote", "watchlistReason"]);
 const PHOTO_ID = /^[A-Za-z0-9_-]{6,80}$/;
 const MAX_PHOTO_BYTES = 1_000_000;
+// VIDEO KHIẾU NẠI (29/12/2026): mã bắt đầu "kn-video-"; nặng gấp hàng chục lần ảnh nên chỉ giữ 60 ngày (kho miễn phí 10 GB), ảnh khiếu nại vẫn giữ mãi.
+const VIDEO_PREFIX = "kn-video-";
+const MAX_VIDEO_BYTES = 40_000_000;
+const VIDEO_RETENTION_DAYS = 60;
 // ảnh gửi sau lượt quét: điện thoại giữ ảnh trong hàng chờ khi mất mạng rồi gửi lại (chủ dự án 26/11/2026) -> cho 3 ngày;
 // vẫn chỉ nhận ảnh của kiện mà CHÍNH thiết bị đó đã quét xác nhận đúng một kiện.
 const SCAN_PHOTO_WINDOW_MS = 3 * 86_400_000;
@@ -208,7 +212,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "PUT" && path.startsWith("/photos/")) return this.putPhoto(req, url, decodeURIComponent(path.slice("/photos/".length)), dev);
     if (m === "GET" && path.startsWith("/photos/")) return this.getPhoto(url, decodeURIComponent(path.slice("/photos/".length)));
     const pp = /^\/parcels\/([^/]+)\/photos$/.exec(path);
-    if (m === "GET" && pp) return this.parcelPhotos(decodeURIComponent(pp[1] as string));
+    if (m === "GET" && pp) return this.parcelPhotos(decodeURIComponent(pp[1] as string), url.searchParams.get("video") === "1");
     const ph = /^\/parcels\/([^/]+)\/history$/.exec(path);
     if (m === "GET" && ph) return this.parcelHistory(decodeURIComponent(ph[1] as string));
     return fail(404, "not_found", "Không có đường dẫn này.");
@@ -796,6 +800,7 @@ export class ShopDO extends DurableObject<Env> {
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
     if (b.items === true) return json(await this.saleworkItems(b.run !== true, typeof b.after === "string" ? b.after : "", Math.min(60, Math.max(0, Number(b.days) || 0)), Array.isArray(b.orders) ? new Set(b.orders.map(String)) : undefined));
+    if (b.packed === true) return json(await this.saleworkPacked(Math.min(60, Math.max(1, Number(b.days) || 14)), Array.isArray(b.orders) ? b.orders.map((x) => String(x).toUpperCase()) : []));
     if (b.shopee === true || b.cancelled === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true, b.cancelled === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }
@@ -1519,6 +1524,27 @@ export class ShopDO extends DurableObject<Env> {
     return { closed, marked, found: foundN, received, missing };
   }
 
+  /** CHỈ ĐỌC: đơn hủy Shopee đã quét đóng gói trên Salework mà app chưa có. `look` = xem riêng vài đơn. Không ghi gì. */
+  private async saleworkPacked(days: number, look: readonly string[]): Promise<Record<string, unknown>> {
+    if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
+    this.saleworkBusy = true;
+    const t0 = Date.now();
+    try {
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      const got = await fetchCancelledPacked((u, i) => fetch(u, i), { company, user, pass }, t0, days);
+      const states: Record<string, number> = {};
+      for (const o of got.orders) for (const k of new Set(o.states)) states[k] = (states[k] ?? 0) + 1;
+      const packed = got.orders.filter((o) => o.packedAt !== "");
+      const missing = packed.filter((o) => !this.db.first<Row>("SELECT 1 AS x FROM parcel_codes WHERE code = ? LIMIT 1", normalizeForLookup(o.code)));
+      return { ok: true, dry: true, ms: Date.now() - t0, read: got.read, pages: got.pages, complete: got.complete, local: got.orders.length, packed: packed.length,
+        packedNoTrack: packed.filter((o) => !o.track).length, unpackedWithTrack: got.orders.filter((o) => !o.packedAt && o.track).length,
+        missing, states, keys: got.keys, look: got.orders.filter((o) => look.includes(o.code)) };
+    } catch (e) {
+      if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message };
+      throw e;
+    } finally { this.saleworkBusy = false; }
+  }
+
   /** Đọc "Đơn giao bởi Shopee" trên Salework rồi đánh dấu. dry = chỉ tính, không ghi. */
   private async saleworkShopee(dry: boolean, days: number, wantList = false, all = false, cancelled = false): Promise<SaleworkOutcome> {
     if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
@@ -1700,7 +1726,9 @@ export class ShopDO extends DurableObject<Env> {
     const parcelId = url.searchParams.get("parcelId") ?? "";
     const kind = url.searchParams.get("kind") === "thumb" ? "thumb" : "full";
     const mime = (url.searchParams.get("mime") ?? "image/jpeg").toLowerCase();
-    if (mime !== "image/jpeg" && mime !== "image/png" && mime !== "image/webp") return fail(422, "invalid", "Chỉ nhận ảnh JPEG, PNG hoặc WebP.");
+    const video = photoId.startsWith(VIDEO_PREFIX) && kind === "full";
+    if (video) { if (mime !== "video/mp4" && mime !== "video/quicktime") return fail(422, "invalid", "Chỉ nhận video MP4 hoặc MOV."); }
+    else if (mime !== "image/jpeg" && mime !== "image/png" && mime !== "image/webp") return fail(422, "invalid", "Chỉ nhận ảnh JPEG, PNG hoặc WebP.");
     // Chuyển ảnh CŨ lên (công cụ nhập dữ liệu, chỉ chủ cửa hàng): không cần vừa quét, giữ giờ chụp gốc nếu còn trong hạn lưu.
     const legacy = url.searchParams.get("legacy") === "1";
     if (legacy && dev.role !== "owner") return fail(403, "forbidden", "Chỉ chủ cửa hàng mới chuyển được ảnh cũ.");
@@ -1727,6 +1755,8 @@ export class ShopDO extends DurableObject<Env> {
       if (!scan || Date.now() - Number(scan.at) > SCAN_PHOTO_WINDOW_MS)
         return fail(409, "conflict", "Chỉ lưu ảnh cho kiện vừa được quét xác nhận đúng một kiện bởi chính thiết bị này.");
     }
+    if (photoId.startsWith(VIDEO_PREFIX) && !video && !existing) return fail(409, "conflict", "Gửi video trước rồi mới gửi ảnh bìa.");
+    if (video) return this.putVideo(req, photoId, parcelId, mime, dev, takenAt, !!existing);
     const bytes = await req.arrayBuffer();
     if (bytes.byteLength === 0) return fail(422, "invalid", "Ảnh rỗng.");
     if (bytes.byteLength > MAX_PHOTO_BYTES) return fail(413, "invalid", "Ảnh quá lớn (tối đa 1 MB sau khi thu nhỏ).");
@@ -1736,6 +1766,7 @@ export class ShopDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       if (!existing) this.db.run("INSERT INTO photos(photo_id, parcel_id, device_id, mime, size, thumb_size, taken_at, keep) VALUES (?,?,?,?,?,?,?,?)",
         photoId, parcelId, dev.deviceId, mime, kind === "full" ? bytes.byteLength : 0, kind === "thumb" ? bytes.byteLength : 0, takenAt, legacy || complaint ? 1 : 0);
+      else if (photoId.startsWith(VIDEO_PREFIX)) this.db.run("UPDATE photos SET thumb_size = ? WHERE photo_id = ?", bytes.byteLength, photoId);   // ảnh bìa: giữ loại tệp là video
       else this.db.run(kind === "full" ? "UPDATE photos SET size = ?, mime = ?, deleted_at = 0 WHERE photo_id = ?" : "UPDATE photos SET thumb_size = ?, mime = ?, deleted_at = 0 WHERE photo_id = ?", bytes.byteLength, mime, photoId);
       // ảnh cũ: chỉ gắn khi kiện chưa có ảnh HOẶC đang trỏ mã ảnh của máy tính (không có trên cloud, vd. "ph-..."); không đè ảnh cloud đang gắn
       const fresh = this.loadParcel(parcelId) ?? parcel;
@@ -1755,22 +1786,40 @@ export class ShopDO extends DurableObject<Env> {
     return json({ ok: true, photoId, sha256: sha });
   }
 
+  /** Video khiếu nại: chuyển thẳng vào kho, không đọc hết vào bộ nhớ. */
+  private async putVideo(req: Request, photoId: string, parcelId: string, mime: string, dev: Device, takenAt: number, existing: boolean): Promise<Response> {
+    const size = Number(req.headers.get("Content-Length") ?? 0);
+    if (!req.body || !Number.isInteger(size) || size <= 0) return fail(422, "invalid", "Video rỗng.");
+    if (size > MAX_VIDEO_BYTES) return fail(413, "invalid", `Video quá nặng (tối đa ${MAX_VIDEO_BYTES / 1_000_000} MB). Quay ngắn hơn hoặc cắt bớt.`);
+    const fixed = new FixedLengthStream(size);
+    const pipe = req.body.pipeTo(fixed.writable);
+    await Promise.all([pipe, this.env.IMAGES.put(`p/${photoId}`, fixed.readable, { httpMetadata: { contentType: mime } })]);
+    if (existing) this.db.run("UPDATE photos SET size = ?, mime = ?, deleted_at = 0 WHERE photo_id = ?", size, mime, photoId);
+    else {
+      this.db.run("INSERT INTO photos(photo_id, parcel_id, device_id, mime, size, thumb_size, taken_at, keep) VALUES (?,?,?,?,?,0,?,0)", photoId, parcelId, dev.deviceId, mime, size, takenAt);
+      this.audit(dev.deviceId, "complaint.video", parcelId, {}, { photoId });
+    }
+    return json({ ok: true, photoId });
+  }
+
   private async getPhoto(url: URL, photoId: string): Promise<Response> {
     const row = this.db.first<Row>("SELECT mime, deleted_at FROM photos WHERE photo_id = ?", photoId);
     if (!row) return fail(404, "not_found", "Không thấy ảnh.");
-    if (Number(row.deleted_at) > 0) return fail(410, "gone", "Ảnh đã hết hạn lưu (tự xóa sau 90 ngày).");
+    if (Number(row.deleted_at) > 0) return fail(410, "gone", photoId.startsWith(VIDEO_PREFIX) ? `Video đã hết hạn lưu (tự xóa sau ${VIDEO_RETENTION_DAYS} ngày).` : "Ảnh đã hết hạn lưu (tự xóa sau 90 ngày).");
     const wantThumb = url.searchParams.get("size") === "thumb";
     let obj = wantThumb ? await this.env.IMAGES.get(`t/${photoId}`) : null;
+    if (!obj && wantThumb && photoId.startsWith(VIDEO_PREFIX)) return fail(404, "not_found", "Video này không có ảnh bìa.");   // đừng trả cả video thay ảnh bìa
     if (!obj) obj = await this.env.IMAGES.get(`p/${photoId}`);
     if (!obj) return fail(404, "not_found", "Không thấy tệp ảnh.");
-    return new Response(obj.body, { headers: { "Content-Type": String(row.mime), "Cache-Control": "private, max-age=2592000" } });
+    return new Response(obj.body, { headers: { "Content-Type": wantThumb ? obj.httpMetadata?.contentType ?? "image/jpeg" : String(row.mime), "Cache-Control": "private, max-age=2592000" } });
   }
 
-  private parcelPhotos(parcelId: string): Response {
+  /** Bản app cũ không biết video (sẽ mở nhầm thành ảnh), nên chỉ kèm video khi máy gọi xin `video=1`. */
+  private parcelPhotos(parcelId: string, withVideo: boolean): Response {
     const rows = this.db.all<Row>(
       `SELECT p.photo_id, p.taken_at, p.deleted_at, d.name FROM photos p LEFT JOIN devices d ON d.device_id = p.device_id
        WHERE p.parcel_id = ? ORDER BY p.taken_at DESC`, parcelId);
-    return json(rows.map((r) => ({ photoId: r.photo_id, takenAt: r.taken_at, deviceName: r.name ?? "", expired: Number(r.deleted_at) > 0 })));
+    return json(rows.filter((r) => withVideo || !String(r.photo_id).startsWith(VIDEO_PREFIX)).map((r) => ({ photoId: r.photo_id, takenAt: r.taken_at, deviceName: r.name ?? "", expired: Number(r.deleted_at) > 0 })));
   }
 
   /** Lịch sử sửa của một kiện (nhật ký trước/sau), mới nhất trước, tối đa 200 dòng. */
@@ -1983,6 +2032,9 @@ export class ShopDO extends DurableObject<Env> {
     const days = Math.max(1, Number(this.env.PHOTO_RETENTION_DAYS) || 90);
     const cutoff = Date.now() - days * DAY_MS;
     const old = this.db.all<Row>("SELECT photo_id, parcel_id FROM photos WHERE deleted_at = 0 AND keep = 0 AND taken_at < ? LIMIT 200", cutoff);
+    const oldVideo = this.db.all<Row>("SELECT photo_id, parcel_id FROM photos WHERE photo_id >= 'kn-video-' AND photo_id < 'kn-video.' AND deleted_at = 0 AND taken_at >= ? AND taken_at < ? LIMIT 50",
+      cutoff, Date.now() - VIDEO_RETENTION_DAYS * DAY_MS);
+    old.push(...oldVideo);
     let expiredAttached = false;
     for (const p of old) {
       await this.env.IMAGES.delete([`p/${p.photo_id}`, `t/${p.photo_id}`]);

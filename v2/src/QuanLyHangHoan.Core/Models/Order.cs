@@ -128,6 +128,33 @@ public sealed class Order
     /// <summary>Lúc đánh dấu bẩn/rách (dd/MM/yyyy HH:mm:ss).</summary>
     public string DefectAt => DefectInfo().At;
 
+    /// <summary>Người quét đóng gói trên Salework (30/12/2026); trống nếu Salework không ghi.</summary>
+    public string PackedBy => PackInfo().By;
+    /// <summary>Lúc quét đóng gói (dd/MM/yyyy HH:mm).</summary>
+    public string PackedAt => PackInfo().At;
+    /// <summary>"tên · giờ", trống khi chưa có tên.</summary>
+    public string PackedText => PackedBy.Length == 0 ? "" : PackedAt.Length == 0 ? PackedBy : $"{PackedBy} · {PackedAt}";
+
+    private string? _packSrc; private (string By, string At) _pack = ("", "");
+    private (string By, string At) PackInfo()
+    {
+        var src = ExtraJson ?? "";
+        if (ReferenceEquals(src, _packSrc)) return _pack;
+        _pack = src.Contains("\"packedBy\"", StringComparison.Ordinal) ? ReadPair(src, "packedBy", "packedAt") : ("", "");
+        _packSrc = src;
+        return _pack;
+    }
+    private static (string, string) ReadPair(string json, string a, string b)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            string S(string k) => doc.RootElement.TryGetProperty(k, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() ?? "" : "";
+            return (S(a), S(b));
+        }
+        catch (System.Text.Json.JsonException) { return ("", ""); }
+    }
+
     private string? _defectSrc; private (string Defect, string At) _defect = ("", "");
     private (string Defect, string At) DefectInfo()
     {

@@ -20,6 +20,17 @@ public sealed class DefectsTests
     private static OrderItem I(string p, string c, string s, int qty, int ret = 0) => new() { Product = p, Color = c, Size = s, Qty = qty, ReturnedQty = ret };
 
     [Fact]
+    public void Packer_from_cloud_is_kept_shown_and_changes_the_row()
+    {
+        var json = ParcelMapper.ExtraFrom(new JsonObject { ["packedBy"] = "hoa", ["packedAt"] = "29/12/2026 10:30" }, "");
+        var o = new Order { Id = "p1", OrderId = "O1", ExtraJson = json };
+        Assert.Equal("hoa · 29/12/2026 10:30", o.PackedText);
+        Assert.Contains(new QuanLyHangHoan.App.ViewModels.OrderDetailViewModel(o, new DateTime(2026, 12, 30)).InfoRows, r => r.Value == o.PackedText);
+        Assert.NotEqual(QuanLyHangHoan.App.ViewModels.ReturnOrderRowViewModel.FingerprintOf(new Order { Id = "p1", OrderId = "O1" }), QuanLyHangHoan.App.ViewModels.ReturnOrderRowViewModel.FingerprintOf(o));
+        Assert.Equal("", new Order { ExtraJson = ParcelMapper.ExtraFrom(new JsonObject(), json) }.PackedText);
+    }
+
+    [Fact]
     public void Order_reads_defect_from_extra_and_cloud_mapping_keeps_it_in_sync()
     {
         Assert.Equal("Rách", O("a", "Rách", "05/12/2026 10:00:00").Defect);

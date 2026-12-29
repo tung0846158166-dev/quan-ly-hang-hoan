@@ -174,6 +174,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         ShipDate = Dash(order.ShipDate);
         ReturnDate = Dash(order.ReturnDate);
         ReturnedAt = Dash(AlertThresholds.ArrivedText(order));
+        PackedText = order.PackedText;
         RecvDate = Dash(order.RecvDate);
         // hạn khiếu nại = 2 ngày kể từ lúc hàng về (27/12/2026); đơn Shopee nạp từ Sheet ghi sẵn 24 giờ nên phải tính lại. Chưa có giờ về / sàn khác: giữ hạn sàn ghi
         var arrivedForClaim = AlertThresholds.IsCancelledOrder(order) || OffPlatform.Is(order) ? null : AlertThresholds.AlertAnchor(order);
@@ -307,6 +308,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
     public string ShipDate { get; }
     public string ReturnDate { get; }
     public string ReturnedAt { get; }
+    public string PackedText { get; } = "";
     public string RecvDate { get; }
     public string Deadline { get; }
     public string ImportWeek { get; }

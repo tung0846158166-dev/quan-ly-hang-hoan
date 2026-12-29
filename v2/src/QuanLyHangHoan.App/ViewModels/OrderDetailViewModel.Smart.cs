@@ -44,6 +44,7 @@ public sealed partial class OrderDetailViewModel
             Add("ĐVVC giao đi", ForwardCarrier);
             Add("ĐVVC hoàn về", ReturnCarrier);
             Add("Đặt trước", PreOrder);
+            Add("Người đóng gói", PackedText);
             Add("Hạn khiếu nại", Deadline);
             Add("Tuần nhập", ImportWeek);
             Add("Giờ nhập", ImportedAt);

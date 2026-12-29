@@ -34,9 +34,9 @@ public static class CloudReplica
 
     /// <summary>
     /// TĂNG số này mỗi khi bản sao đọc thêm trường mới từ cloud (cột mới). Bản sao ghi bằng phiên bản khác thì mốc coi như 0:
-    /// tải lại toàn bộ một lần để các đơn chép về từ trước có đủ trường mới (lỗi 27/11/2026). 8 = có khiếu nại + ngày khiếu nại xong.
+    /// tải lại toàn bộ một lần để các đơn chép về từ trước có đủ trường mới (lỗi 27/11/2026). 8 = có khiếu nại + ngày khiếu nại xong. 9 = người đóng gói.
     /// </summary>
-    public const int FieldsVersion = 8;
+    public const int FieldsVersion = 9;
 
     public static long GetRev(string dbPath)
     {

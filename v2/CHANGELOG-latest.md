@@ -1,3 +1,5 @@
-Bản 2.8.2 — quét hiện đúng số món khách trả:
-- Màn quét nhận hàng chỉ liệt kê món khách trả: mua 2 trả 1 hiện "Hoàn về 1 sản phẩm", trả cả 2 hiện "Hoàn về 2 sản phẩm". Trước đây luôn liệt kê đủ mọi món đã mua.
-- Đơn sàn không ghi rõ trả món nào thì màn quét nói rõ, không đoán.
+Bản 2.8.3 — khiếu nại nhanh hơn:
+- Nội dung khiếu nại tự soạn theo mẫu của shop, một đoạn dưới 500 ký tự.
+- Bảng Khiếu nại có nút "Tải + chép": tải hết ảnh, video của đơn về một thư mục, chép sẵn nội dung và mở thư mục ra.
+- Bấm chuột phải vào đơn để thêm video khiếu nại MP4 hoặc MOV (tối đa 40 MB). Cloud giữ video 60 ngày, ảnh giữ mãi.
+- Chi tiết đơn có nút xem video khiếu nại, kể cả video quay từ điện thoại.

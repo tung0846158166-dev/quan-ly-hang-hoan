@@ -81,11 +81,14 @@ public enum ClaimVideoCompressor {
         guard writer.startWriting() else { reader.cancelReading(); throw writer.error ?? Failure(reason: "không ghi được") }
         writer.startSession(atSourceTime: .zero)
 
+        let pumps = pairs.enumerated().map { Pump(output: $1.0, input: $1.1, name: "claim-video-\($0)") }
         await withTaskGroup(of: Void.self) { group in
-            for (i, pair) in pairs.enumerated() {
-                let pump = Pump(output: pair.0, input: pair.1, name: "claim-video-\(i)")
-                group.addTask { await pump.run() }
-            }
+            // Một luồng ghi hỏng thì dừng luôn luồng kia, nếu không app chờ mãi ở "Đang nén video…".
+            for pump in pumps { group.addTask { if await !pump.run() { pumps.forEach { $0.stop() } } } }
+        }
+        guard writer.status == .writing else {
+            reader.cancelReading()
+            throw writer.error ?? Failure(reason: "đầu ghi dừng giữa chừng")
         }
         guard reader.status == .completed else {
             writer.cancelWriting()
@@ -100,6 +103,7 @@ public enum ClaimVideoCompressor {
         private let output: AVAssetReaderOutput
         private let input: AVAssetWriterInput
         private let queue: DispatchQueue
+        private var next: CheckedContinuation<Bool, Never>?
         private var done = false
 
         init(output: AVAssetReaderOutput, input: AVAssetWriterInput, name: String) {
@@ -108,17 +112,29 @@ public enum ClaimVideoCompressor {
             queue = DispatchQueue(label: name)
         }
 
-        func run() async {
-            await withCheckedContinuation { (next: CheckedContinuation<Void, Never>) in
-                input.requestMediaDataWhenReady(on: queue) { [self] in
-                    while !done, input.isReadyForMoreMediaData {
-                        if let sample = output.copyNextSampleBuffer(), input.append(sample) { continue }
-                        done = true
-                        input.markAsFinished()
-                        next.resume()
+        /// false = đầu ghi không nhận khung hình nữa.
+        func run() async -> Bool {
+            await withCheckedContinuation { (waiting: CheckedContinuation<Bool, Never>) in
+                queue.async { [self] in
+                    if done { waiting.resume(returning: true); return }
+                    next = waiting
+                    input.requestMediaDataWhenReady(on: queue) { [self] in
+                        while !done, input.isReadyForMoreMediaData {
+                            guard let sample = output.copyNextSampleBuffer() else { input.markAsFinished(); finish(true); return }
+                            if !input.append(sample) { finish(false) }
+                        }
                     }
                 }
             }
+        }
+
+        func stop() { queue.async { [self] in finish(true) } }
+
+        private func finish(_ ok: Bool) {   // chỉ gọi trên queue
+            guard !done else { return }
+            done = true
+            next?.resume(returning: ok)
+            next = nil
         }
     }
 }

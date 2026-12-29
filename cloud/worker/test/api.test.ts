@@ -606,6 +606,26 @@ describe("bổ sung tên sản phẩm cho kiện thiếu (24/12/2026)", () => {
     expect(again.ok).toBe(false);   // món đã có màu/size: không ghi đè
   });
 
+  it("người dùng SỬA món (tự gõ tên không có mã / sửa trong chi tiết đơn): đổi đúng món đó, giữ số lượng; máy đang xem bản cũ thì từ chối; nạp lại không đổi lại", async () => {
+    const items = [{ product: "Dh", color: "", size: "", qty: 2, returnedQty: 1 }, { product: "Quần", color: "Đen", size: "L", qty: 1, returnedQty: 0, sku: "MA-CU" }];
+    await importParcels([parcel("p1", { items })]);
+    const edit = (index: number, was: object, now: object) => run(phoneA, { type: "setItemInfo", id: "p1", index, edit: true, was, ...now });
+    expect((await edit(0, { product: "Dh", color: "", size: "" }, { product: "Túi vải", color: "", size: "" })).ok).toBe(true);   // hàng không có size: chỉ cần tên
+    expect((await edit(1, { product: "Quần", color: "Đen", size: "L" }, { product: "Quần jean", color: "Xanh", size: "L" })).ok).toBe(true);
+    let now = (await get("p1")).items;
+    expect(now[0]).toMatchObject({ product: "Túi vải", qty: 2, returnedQty: 1 });
+    expect(now[1]).toMatchObject({ product: "Quần jean", color: "Xanh", size: "L", qty: 1 });
+    expect(now[1].sku ?? "").toBe("");                     // mã cũ thuộc món cũ
+    const stale = await edit(1, { product: "Quần", color: "Đen", size: "L" }, { product: "Sai", color: "", size: "" });
+    expect(stale.ok).toBe(false);
+    expect((await edit(5, { product: "", color: "", size: "" }, { product: "Sai", color: "", size: "" })).ok).toBe(false);
+    expect((await edit(0, { product: "Túi vải", color: "", size: "" }, { product: " ", color: "", size: "" })).ok).toBe(false);
+    await importParcels([parcel("p1", { items })]);
+    now = (await get("p1")).items;
+    expect(now.map((i: any) => i.product)).toEqual(["Túi vải", "Quần jean"]);
+    expect((await call("GET", "/parcels/p1/history", undefined, phoneB)).data.some((h: any) => h.action === "setItemInfo")).toBe(true);
+  });
+
   it("KHÔNG ghi đè tên sản phẩm đã có (không xóa/ghi đè dữ liệu cũ)", async () => {
     await importParcels([parcel("p1")]);   // đã có "Áo thun"
     const r = await run(phoneA, { type: "setItemInfo", id: "p1", product: "Tên khác", color: "Đỏ", size: "S" });

@@ -1201,6 +1201,15 @@ export class ShopDO extends DurableObject<Env> {
     if (!product) return fail(422, "invalid", "Cần nhập tên sản phẩm.");
     const replaceAt = op.replace === true && Number.isInteger(op.index) ? Number(op.index) : -1;
     return this.opMutate(op, dev, "setItemInfo", (p) => {
+      if (op.edit === true) {   // 29/12/2026: người dùng chủ động sửa một món; `was` = chữ đang thấy trên máy, khác bản trên cloud thì từ chối
+        const it = Number.isInteger(op.index) ? p.items[Number(op.index)] : undefined;
+        if (!it) return fail(404, "not_found", "Đơn không có món này.");
+        const was = (op.was ?? {}) as Record<string, unknown>;
+        if ((["product", "color", "size"] as const).some((k) => (it[k] ?? "").trim() !== String(was[k] ?? "").trim())) return fail(409, "conflict", "Món này vừa được sửa ở máy khác. Đóng rồi mở lại đơn để xem bản mới.");
+        it.product = product; it.color = color; it.size = size;
+        delete it.sku; delete it.skuId;   // mã đi theo tên cũ
+        return;
+      }
       if (replaceAt >= 0) {   // chọn mã trên kệ cho món tên cụt: thay bằng tên/màu/size đúng, CHỈ khi món chưa có màu lẫn size (bản cũ nằm trong nhật ký)
         const it = p.items[replaceAt];
         if (!it) fail(404, "not_found", "Kiện không có món này.");

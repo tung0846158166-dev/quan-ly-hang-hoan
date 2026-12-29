@@ -1691,6 +1691,36 @@ extension SyncEngine {
         return nil
     }
 
+    // MARK: tự gõ / sửa tên món (29/12/2026)
+
+    private static let typedItemsKey = "typedItems.v1"
+    /// Các tên đã tự gõ trên máy này, mới nhất trước (để gợi ý lần sau).
+    var typedItems: [ItemText] {
+        guard let d = UserDefaults.standard.data(forKey: Self.typedItemsKey) else { return [] }
+        return (try? JSONDecoder().decode([ItemText].self, from: d)) ?? []
+    }
+
+    func cloudParcel(id: String) -> CloudParcel? { cloud.store.parcel(id: id) }
+
+    /// Lưu chữ mới của một món; trả về câu báo lỗi (nil = đã lưu trên cloud). `index` < 0: đơn chưa có món nào thì tạo món đầu tiên.
+    func saveItemText(parcelId: String, index: Int, was: ItemText, now: ItemText) async -> String? {
+        let op = index < 0
+            ? CloudOps.setItemInfo(id: parcelId, product: now.cleaned.product, color: now.cleaned.color, size: now.cleaned.size)
+            : ItemEdit.op(id: parcelId, index: index, was: was, now: now)
+        if let e = await cloud.mutate(op) { return e }
+        if let d = try? JSONEncoder().encode(ItemEdit.remember(now, in: typedItems)) { UserDefaults.standard.set(d, forKey: Self.typedItemsKey) }
+        scheduleCloudReload()
+        if returnCard?.parcelId == parcelId { await refreshReturnCard(parcelId: parcelId, typedIndex: index) }
+        return nil
+    }
+
+    /// Sau khi tự gõ tên trên thẻ "Cho vào kệ": tên khớp một mã thì thẻ hiện mã đó; không còn món nào khác cần làm thì đóng thẻ.
+    private func refreshReturnCard(parcelId: String, typedIndex: Int) async {
+        guard let api = cloud.currentAPI, let view = try? await api.stockReturn(parcelId: parcelId), returnCard?.parcelId == parcelId else { return }
+        let left = view.lines.contains { $0.done.isEmpty } || view.unknown.contains { $0.index != typedIndex }
+        returnCard = left ? view : nil
+    }
+
     // MARK: sửa đơn qua cloud
 
     /// Gửi các thao tác ghi lên cloud. Mất kết nối thì từ chối ngay, không đổi gì trên máy (không hàng đợi ngoại tuyến).

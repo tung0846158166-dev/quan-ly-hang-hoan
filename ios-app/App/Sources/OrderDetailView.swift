@@ -17,6 +17,7 @@ struct DetailView: View {
 
     @State private var copiedCode: String?
     @State private var showNoteSheet = false
+    @State private var itemEdit: ItemEditRequest?
     @State private var shelfBusy = false
     @State private var shelfMessage: String?
     @State private var showProblem = false
@@ -169,6 +170,7 @@ struct DetailView: View {
                     .font(.subheadline.bold())
                 }
             }
+            .sheet(item: $itemEdit) { ItemEditSheet(request: $0).environmentObject(engine) }
             .sheet(isPresented: $showNoteSheet) {
                 noteEditorSheet
             }
@@ -604,6 +606,16 @@ struct DetailView: View {
                     iconColor: Theme.accent
                 )
                 StatusPill(text: lines.count <= 1 ? "×\(qty)" : "Tổng \(qty) cái", color: Theme.accent)
+                if live.pid?.isEmpty == false {
+                    Button {
+                        Haptics.tap()
+                        itemEdit = ItemEditRequest(parcelId: live.cloudId)
+                    } label: { Label("Sửa", systemImage: "pencil") }
+                        .font(.caption.bold())
+                        .buttonStyle(.bordered)
+                        .disabled(!engine.stockCanWrite)
+                        .accessibilityLabel("Sửa sản phẩm")
+                }
             }
 
             if isPartial && !lines.isEmpty {

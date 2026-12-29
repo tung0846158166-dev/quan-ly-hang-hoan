@@ -6,6 +6,7 @@ struct ReturnShelfCard: View {
     let view: CloudReturnView
     @EnvironmentObject var engine: SyncEngine
     @State private var choosing: Target?
+    @State private var typing: ItemEditRequest?
     @State private var busy = false
 
     private struct Target: Identifiable {
@@ -68,6 +69,10 @@ struct ReturnShelfCard: View {
                         .buttonStyle(.bordered)
                         .font(Theme.Typography.captionBold)
                         .disabled(busy)
+                    Button("Không có mã: tự gõ tên") { typing = ItemEditRequest(parcelId: view.parcelId, index: item.index) }
+                        .buttonStyle(.bordered)
+                        .font(Theme.Typography.captionBold)
+                        .disabled(busy)
                 }
             }
             // File Viettel Post chỉ ghi 1 dòng dù đơn có 2+ sản phẩm: thêm món còn thiếu bằng cách chọn mã
@@ -81,8 +86,17 @@ struct ReturnShelfCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .sheet(item: $typing) { ItemEditSheet(request: $0).environmentObject(engine) }
         .sheet(item: $choosing) { target in
-            SkuPicker(title: target.title, offerModel: target.offerModel) { sku, wholeModel in
+            SkuPicker(title: target.title, offerModel: target.offerModel, typeName: target.id < 0 ? nil : {
+                choosing = nil
+                // chờ màn chọn mã đóng hẳn rồi mới mở màn gõ tên (hai màn không mở chồng nhau được)
+                let request = ItemEditRequest(parcelId: view.parcelId, index: target.id)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 600_000_000)
+                    typing = request
+                }
+            }) { sku, wholeModel in
                 choosing = nil
                 if target.id < 0 { run { await engine.addReturnItem(sku: sku) } }
                 else { run { await engine.chooseReturnCode(index: target.id, sku: sku, model: wholeModel) } }
@@ -104,6 +118,7 @@ struct ReturnShelfCard: View {
 private struct SkuPicker: View {
     let title: String
     let offerModel: Bool
+    var typeName: (() -> Void)?
     let pick: (CloudSku, Bool) -> Void
     @State private var wholeModel = false
     @EnvironmentObject var engine: SyncEngine
@@ -114,6 +129,9 @@ private struct SkuPicker: View {
     var body: some View {
         NavigationStack {
             List {
+                if let typeName {
+                    Section { Button { typeName() } label: { Label("Không có mã: tự gõ tên", systemImage: "keyboard") } }
+                }
                 if offerModel {
                     Section {
                         Toggle("Áp cho cả mẫu", isOn: $wholeModel)

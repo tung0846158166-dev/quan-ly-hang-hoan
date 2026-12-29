@@ -322,7 +322,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             onNotify: ShowToast,
             onOpenDetail: OpenOrderDetail,
             writeGate: _writeGate,
-            clipboard: clipboardService ?? new WindowsClipboardService());
+            clipboard: clipboardService ?? new WindowsClipboardService(),
+            filePicker: imagePicker);
         ReceivedStockVm = new ReceivedStockViewModel(onOpenDetail: OpenOrderDetail);
         DefectsVm = new DefectsViewModel(_orderEditService, fileSaveService, ReloadAllDataAsync, ShowToast, OpenOrderDetail);
         ArchivedOrdersVm = new ArchivedOrdersViewModel(

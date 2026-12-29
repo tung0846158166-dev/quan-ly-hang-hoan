@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json.Nodes;
 using QuanLyHangHoan.Data;
 using QuanLyHangHoan.Data.Cloud;
@@ -158,6 +159,20 @@ public sealed class CloudOrderEditService : IOrderEditService
         catch (QuanLyHangHoan.Data.Cloud.CloudApiException e) { return new EditResult(EditKind.Error, e.Message); }
         catch (System.Net.Http.HttpRequestException) { return Offline(); }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { return Offline(); }
+    }
+
+    public async Task<EditResult> AddComplaintVideoAsync(string orderId, string file, CancellationToken cancellationToken = default)
+    {
+        if (!_link.CanWrite || _link.Api is not { } api) return Offline();
+        try
+        {
+            if (new FileInfo(file).Length > QuanLyHangHoan.Data.Cloud.CloudVideo.MaxBytes)
+                return new EditResult(EditKind.Invalid, $"Video quá nặng (tối đa {QuanLyHangHoan.Data.Cloud.CloudVideo.MaxBytes / 1_000_000} MB). Cắt ngắn, hoặc gửi từ điện thoại để app tự nén.");
+            await api.PutVideoAsync(QuanLyHangHoan.Data.Cloud.CloudVideo.NewId(), orderId, file, cancellationToken).ConfigureAwait(false);
+            return new EditResult(EditKind.Saved, "Đã lưu video khiếu nại.");
+        }
+        catch (QuanLyHangHoan.Data.Cloud.CloudApiException e) { return new EditResult(EditKind.Error, e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new EditResult(EditKind.Error, "Không đọc được tệp video: " + e.Message); }
     }
 
     private static JsonObject Cell(string id, string field, string value) => new() { ["type"] = "editCell", ["id"] = id, ["field"] = field, ["value"] = value };

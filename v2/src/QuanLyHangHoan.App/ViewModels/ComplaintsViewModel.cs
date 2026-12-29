@@ -81,6 +81,7 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     private readonly Action<Order>? _onOpenDetail;
     private readonly WriteGate _writeGate;
     private readonly IClipboardService? _clipboard;
+    private readonly IImageFilePickerService? _filePicker;
     private List<ComplaintRowViewModel> _allRows = [];
 
     public ComplaintsViewModel(
@@ -90,8 +91,10 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         Action<string, bool>? onNotify = null,
         Action<Order>? onOpenDetail = null,
         WriteGate? writeGate = null,
-        IClipboardService? clipboard = null)
+        IClipboardService? clipboard = null,
+        IImageFilePickerService? filePicker = null)
     {
+        _filePicker = filePicker;
         _clipboard = clipboard;
         _editService = editService;
         _dialogService = dialogService;
@@ -260,6 +263,18 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         if (shots is null) return;
         if (shots.Count == 0) { _onNotify?.Invoke("Chưa dán ảnh nào.", true); return; }
         await UploadShotsAsync(target.Source.Id, shots);
+    }
+
+    /// <summary>Thêm video làm bằng chứng cho đơn đã khiếu nại (29/12/2026).</summary>
+    [RelayCommand]
+    public async Task AddVideoAsync(ComplaintRowViewModel? row = null)
+    {
+        var target = row ?? SelectedRow;
+        if (!CanWrite || target is null || _editService is null || _filePicker is null) return;
+        if (_filePicker.PickVideoFile($"Chọn video khiếu nại đơn {target.OrderId}") is not { } file) return;
+        _onNotify?.Invoke("Đang gửi video lên cloud, cứ làm việc khác…", false);
+        var r = await _editService.AddComplaintVideoAsync(target.Source.Id, file);
+        _onNotify?.Invoke(r.Kind == EditKind.Saved ? $"Đã lưu video khiếu nại đơn {target.OrderId}. Xem ở Chi tiết đơn." : $"Chưa lưu được video: {r.Message}", r.Kind != EditKind.Saved);
     }
 
     /// <summary>Nội dung khiếu nại soạn sẵn của một đơn (27/12/2026). Không có thông tin khách.</summary>

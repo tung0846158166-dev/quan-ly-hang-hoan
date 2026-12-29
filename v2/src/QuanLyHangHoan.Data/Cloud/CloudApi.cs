@@ -59,21 +59,24 @@ public sealed class CloudApi
     }
 
     private async Task<(HttpStatusCode Status, byte[] Body, HttpResponseHeaders Headers)> SendRawAsync(
-        HttpMethod method, string path, HttpContent? content, IDictionary<string, string>? headers, CancellationToken ct)
+        HttpMethod method, string path, HttpContent? content, IDictionary<string, string>? headers, CancellationToken ct, TimeSpan? timeout = null)
     {
+        // hạn chờ theo từng lệnh: thường 60 giây; video khiếu nại nặng nên lâu hơn
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeout ?? TimeSpan.FromSeconds(60));
         using var req = new HttpRequestMessage(method, BaseUrl + path) { Content = content };
         if (!string.IsNullOrEmpty(Token)) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
         if (headers is not null) foreach (var h in headers) req.Headers.TryAddWithoutValidation(h.Key, h.Value);
         try
         {
-            using var res = await _http.SendAsync(req, ct).ConfigureAwait(false);
-            var body = await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+            using var res = await _http.SendAsync(req, limit.Token).ConfigureAwait(false);
+            var body = await res.Content.ReadAsByteArrayAsync(limit.Token).ConfigureAwait(false);
             if (res.IsSuccessStatusCode) return (res.StatusCode, body, res.Headers);
             throw ErrorFrom((int)res.StatusCode, body);
         }
         catch (CloudApiException) { throw; }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch (TaskCanceledException) { throw new CloudApiException("timeout", "Cloud không phản hồi kịp (quá thời gian chờ).", 0); }
+        catch (OperationCanceledException) { throw new CloudApiException("timeout", "Cloud không phản hồi kịp (quá thời gian chờ).", 0); }
         catch (HttpRequestException) { throw new CloudApiException("network", "Không kết nối được tới cloud. Kiểm tra mạng.", 0); }
     }
 
@@ -314,10 +317,27 @@ public sealed class CloudApi
         await SendRawAsync(HttpMethod.Put, $"/photos/{Uri.EscapeDataString(photoId)}?{q}", content, null, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Mã các ảnh của một kiện trên cloud (kể cả ảnh điện thoại chụp), mới nhất trước; bỏ ảnh đã hết hạn lưu.</summary>
+    private static readonly TimeSpan VideoTimeout = TimeSpan.FromMinutes(10);
+
+    /// <summary>Gửi video khiếu nại từ tệp (đọc dần, không nạp cả tệp vào bộ nhớ).</summary>
+    public async Task PutVideoAsync(string photoId, string parcelId, string file, CancellationToken ct = default)
+    {
+        var mime = CloudVideo.MimeFor(file) ?? throw new CloudApiException("invalid", "Chỉ nhận video MP4 hoặc MOV.", 422);
+        await using var stream = File.OpenRead(file);
+        var content = new StreamContent(stream);
+        content.Headers.ContentType = new MediaTypeHeaderValue(mime);
+        content.Headers.ContentLength = stream.Length;
+        await SendRawAsync(HttpMethod.Put, $"/photos/{Uri.EscapeDataString(photoId)}?parcelId={Uri.EscapeDataString(parcelId)}&mime={Uri.EscapeDataString(mime)}&purpose=complaint",
+            content, null, ct, VideoTimeout).ConfigureAwait(false);
+    }
+
+    public async Task<byte[]> GetVideoAsync(string photoId, CancellationToken ct = default) =>
+        (await SendRawAsync(HttpMethod.Get, $"/photos/{Uri.EscapeDataString(photoId)}", null, null, ct, VideoTimeout).ConfigureAwait(false)).Body;
+
+    /// <summary>Mã các ảnh, video của một kiện trên cloud (kể cả ảnh điện thoại chụp), mới nhất trước; bỏ ảnh đã hết hạn lưu.</summary>
     public async Task<IReadOnlyList<string>> ParcelPhotoIdsAsync(string parcelId, CancellationToken ct = default)
     {
-        if (await JsonAsync(HttpMethod.Get, $"/parcels/{Uri.EscapeDataString(parcelId)}/photos", null, ct) is not JsonArray arr) return Array.Empty<string>();
+        if (await JsonAsync(HttpMethod.Get, $"/parcels/{Uri.EscapeDataString(parcelId)}/photos?video=1", null, ct) is not JsonArray arr) return Array.Empty<string>();
         static long L(JsonNode? n) => n is JsonValue v && v.TryGetValue<double>(out var d) ? (long)d : 0;
         return arr.OfType<JsonObject>()
             .Where(x => !(x["expired"] is JsonValue e && e.TryGetValue<bool>(out var b) && b))

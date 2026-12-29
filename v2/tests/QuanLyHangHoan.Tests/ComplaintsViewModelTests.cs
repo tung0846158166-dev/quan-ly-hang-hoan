@@ -20,8 +20,30 @@ public sealed class ComplaintsViewModelTests
         public Task<EditResult> ArchiveAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<EditResult> UnarchiveAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<HistoryEntry>> GetHistoryAsync(string orderId, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<EditResult> AddComplaintVideoAsync(string orderId, string file, CancellationToken ct = default)
+        { Calls.Add($"{orderId}:Video:{file}"); return Task.FromResult(new EditResult(EditKind.Saved, "ok")); }
         public Task<EditResult> AddComplaintPhotoAsync(string orderId, byte[] jpeg, CancellationToken ct = default)
         { Calls.Add($"{orderId}:Photo:{jpeg.Length}"); return Task.FromResult(new EditResult(EditKind.Saved, "ok")); }
+    }
+
+    private sealed class Picker(string? file) : IImageFilePickerService
+    {
+        public string? PickImageFile(string title) => null;
+        public string? PickVideoFile(string title) => file;
+    }
+
+    [Fact]
+    public async Task A_video_can_be_added_to_a_complaint_and_cancelling_the_picker_does_nothing()
+    {
+        var edit = new RecordingEdit(); var notes = new List<string>();
+        foreach (var file in new[] { null, "C:/a.mp4" })
+        {
+            var vm = new ComplaintsViewModel(edit, onNotify: (m, _) => notes.Add(m), filePicker: new Picker(file));
+            vm.LoadOrders(new[] { O("a", "Đang xử lý") }, Array.Empty<Order>(), Now);
+            await vm.AddVideoAsync(vm.VisibleRows[0]);
+        }
+        Assert.Equal(new[] { "a:Video:C:/a.mp4" }, edit.Calls);
+        Assert.Contains("Đã lưu video", notes[^1]);
     }
 
     private sealed class Dialogs : IOrderActionDialogService

@@ -120,6 +120,8 @@
                                       Command="{Binding DataContext.CopyTextCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                             <MenuItem Header="🖼️ Thêm ảnh khiếu nại..."
                                       Command="{Binding DataContext.AddPhotosCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                            <MenuItem Header="🎬 Thêm video khiếu nại..."
+                                      Command="{Binding DataContext.AddVideoCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                             <MenuItem Header="↩️ Bỏ khiếu nại"
                                       Command="{Binding DataContext.RemoveComplaintCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                         </ContextMenu>

@@ -25,7 +25,7 @@ public sealed class CloudMode : IDisposable
     public static bool IsEnabled(IEnumerable<string> args, bool hasSession, bool secondary) =>
         secondary || hasSession || args.Any(a => a.Equals(Flag, StringComparison.OrdinalIgnoreCase));
 
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(12) };   // hạn chờ thật đặt theo từng lệnh trong CloudApi
     private readonly string _dbPath;
     private readonly SemaphoreSlim _publishGate = new(1, 1);
     private int _reloadPending;

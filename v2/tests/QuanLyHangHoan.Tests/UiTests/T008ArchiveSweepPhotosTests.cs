@@ -110,6 +110,8 @@ public sealed class T008ArchiveSweepPhotosTests : IDisposable
 
         await mainVm.InitializeAsync(sweepInterval: TimeSpan.FromMinutes(10));
         mainVm.StopPeriodicSweep();
+        // từ 01/12/2026 app hiện dữ liệu trước, dò tự lưu trữ chạy ngầm sau: chờ lượt dò đó xong (máy bận thì lâu hơn)
+        for (var i = 0; i < 200 && (mainVm.ArchivedOrdersVm.TotalCount != 1 || mainVm.HomeVm.TotalOrders != 3 || mainVm.HomeVm.MissingPhotoCount != 1); i++) await Task.Delay(50);
 
         // SHP-SWEEP-1 đã được dời sang Kho lưu trữ trước khi nạp lên các màn hình
         Assert.Equal(3, mainVm.ReturnsVm.TotalCount); // SHP-KEEP-2 + SHP-MISS-3 + TT-NO-4 (một bảng cho mọi sàn)

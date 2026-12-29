@@ -1,3 +1,4 @@
+using System.IO;
 using QuanLyHangHoan.Data;
 
 namespace QuanLyHangHoan.App.Services;
@@ -12,6 +13,9 @@ public interface IPhotoProvider
     /// <summary>Mã các ảnh khác của đơn (chế độ cloud: ảnh trên cloud, kể cả điện thoại chụp), mới nhất trước. Mặc định: không có.</summary>
     Task<IReadOnlyList<string>> ListPhotoIdsAsync(string parcelId, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+    /// <summary>Tải video khiếu nại về tệp tạm để mở bằng trình xem của Windows (29/12/2026).</summary>
+    Task<(string? Path, string? Error)> DownloadVideoAsync(string photoId, CancellationToken cancellationToken = default)
+        => Task.FromResult<(string?, string?)>((null, "Video chỉ xem được khi kết nối cloud."));
 }
 
 public sealed class SqlitePhotoProvider : IPhotoProvider
@@ -62,6 +66,31 @@ public sealed class CloudPhotoProvider : IPhotoProvider
         catch (QuanLyHangHoan.Data.Cloud.CloudApiException) { return null; }
         catch (System.Net.Http.HttpRequestException) { return null; }
         catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested) { return null; }   // hết giờ chờ
+    }
+
+    /// <summary>Thư mục tạm chứa video đã tải; tệp cũ hơn 7 ngày tự xóa.</summary>
+    public string VideoDir { get; init; } = Path.Combine(Path.GetTempPath(), "QuanLyHangHoan-video");
+
+    public async Task<(string? Path, string? Error)> DownloadVideoAsync(string photoId, CancellationToken cancellationToken = default)
+    {
+        if (_api() is not { } api) return (null, "Mất kết nối cloud: chưa mở được video.");
+        try
+        {
+            Directory.CreateDirectory(VideoDir);
+            foreach (var f in Directory.EnumerateFiles(VideoDir, QuanLyHangHoan.Data.Cloud.CloudVideo.Prefix + "*").ToList())
+            {
+                if (Path.GetFileNameWithoutExtension(f) == photoId) return (f, null);
+                if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-7)) { try { File.Delete(f); } catch (IOException) { /* đang mở: để lần sau */ } }
+            }
+            var bytes = await api.GetVideoAsync(photoId, cancellationToken).ConfigureAwait(false);
+            var path = Path.Combine(VideoDir, QuanLyHangHoan.Data.Cloud.CloudVideo.FileName(photoId, bytes));
+            var part = Path.Combine(VideoDir, "tai-" + Guid.NewGuid().ToString("N"));
+            await File.WriteAllBytesAsync(part, bytes, cancellationToken).ConfigureAwait(false);
+            File.Move(part, path, overwrite: true);
+            return (path, null);
+        }
+        catch (QuanLyHangHoan.Data.Cloud.CloudApiException e) { return (null, e.Message); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, "Không ghi được video vào máy: " + e.Message); }
     }
 
     public async Task<IReadOnlyList<string>> ListPhotoIdsAsync(string parcelId, CancellationToken cancellationToken = default)

@@ -419,6 +419,22 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         _photoViewerService?.ShowPhoto(MainPhotoId, _order.OrderId, PrimaryTracking);
     }
 
+    /// <summary>Video khiếu nại của đơn; chỉ tải khi bấm mở.</summary>
+    public System.Collections.ObjectModel.ObservableCollection<DetailVideo> Videos { get; } = new();
+    [ObservableProperty] private string _videoStatusText = "";
+    public Action<string> OpenFile { get; init; } = f => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = f, UseShellExecute = true });
+
+    [RelayCommand]
+    public async Task OpenVideoAsync(DetailVideo? video)
+    {
+        if (video is null || _photoProvider is null) return;
+        VideoStatusText = "Đang tải video…";
+        var (path, error) = await _photoProvider.DownloadVideoAsync(video.PhotoId);
+        if (path is null) { VideoStatusText = error ?? "Không tải được video."; return; }
+        try { OpenFile(path); VideoStatusText = ""; }
+        catch (System.ComponentModel.Win32Exception) { VideoStatusText = "Máy chưa có trình xem video. Tệp nằm ở: " + path; }
+    }
+
     [RelayCommand]
     public void OpenExtraPhoto(DetailPhotoThumb? thumb)
     {
@@ -448,7 +464,10 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         try
         {
             foreach (var id in await _photoProvider.ListPhotoIdsAsync(_order.Id, cancellationToken))
-                if (!ids.Contains(id, StringComparer.Ordinal)) ids.Add(id);
+            {
+                if (QuanLyHangHoan.Data.Cloud.CloudVideo.IsVideo(id)) Videos.Add(new DetailVideo(id, $"▶ Video {Videos.Count + 1}"));
+                else if (!ids.Contains(id, StringComparer.Ordinal)) ids.Add(id);
+            }
         }
         catch (OperationCanceledException) { return; }
         catch { /* không lấy được danh sách: vẫn hiện ảnh của đơn nếu có */ }
@@ -595,6 +614,9 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         }
     }
 }
+
+/// <summary>Một video khiếu nại trong chi tiết đơn.</summary>
+public sealed record DetailVideo(string PhotoId, string Label);
 
 /// <summary>Một ảnh nhỏ trong chi tiết đơn.</summary>
 public sealed record DetailPhotoThumb(string PhotoId, System.Windows.Media.ImageSource Image);

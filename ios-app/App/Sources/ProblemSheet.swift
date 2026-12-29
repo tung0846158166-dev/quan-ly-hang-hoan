@@ -14,7 +14,12 @@ struct ProblemSheet: View {
     private struct Shot: Identifiable { let id = UUID(); let image: UIImage; var uploaded = false }
     @State private var kind = ""
     @State private var note = ""
+    private struct Clip: Identifiable { let video: ReadyVideo; var uploaded = false; var id: String { video.id } }
     @State private var shots: [Shot] = []
+    @State private var clips: [Clip] = []
+    @State private var preparing = 0         // số video đang nén
+    @State private var showRecorder = false
+    @State private var playing: PlayableVideo?
     @State private var complain = true
     @State private var showCamera = false
     @State private var picks: [PhotosPickerItem] = []
@@ -26,6 +31,7 @@ struct ProblemSheet: View {
     @State private var sharing = false
 
     private static let maxShots = 6
+    private static let maxClips = 2
     private var live: OrderRow { store.row(byId: row.id) ?? row }
     private var draft: String { ComplaintDraft.text(live, problem: kind, note: note) }
 
@@ -46,18 +52,26 @@ struct ProblemSheet: View {
             .fullScreenCover(isPresented: $showCamera) {
                 CameraPhotoPicker { img in add([img]) }.ignoresSafeArea()
             }
-            .sheet(isPresented: $sharing) { ActivitySheet(items: [draft] + shots.map { $0.image }) }
+            .fullScreenCover(isPresented: $showRecorder) {
+                CameraVideoPicker { url in Task { await addVideo(url) } }.ignoresSafeArea()
+            }
+            .fullScreenCover(item: $playing) { ClaimVideoPlayer(video: $0) }
+            .sheet(isPresented: $sharing) { ActivitySheet(items: shareItems) }
             .onChange(of: picks) { items in
                 guard !items.isEmpty else { return }
                 picks = []
                 Task {
                     var imgs: [UIImage] = []
-                    for it in items { if let d = try? await it.loadTransferable(type: Data.self), let im = UIImage(data: d) { imgs.append(im) } }
+                    for it in items where it.isMovie {
+                        if let v = try? await it.loadTransferable(type: PickedVideo.self) { await addVideo(v.url) }
+                        else { error = "Không đọc được video vừa chọn." }
+                    }
+                    for it in items where !it.isMovie { if let d = try? await it.loadTransferable(type: Data.self), let im = UIImage(data: d) { imgs.append(im) } }
                     add(imgs)
                 }
             }
         }
-        .interactiveDismissDisabled(busy || (!done && !shots.isEmpty))   // khỏi lỡ tay vuốt mất ảnh vừa chụp
+        .interactiveDismissDisabled(busy || (!done && !(shots.isEmpty && clips.isEmpty)))   // khỏi lỡ tay vuốt mất ảnh vừa chụp
         .onAppear {
             if kind.isEmpty { kind = live.df }
             if OffPlatform.isOffPlatform(live) { complain = false }
@@ -79,8 +93,8 @@ struct ProblemSheet: View {
                 }
             }
         }
-        Section("Ảnh làm bằng chứng") {
-            if !shots.isEmpty {
+        Section {
+            if !(shots.isEmpty && clips.isEmpty) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(shots) { s in
@@ -97,18 +111,25 @@ struct ProblemSheet: View {
                                     }
                                 }
                         }
+                        ForEach(clips) { c in clipTile(c) }
                     }
                 }
+            }
+            if preparing > 0 { HStack(spacing: 8) { ProgressView(); Text("Đang nén video…").font(.footnote).foregroundStyle(.secondary) } }
+            if clips.count + preparing < Self.maxClips, UIImagePickerController.isSourceTypeAvailable(.camera) {
+                Button { Haptics.tap(); showRecorder = true } label: { Label("Quay video", systemImage: "video.fill") }.disabled(busy)
             }
             if shots.count < Self.maxShots {
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
                     Button { Haptics.tap(); showCamera = true } label: { Label("Chụp ảnh", systemImage: "camera.fill") }.disabled(busy)
                 }
-                PhotosPicker(selection: $picks, maxSelectionCount: Self.maxShots - shots.count, matching: .images) {
-                    Label("Chọn ảnh có sẵn", systemImage: "photo.on.rectangle")
+                PhotosPicker(selection: $picks, maxSelectionCount: Self.maxShots - shots.count, matching: .any(of: [.images, .videos])) {
+                    Label("Chọn ảnh, video có sẵn", systemImage: "photo.on.rectangle")
                 }
                 .disabled(busy)
             }
+        } header: { Text("Ảnh, video làm bằng chứng") } footer: {
+            Text("Tối đa \(Self.maxShots) ảnh, \(Self.maxClips) video (quay tối đa 60 giây). Ảnh giữ mãi, video giữ \(ClaimVideo.keepDays) ngày.")
         }
         Section {
             TextField("Ghi thêm (không bắt buộc)", text: $note, axis: .vertical).lineLimit(1...3).disabled(marked || busy)
@@ -119,10 +140,10 @@ struct ProblemSheet: View {
         if let error { Section { Text(error).foregroundColor(Theme.danger).font(.footnote) } }
         Section {
             Button { Task { await save() } } label: {
-                HStack { Spacer(); if busy { ProgressView() } else { Text(marked ? "Gửi lại ảnh còn thiếu" : "Lưu").font(.headline) }; Spacer() }
+                HStack { Spacer(); if busy { ProgressView() } else { Text(marked ? "Gửi lại phần còn thiếu" : "Lưu").font(.headline) }; Spacer() }
             }
-            .disabled(busy || kind.isEmpty)
-            if marked { Button("Bỏ qua ảnh, xem nội dung khiếu nại") { done = true }.disabled(busy) }
+            .disabled(busy || kind.isEmpty || preparing > 0)
+            if marked { Button("Bỏ qua phần chưa gửi, xem nội dung khiếu nại") { done = true }.disabled(busy) }
         }
     }
 
@@ -139,9 +160,46 @@ struct ProblemSheet: View {
                 copied = true
             } label: { Label(copied ? "Đã chép" : "Chép nội dung", systemImage: copied ? "checkmark" : "doc.on.doc") }
             Button { Haptics.tap(); sharing = true } label: {
-                Label(shots.isEmpty ? "Chia sẻ nội dung" : "Chia sẻ / lưu ảnh và nội dung", systemImage: "square.and.arrow.up")
+                Label(shots.isEmpty && clips.isEmpty ? "Chia sẻ nội dung" : "Chia sẻ / lưu ảnh, video và nội dung", systemImage: "square.and.arrow.up")
             }
         }
+    }
+
+    private var shareItems: [Any] {
+        let photos: [Any] = shots.map { $0.image }, videos: [Any] = clips.map { $0.video.url }
+        return [draft as Any] + photos + videos
+    }
+
+    private func clipTile(_ c: Clip) -> some View {
+        Button { playing = PlayableVideo(url: c.video.url) } label: {
+            ZStack {
+                if let img = c.video.cover { Image(uiImage: img).resizable().scaledToFill() } else { Color.black }
+                Image(systemName: "play.circle.fill").font(.title).foregroundColor(.white).shadow(radius: 2)
+            }
+            .frame(width: 84, height: 84)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Xem video")
+        .overlay(alignment: .topTrailing) {
+            if c.uploaded {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(Theme.success).padding(4)
+            } else {
+                Button { clips.removeAll { $0.id == c.id } } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.white).shadow(radius: 2).padding(4)
+                }
+                .buttonStyle(.plain).disabled(busy).accessibilityLabel("Bỏ video này")
+            }
+        }
+    }
+
+    private func addVideo(_ url: URL) async {
+        guard clips.count + preparing < Self.maxClips else { error = "Tối đa \(Self.maxClips) video một đơn."; return }
+        preparing += 1; error = nil
+        defer { preparing -= 1 }
+        do { clips.append(Clip(video: try await ClaimVideoFile.prepare(url))) }
+        catch let e as ClaimVideoError { error = e.text }
+        catch { self.error = "Không đọc được video này." }
     }
 
     private func add(_ imgs: [UIImage]) {
@@ -160,6 +218,10 @@ struct ProblemSheet: View {
         }
         let left = shots.filter { !$0.uploaded }.count
         if left > 0 { error = "Đã lưu lỗi, còn \(left) ảnh chưa gửi được. Kiểm tra mạng rồi bấm gửi lại."; return }
+        for c in clips where !c.uploaded {
+            if let e = await engine.uploadComplaintVideo(live, video: c.video) { error = "Đã lưu lỗi và ảnh, video chưa gửi được: \(e)"; return }
+            if let i = clips.firstIndex(where: { $0.id == c.id }) { clips[i].uploaded = true }
+        }
         Haptics.medium()
         done = true
     }

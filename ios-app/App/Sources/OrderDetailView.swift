@@ -197,8 +197,11 @@ struct DetailView: View {
                 guard !items.isEmpty else { return }
                 complaintPickerItems = []
                 Task {
+                    await uploadComplaintVideos(items.filter { $0.isMovie })
+                    let pictures = items.filter { !$0.isMovie }
+                    guard !pictures.isEmpty else { return }
                     var imgs: [UIImage] = []
-                    for it in items { if let d = try? await it.loadTransferable(type: Data.self), let im = UIImage(data: d) { imgs.append(im) } }
+                    for it in pictures { if let d = try? await it.loadTransferable(type: Data.self), let im = UIImage(data: d) { imgs.append(im) } }
                     await uploadComplaint(imgs)
                 }
             }
@@ -1280,6 +1283,24 @@ struct DetailView: View {
         }
     }
 
+    private func uploadComplaintVideos(_ items: [PhotosPickerItem]) async {
+        guard !items.isEmpty else { return }
+        isUploadingComplaintPhotos = true
+        defer { isUploadingComplaintPhotos = false }
+        var ok = 0; var problem: String?
+        for it in items {
+            guard let picked = try? await it.loadTransferable(type: PickedVideo.self) else { problem = "Không đọc được video"; continue }
+            do {
+                let ready = try await ClaimVideoFile.prepare(picked.url)
+                if let e = await engine.uploadComplaintVideo(live, video: ready) { problem = e } else { ok += 1 }
+                try? FileManager.default.removeItem(at: ready.url)
+            } catch { problem = (error as? ClaimVideoError)?.text ?? "Không đọc được video" }
+        }
+        engine.banner = Banner(code: live.c, text: problem == nil ? "Đã lưu \(ok) video khiếu nại" : "Lưu được \(ok)/\(items.count) video",
+                               color: problem == nil ? Theme.success : Theme.danger, sub: problem ?? "")
+        if ok > 0 { cloudPhotosReload += 1 }
+    }
+
     private func uploadComplaint(_ imgs: [UIImage]) async {
         guard !imgs.isEmpty else { engine.banner = Banner(code: live.c, text: "Không đọc được ảnh", color: Theme.warning); return }
         isUploadingComplaintPhotos = true
@@ -1295,7 +1316,7 @@ struct DetailView: View {
                 SectionTitleRow(title: "Hàng có vấn đề", icon: "exclamationmark.triangle.fill", iconColor: Theme.warning)
                 Spacer()
                 if engine.cloudActive {
-                    Button(live.df.isEmpty ? "Báo lỗi" : "Sửa / thêm ảnh") { Haptics.tap(); showProblem = true }
+                    Button(live.df.isEmpty ? "Báo lỗi" : "Sửa / thêm ảnh, video") { Haptics.tap(); showProblem = true }
                         .font(.caption.bold()).padding(.horizontal, 12).padding(.vertical, 6)
                         .background(Theme.danger.opacity(0.12)).foregroundColor(Theme.danger).clipShape(Capsule())
                         .buttonStyle(.plain)
@@ -1390,8 +1411,8 @@ struct DetailView: View {
                     if engine.cloudActive {
                         // ảnh chụp màn hình khiếu nại (08/12/2026): chọn từ Ảnh (ảnh chụp màn hình nằm ở đó) hoặc dán ảnh vừa sao chép
                         HStack(spacing: 8) {
-                            PhotosPicker(selection: $complaintPickerItems, maxSelectionCount: 6, matching: .images) {
-                                Label(isUploadingComplaintPhotos ? "Đang tải ảnh…" : "Thêm ảnh khiếu nại", systemImage: "photo.badge.plus")
+                            PhotosPicker(selection: $complaintPickerItems, maxSelectionCount: 6, matching: .any(of: [.images, .videos])) {
+                                Label(isUploadingComplaintPhotos ? "Đang gửi…" : "Thêm ảnh, video", systemImage: "photo.badge.plus")
                                     .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.bordered).tint(Theme.purple)
@@ -1405,7 +1426,7 @@ struct DetailView: View {
                         }
                         .disabled(isUploadingComplaintPhotos)
                         .padding(.top, 4)
-                        Text("Ảnh khiếu nại lưu vĩnh viễn, xem ở mục ảnh cloud phía trên.").font(.caption2).foregroundStyle(.secondary)
+                        Text("Xem ở mục ảnh cloud phía trên. Ảnh giữ mãi, video giữ \(ClaimVideo.keepDays) ngày.").font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 .padding(12)

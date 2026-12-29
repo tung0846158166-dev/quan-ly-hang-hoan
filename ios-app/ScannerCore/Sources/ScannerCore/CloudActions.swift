@@ -274,7 +274,8 @@ public enum CloudStatusText {
 public enum CloudPhotoFiles {
     public static func url(dir: URL, photoId: String, thumb: Bool) -> URL {
         let safe = String(photoId.map { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" ? $0 : "_" })
-        return dir.appendingPathComponent((thumb ? "t_" : "p_") + safe + ".img")
+        // trình phát video của iPhone cần đúng đuôi tệp
+        return dir.appendingPathComponent((thumb ? "t_" : "p_") + safe + (!thumb && ClaimVideo.isVideo(photoId) ? ".mp4" : ".img"))
     }
 
     /// Có sẵn tệp thì trả luôn (không gọi mạng); chưa có thì tải và ghi nguyên tử.

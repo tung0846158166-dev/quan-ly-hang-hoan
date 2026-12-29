@@ -19,6 +19,7 @@ targets:
       properties:
         CFBundleDisplayName: Quét Hàng Hoàn v2
         NSCameraUsageDescription: Cần camera để quét mã vạch hàng hoàn
+        NSMicrophoneUsageDescription: Ghi tiếng khi quay video kiện hàng có vấn đề để khiếu nại
         NSPhotoLibraryAddUsageDescription: Lưu ảnh kiện hàng có vấn đề vào máy để gửi khiếu nại lên sàn
         ITSAppUseNonExemptEncryption: false
         UILaunchScreen: {}

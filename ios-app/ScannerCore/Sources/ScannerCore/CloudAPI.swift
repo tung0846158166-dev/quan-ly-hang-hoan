@@ -112,18 +112,18 @@ public final class CloudAPI {
     }
 
     // ---- gửi nhận
-    private func request(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json") -> URLRequest? {
+    private func request(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json", timeout: TimeInterval = 30) -> URLRequest? {
         guard let url = URL(string: baseURL + path) else { return nil }
         var r = URLRequest(url: url)
         r.httpMethod = method
-        r.timeoutInterval = 30
+        r.timeoutInterval = timeout
         if let t = token, !t.isEmpty { r.setValue("Bearer " + t, forHTTPHeaderField: "Authorization") }
         if let b = body { r.httpBody = b; r.setValue(contentType, forHTTPHeaderField: "Content-Type") }
         return r
     }
 
-    private func perform(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json") async throws -> Data {
-        guard let req = request(method, path, body: body, contentType: contentType) else {
+    private func perform(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json", timeout: TimeInterval = 30) async throws -> Data {
+        guard let req = request(method, path, body: body, contentType: contentType, timeout: timeout) else {
             throw CloudAPIError(code: "invalid", message: "Địa chỉ cloud không hợp lệ.", status: 0)
         }
         do {
@@ -300,6 +300,12 @@ public final class CloudAPI {
         _ = try await perform("PUT", path, body: data, contentType: mime)
     }
 
+    /// Video khiếu nại (mã "kn-video-", 29/12/2026): nặng nên chờ lâu hơn ảnh.
+    public func putVideo(photoId: String, parcelId: String, data: Data) async throws {
+        let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
+        _ = try await perform("PUT", "/photos/\(enc(photoId))?parcelId=\(enc(parcelId))&mime=video/mp4&purpose=complaint", body: data, contentType: "video/mp4", timeout: 300)
+    }
+
     public func photo(photoId: String, thumb: Bool) async throws -> Data {
         let id = photoId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? photoId
         return try await perform("GET", "/photos/\(id)" + (thumb ? "?size=thumb" : ""))
@@ -351,7 +357,7 @@ public final class CloudAPI {
     /// Danh sách ảnh của một kiện trên cloud (mới nhất trước), kể cả ảnh do máy khác chụp.
     public func parcelPhotos(parcelId: String) async throws -> [CloudPhotoInfo] {
         let id = parcelId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? parcelId
-        let data = try await perform("GET", "/parcels/\(id)/photos")
+        let data = try await perform("GET", "/parcels/\(id)/photos?video=1")
         let arr = ((try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]]) ?? []
         return arr.compactMap { x in
             guard let pid = x["photoId"] as? String, !pid.isEmpty else { return nil }

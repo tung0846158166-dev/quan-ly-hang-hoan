@@ -256,6 +256,8 @@ struct CloudPhotosCard: View {
     @State private var loading = false
     @State private var error: String?
     @State private var viewer: PhotoViewerSession?
+    @State private var playing: PlayableVideo?
+    @State private var openingVideo = ""
 
     private static var cacheDir: URL {
         (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
@@ -264,7 +266,7 @@ struct CloudPhotosCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitleRow(title: "Ảnh trên cloud", icon: "icloud.and.arrow.down", subtitle: photos.isEmpty ? nil : "\(photos.count) ảnh")
+            SectionTitleRow(title: "Ảnh trên cloud", icon: "icloud.and.arrow.down", subtitle: photos.isEmpty ? nil : ClaimVideo.countText(photos.map { $0.photoId }))
             if loading && photos.isEmpty {
                 ProgressView().frame(maxWidth: .infinity)
             } else if let error {
@@ -282,6 +284,13 @@ struct CloudPhotosCard: View {
                                     } else {
                                         Color.gray.opacity(0.15)
                                         Image(systemName: p.expired ? "clock.badge.xmark" : "photo").foregroundColor(.secondary)
+                                    }
+                                    if ClaimVideo.isVideo(p.photoId), !p.expired {
+                                        Group {
+                                            if openingVideo == p.photoId { ProgressView().tint(.white) }
+                                            else { Image(systemName: "play.circle.fill").font(.title).foregroundColor(.white).shadow(radius: 2) }
+                                        }
+                                        .frame(width: 84, height: 84)
                                     }
                                     if !p.deviceName.isEmpty {
                                         Text(p.deviceName).font(.caption2).foregroundColor(.white)
@@ -304,6 +313,7 @@ struct CloudPhotosCard: View {
         .fullScreenCover(item: $viewer) { s in
             ZoomablePhotoViewer(items: s.items, initialIndex: s.initialIndex)
         }
+        .fullScreenCover(item: $playing) { ClaimVideoPlayer(video: $0) }
     }
 
     private func load() async {
@@ -333,8 +343,16 @@ struct CloudPhotosCard: View {
 
     private func open(at index: Int) async {
         guard let api = engine.cloud.currentAPI else { return }
+        if photos.indices.contains(index), ClaimVideo.isVideo(photos[index].photoId) {
+            guard openingVideo.isEmpty else { return }
+            openingVideo = photos[index].photoId
+            defer { openingVideo = "" }
+            do { playing = PlayableVideo(url: try await CloudPhotoFiles.fetch(api: api, dir: Self.cacheDir, photoId: openingVideo, thumb: false)) }
+            catch { self.error = (error as? CloudAPIError)?.message ?? "Không tải được video." }
+            return
+        }
         var items: [PhotoViewerItem] = []
-        for p in photos where !p.expired {
+        for p in photos where !p.expired && !ClaimVideo.isVideo(p.photoId) {
             if let u = try? await CloudPhotoFiles.fetch(api: api, dir: Self.cacheDir, photoId: p.photoId, thumb: false) {
                 let size = (try? FileManager.default.attributesOfItem(atPath: u.path)[.size] as? Int64) ?? 0
                 items.append(PhotoViewerItem(id: p.photoId, url: u, createdAtMs: p.takenAt, byteSize: size, canDelete: false))

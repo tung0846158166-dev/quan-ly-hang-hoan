@@ -1,10 +1,12 @@
 import SwiftUI
 import ScannerCore
 
-/// Thẻ sau khi quét hàng hoàn: cho vào kệ / hàng hỏng / đổi mã. Nằm dưới camera, không chặn lượt quét tiếp theo.
+/// Thẻ sau khi quét hàng hoàn: cho vào kệ / hàng lỗi (rách, bẩn, sai, thiếu, túi rỗng) / đổi mã. Nằm dưới camera, không chặn lượt quét tiếp theo.
 struct ReturnShelfCard: View {
     let view: CloudReturnView
     @EnvironmentObject var engine: SyncEngine
+    @EnvironmentObject var store: SnapshotStore
+    @State private var problem: OrderRow?
     @State private var choosing: Target?
     @State private var typing: ItemEditRequest?
     @State private var busy = false
@@ -27,6 +29,14 @@ struct ReturnShelfCard: View {
                 Text("Đơn này đã được đánh dấu có vấn đề: kiểm tra kỹ trước khi cho vào kệ.")
                     .font(Theme.Typography.caption)
                     .foregroundColor(Theme.warning)
+                Button {
+                    Haptics.tap()
+                    if let row = store.rows.first(where: { $0.cloudId == view.parcelId }) { problem = row }
+                    else { engine.banner = Banner(code: "", text: "Chưa mở được đơn này, thử lại sau vài giây", color: Theme.warning) }
+                } label: { Label("Thêm ảnh, video, khiếu nại", systemImage: "camera.fill") }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.danger)
+                    .font(Theme.Typography.captionBold)
             }
             ForEach(view.lines, id: \.sub) { line in
                 VStack(alignment: .leading, spacing: 6) {
@@ -43,9 +53,7 @@ struct ReturnShelfCard: View {
                             Button("Sạch đẹp, vào kệ") { run { await engine.decideReturn(sub: line.sub, outcome: "clean") } }
                                 .buttonStyle(.borderedProminent)
                                 .tint(Theme.success)
-                            Button("Hàng hỏng") { run { await engine.decideReturn(sub: line.sub, outcome: "dirty") } }
-                                .buttonStyle(.bordered)
-                                .tint(Theme.danger)
+                            defectMenu(sub: line.sub)
                             if let index = line.indexes.first {
                                 Button("Đổi mã") { choosing = Target(id: index, title: line.sub) }
                                     .buttonStyle(.bordered)
@@ -54,7 +62,7 @@ struct ReturnShelfCard: View {
                         .font(Theme.Typography.captionBold)
                         .disabled(busy)
                     } else {
-                        Text(line.done == "clean" ? "Đã vào kệ \(line.shelf)" : "Đã ghi hàng hỏng")
+                        Text(line.done == "clean" ? "Đã vào kệ \(line.shelf)" : ReturnDefect.doneText(line.done))
                             .font(Theme.Typography.captionBold)
                             .foregroundColor(line.done == "clean" ? Theme.success : Theme.danger)
                     }
@@ -69,10 +77,13 @@ struct ReturnShelfCard: View {
                         .buttonStyle(.bordered)
                         .font(Theme.Typography.captionBold)
                         .disabled(busy)
-                    Button("Không có mã: tự gõ tên") { typing = ItemEditRequest(parcelId: view.parcelId, index: item.index) }
-                        .buttonStyle(.bordered)
-                        .font(Theme.Typography.captionBold)
-                        .disabled(busy)
+                    HStack(spacing: 8) {
+                        Button("Không có mã: tự gõ tên") { typing = ItemEditRequest(parcelId: view.parcelId, index: item.index) }
+                            .buttonStyle(.bordered)
+                        defectMenu(sub: nil)
+                    }
+                    .font(Theme.Typography.captionBold)
+                    .disabled(busy)
                 }
             }
             // File Viettel Post chỉ ghi 1 dòng dù đơn có 2+ sản phẩm: thêm món còn thiếu bằng cách chọn mã
@@ -86,6 +97,7 @@ struct ReturnShelfCard: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous))
+        .sheet(item: $problem) { ProblemSheet(row: $0) }
         .sheet(item: $typing) { ItemEditSheet(request: $0).environmentObject(engine) }
         .sheet(item: $choosing) { target in
             SkuPicker(title: target.title, offerModel: target.offerModel, typeName: target.id < 0 ? nil : {
@@ -102,6 +114,17 @@ struct ReturnShelfCard: View {
                 else { run { await engine.chooseReturnCode(index: target.id, sku: sku, model: wholeModel) } }
             }
         }
+    }
+
+    /// Chọn đúng loại lỗi thay cho một nút "Hàng hỏng" chung (chủ dự án 29/12/2026).
+    private func defectMenu(sub: String?) -> some View {
+        Menu {
+            ForEach(CloudOps.defects, id: \.self) { kind in
+                Button(kind) { run { await engine.markReturnDefect(sub: sub, kind: kind) } }
+            }
+        } label: { Label("Hàng lỗi", systemImage: "chevron.down") }
+            .buttonStyle(.bordered)
+            .tint(Theme.danger)
     }
 
     private func run(_ work: @escaping () async -> Void) {

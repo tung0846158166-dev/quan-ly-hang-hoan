@@ -966,6 +966,19 @@ final class SyncEngine: ObservableObject {
         return ok
     }
 
+    /// Video khiếu nại (29/12/2026): video trước, ảnh bìa sau (thiếu ảnh bìa vẫn xem được). nil = đã lưu; ngược lại là câu báo lỗi.
+    func uploadComplaintVideo(_ row: OrderRow, video: ReadyVideo) async -> String? {
+        guard cloudActive, cloud.canWrite, let api = cloud.currentAPI else { return "Mất kết nối cloud: chưa gửi được video." }
+        do {
+            let data = try Data(contentsOf: video.url, options: .mappedIfSafe)
+            try await api.putVideo(photoId: video.id, parcelId: row.cloudId, data: data)
+        } catch { return (error as? CloudAPIError)?.message ?? "Không đọc được video." }
+        if let cover = video.cover?.jpegData(compressionQuality: 0.7) {
+            try? await api.putPhoto(photoId: video.id, parcelId: row.cloudId, thumb: true, data: cover, complaint: true)
+        }
+        return nil
+    }
+
     func sendComplaintNote(_ row: OrderRow, note: String) {
         guard cloudActive else { return }
         cloudWrite(rows: [row], ops: [CloudOps.complaintNote(id: row.cloudId, note: note.trimmingCharacters(in: .whitespacesAndNewlines))], done: "Đã lưu ghi chú khiếu nại")
@@ -1516,6 +1529,23 @@ extension SyncEngine {
             banner = Banner(code: sub, text: (error as? CloudAPIError)?.message ?? "Chưa ghi được, thử lại", color: Theme.danger)
             ScanFeedback.play(.error)
         }
+    }
+
+    /// Hàng lỗi ngay sau khi quét (29/12/2026): ghi rõ Rách / Bẩn / Sai / Thiếu / Túi rỗng lên đơn, rồi ghi sổ kho cho món đó.
+    /// `sub` = nil: món chưa nhận ra mã, chỉ đánh dấu đơn.
+    func markReturnDefect(sub: String?, kind: String) async {
+        guard let card = returnCard else { return }
+        let current = cloudParcel(id: card.parcelId)?.extra["defect"] ?? ""
+        if ReturnDefect.shouldMark(current: current), let e = await cloud.mutateAll([CloudOps.setDefect(id: card.parcelId, value: kind)]).error {
+            banner = Banner(code: sub ?? kind, text: e, color: Theme.danger)
+            ScanFeedback.play(.error)
+            return
+        }
+        if let sub { await decideReturn(sub: sub, outcome: ReturnDefect.outcome(for: kind)) }
+        else if let api = cloud.currentAPI, let view = try? await api.stockReturn(parcelId: card.parcelId), returnCard?.parcelId == card.parcelId { returnCard = view }
+        let kept = !current.isEmpty && current != kind
+        banner = Banner(code: sub ?? "Cả đơn", text: kept ? "Đơn giữ dấu \(current) đã ghi trước" : "Đã ghi: \(kind)", color: kept ? Theme.warning : Theme.success,
+                        sub: kept ? "Đổi loại lỗi ở nút Hàng có vấn đề" : "")
     }
 
     func chooseReturnCode(index: Int, sku: CloudSku, model: Bool = false) async {

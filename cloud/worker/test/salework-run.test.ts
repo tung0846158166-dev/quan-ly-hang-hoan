@@ -393,6 +393,30 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ ok: true, added: 0 });
   });
 
+  it("đơn hủy Shopee: giờ hủy lấy từ mốc HỦY của Salework chứ không phải giờ đặt; sửa cả đơn cũ, Sheet gửi lại không ghi đè", async () => {
+    const at = (state: string, updatedAt: string, note = "") => ({ state, note, updatedAt });
+    const scan = at("CHỜ GỬI HÀNG", "2026-12-28T09:00:00.000Z", "Đóng xong hàng"), cancel = at("HỦY", "2026-12-29T03:25:10.000Z");
+    const c = (n: number, history: object[]) => ({ code: `261228GIO00${n}`, channel: "Shopee", fulfillment_flag: "fulfilled_by_local_seller", createdAt: "2026-12-28T07:07:00.000Z", totalPrice: 1000,
+      delivery: { id: `SPXVN2000000${n}` }, shopee: { items: [{ item_name: "Áo giả", model_name: "Đen,L", amount: 1 }] }, historyState: history });
+    const sheet = (list: object[]) => SELF.fetch(BASE + "/import/sheet", { method: "POST", headers: { "X-Import-Key": "test-import-key", Authorization: "Bearer test-import-key", "Content-Type": "application/json" }, body: JSON.stringify({ parcels: list }) });
+    const row = (n: number, returnDate = "28/12/2026 14:07") => ({ orderId: `261228GIO00${n}`, platform: "Shopee", orderType: "Đơn hủy", status: "Chưa trả", shipDate: "28/12/2026 14:07", returnDate, track: `SPXVN2000000${n}`,
+      items: [{ product: "Áo giả", color: "Đen", size: "L", qty: 1, returnedQty: 1 }] });
+    // 2: chưa đóng gói, giờ sai; 3: giờ đã có sẵn và khác giờ đặt; 4: Salework không ghi mốc hủy
+    expect((await sheet([row(2), row(3, "29/12/2026 08:00"), row(4)])).status).toBe(200);
+    cancels = [c(1, [scan, cancel]), c(2, [cancel]), c(3, [cancel]), c(4, [scan])];
+    const dates = async () => Object.fromEntries((await parcels()).map((p: any) => [p.orderId.slice(-1), p.returnDate]));
+    expect((await call("POST", "/admin/salework", { packed: true })).data).toMatchObject({ ok: true, dry: true, added: 1, dated: 1, noCancelTime: 1 });
+    expect(await dates()).toEqual({ 2: "28/12/2026 14:07", 3: "29/12/2026 08:00", 4: "28/12/2026 14:07" });
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ ok: true, added: 1, dated: 1 });
+    const right = { 1: "29/12/2026 10:25", 2: "29/12/2026 10:25", 3: "29/12/2026 08:00", 4: "28/12/2026 14:07" };
+    expect(await dates()).toEqual(right);
+    expect((await parcels()).find((p: any) => p.orderId.endsWith("1")).shipDate).toBe("28/12/2026 14:07");
+    expect((await sheet([row(1), row(2), row(3)])).status).toBe(200);
+    expect(await dates()).toEqual(right);
+    expect(await parcels()).toHaveLength(4);
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ added: 0, dated: 0 });
+  });
+
   it("theo lịch: sau lượt đơn hủy thì tự thêm đơn đã đóng gói còn thiếu; Salework đổi dấu quét thì báo lỗi chứ không im", async () => {
     const scan = { state: "CHỜ GỬI HÀNG", note: "Đóng xong hàng", updatedAt: "2026-12-29T02:00:00.000Z" };
     const c = (n: number, history: object[]) => ({ code: `261229GIA${String(n).padStart(4, "0")}`, channel: "Shopee", fulfillment_flag: "fulfilled_by_local_seller", createdAt: "2026-12-28T11:59:00.000Z", totalPrice: 1000,

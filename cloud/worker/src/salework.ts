@@ -280,17 +280,19 @@ export async function fetchShopeeCancelled(fetcher: Fetch, creds: SaleworkCreds,
   return { codes: [...codes], read, odd, flags, pages, complete };
 }
 
-/** Đơn Shopee đã hủy, đọc từ Salework. `packedAt` = lúc nhân viên quét xác nhận đóng gói ("" = chưa quét). */
-export interface CancelledOrder { code: string; track: string; createdAt: string; total: number; packedAt: string; states: string[]; items: { name: string; model: string; qty: number }[] }
+/** Đơn Shopee đã hủy, đọc từ Salework. `packedAt` = lúc nhân viên quét xác nhận đóng gói ("" = chưa quét). `cancelledAt` = lúc hủy ("" = Salework không ghi). */
+export interface CancelledOrder { code: string; track: string; createdAt: string; cancelledAt: string; total: number; packedAt: string; states: string[]; items: { name: string; model: string; qty: number }[] }
 /**
  * Quét đóng gói trên Salework đổi đơn sang "CHỜ GỬI HÀNG" với ghi chú "Đóng xong hàng" (đọc từ mã trang quét của Salework 29/12/2026).
  * Phải đúng cả hai: sàn cũng có thể tự đổi trạng thái đơn mà không ai quét.
  */
 export function pickCancelled(raw: unknown): CancelledOrder {
   const o = obj(raw), history = list(o.historyState);
+  // mốc "HỦY" đầu tiên trong lịch sử đơn (30/12/2026: trước đó app ghi nhầm giờ khách đặt làm giờ hủy)
+  const cancel = history.find((h) => str(h.state).normalize("NFC") === "HỦY" && Number.isFinite(Date.parse(str(h.updatedAt))));
   const scan = history.find((h) => str(h.state) === "CHỜ GỬI HÀNG" && str(h.note).normalize("NFC").startsWith("Đóng xong hàng"));
   return {
-    code: str(o.code).toUpperCase(), track: str(obj(o.delivery).id), createdAt: str(o.createdAt), total: num(o.totalPrice), packedAt: scan ? str(scan.updatedAt) || "?" : "",
+    code: str(o.code).toUpperCase(), track: str(obj(o.delivery).id), createdAt: str(o.createdAt), cancelledAt: cancel ? str(cancel.updatedAt) : "", total: num(o.totalPrice), packedAt: scan ? str(scan.updatedAt) || "?" : "",
     // chỉ đếm: tên trạng thái + có đúng ghi chú quét đóng gói không; không chép ghi chú hay tên nhân viên
     states: history.map((h) => `${str(h.state)}${str(h.note).normalize("NFC").startsWith("Đóng xong hàng") ? "|quét đóng gói" : ""}`),
     items: list(obj(o.shopee).items).map((i) => ({ name: str(i.item_name), model: str(i.model_name), qty: num(i.amount) })),

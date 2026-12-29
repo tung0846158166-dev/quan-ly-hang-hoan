@@ -391,7 +391,9 @@ export function applyMatch(order: MOrder, match: Incoming, force: boolean, mode:
   if (match.orderId && (force || !order.orderId)) changed = set(order.orderId, match.orderId, (v) => (order.orderId = v)) || changed;
   const ship = resolveShipDate(match, year);
   if (ship && (force || !order.shipDate)) changed = set(order.shipDate, ship, (v) => (order.shipDate = v)) || changed;
-  if (match.returnDate && (force || !order.returnDate)) changed = set(order.returnDate, match.returnDate, (v) => (order.returnDate = v)) || changed;
+  // Đơn hủy từ Sheet: cột "Ngày" là giờ khách ĐẶT nên returnDate = shipDate; không cho nó đè lên giờ hủy thật (30/12/2026)
+  const orderTimeOnly = CANCEL.has((match.orderType ?? "").trim()) && !!match.returnDate && match.returnDate.trim() === match.shipDate.trim();
+  if (match.returnDate && ((force && !orderTimeOnly) || !order.returnDate)) changed = set(order.returnDate, match.returnDate, (v) => (order.returnDate = v)) || changed;
   if (order.isPartialReturn !== match.isPartialReturn) { order.isPartialReturn = match.isPartialReturn; changed = true; }
 
   if (Object.keys(match.priceModes).length > 0 || Object.keys(match.priceModeFlags).length > 0) {

@@ -411,6 +411,13 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(CloudOps.complaintStatuses, ["Đang xử lý", "Thành công", "Thất bại"])
     }
 
+    // Chủ dự án 30/12/2026: người quét đóng gói lấy từ Salework
+    func testPackerText() {
+        XCTAssertEqual(parcel(#"{"id":"a","track":"T","extra":{"packedBy":"hoa","packedAt":"29/12/2026 10:30"}}"#).packedText, "hoa · 29/12/2026 10:30")
+        XCTAssertEqual(parcel(#"{"id":"a","track":"T","extra":{"packedBy":"hoa"}}"#).packedText, "hoa")
+        XCTAssertEqual(parcel(#"{"id":"a","track":"T","extra":{"packedAt":"29/12/2026 10:30"}}"#).packedText, "")
+    }
+
     // Chủ dự án 08/12/2026: hàng bẩn / rách (cả đơn) từ cloud -> dòng; lệnh đánh dấu; mã ảnh khiếu nại "kn-"
     func testDefectFieldsAndComplaintPhotoId() throws {
         let now = Date()

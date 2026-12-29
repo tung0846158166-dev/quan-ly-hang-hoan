@@ -23,6 +23,8 @@ public struct ScanProductSummary: Equatable, Sendable {
     public let cancelled: Bool
     /// Lý do / trạng thái sàn ghi (vd "Thay đổi ý định", "Huỷ sau chuẩn bị · Đã huỷ"); rỗng nếu sàn không ghi.
     public let reason: String
+    /// Người + giờ quét đóng gói trên Salework ("" = không có), 30/12/2026.
+    public var packed: String = ""
     public var total: Int { lines.reduce(0) { $0 + $1.qty } }
 
     /// Loại đơn + lý do của một kiện (dữ liệu sàn đã có trong kiện cloud, không chứa thông tin người mua).
@@ -67,6 +69,8 @@ public struct ScanProductSummary: Equatable, Sendable {
         let k = describeKind(p)
         // đơn hủy thường không có sản phẩm: vẫn báo loại đơn
         if out.isEmpty && !k.cancelled { return nil }
-        return ScanProductSummary(lines: out, knownReturned: known, partialUnknown: !known && p.isPartialReturn, kind: k.kind, cancelled: k.cancelled, reason: k.reason)
+        var s = ScanProductSummary(lines: out, knownReturned: known, partialUnknown: !known && p.isPartialReturn, kind: k.kind, cancelled: k.cancelled, reason: k.reason)
+        s.packed = p.packedText
+        return s
     }
 }

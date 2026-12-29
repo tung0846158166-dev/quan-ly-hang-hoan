@@ -1149,6 +1149,9 @@ struct DetailView: View {
 
     private var timelineEntries: [TimelineEntry] {
         var list: [TimelineEntry] = []
+        if let p = engine.cloudParcel(id: live.cloudId), !p.packedBy.isEmpty {
+            list.append(TimelineEntry(id: "pack", title: "Đóng gói", value: p.packedAt.isEmpty ? "Không rõ giờ" : p.packedAt, detail: "Người đóng gói: \(p.packedBy)", color: Theme.accent, isMuted: false))
+        }
         if !live.rd.isEmpty {
             list.append(TimelineEntry(
                 id: "rd",

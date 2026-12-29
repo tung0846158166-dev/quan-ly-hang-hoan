@@ -668,6 +668,9 @@ private struct ScanProductCard: View {
                     .padding(.horizontal, 8).padding(.vertical, 2)
                     .foregroundColor(notice.summary.cancelled ? Theme.warning : Theme.accent)
                     .background((notice.summary.cancelled ? Theme.warning : Theme.accent).opacity(0.14), in: Capsule())
+                if !notice.summary.packed.isEmpty {
+                    Text("Đóng gói: " + notice.summary.packed).font(Theme.Typography.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
                 if !notice.summary.reason.isEmpty {
                     Text(notice.summary.reason).font(Theme.Typography.caption).foregroundStyle(.secondary).lineLimit(2)
                 }

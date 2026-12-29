@@ -123,3 +123,11 @@ private extension KeyedDecodingContainer {
     }
     func strings(_ key: Key) -> [String] { (try? decode([String].self, forKey: key)) ?? [] }
 }
+
+/// Người quét đóng gói trên Salework, cloud ghi vào `extra` (chủ dự án yêu cầu 30/12/2026).
+public extension CloudParcel {
+    var packedBy: String { (extra["packedBy"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    var packedAt: String { (extra["packedAt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// "tên · giờ"; rỗng khi không có tên.
+    var packedText: String { packedBy.isEmpty ? "" : (packedAt.isEmpty ? packedBy : "\(packedBy) · \(packedAt)") }
+}

@@ -20,6 +20,8 @@ export const EXTRA_KEYS = new Set([
   "purged",
   // hàng bẩn / rách (08/12/2026): người dùng đánh dấu cả đơn, nhập lại không bao giờ xóa
   "defect", "defectAt",
+  // người quét đóng gói + giờ quét, lấy từ Salework (chủ dự án yêu cầu 30/12/2026); chỉ cloud ghi, nhập lại không xóa
+  "packedBy", "packedAt",
 ]);
 const ITEM_KEYS = new Set(["product", "color", "size", "qty", "returnedQty", "sku", "skuId"]);
 
@@ -49,7 +51,7 @@ export function copyComplaint(from: Parcel | null | undefined, to: Parcel): void
     if (v) to[k] = v; else delete to[k];
   }
   // hàng bẩn / rách (08/12/2026): người dùng đánh dấu, nhập lại không bao giờ đổi/xóa
-  for (const k of ["defect", "defectAt"]) {
+  for (const k of ["defect", "defectAt", "packedBy", "packedAt"]) {
     const v = from?.extra?.[k];
     if (v) to.extra = { ...to.extra, [k]: v };
     else if (to.extra && k in to.extra) { const e = { ...to.extra }; delete e[k]; to.extra = e; }

@@ -359,8 +359,28 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     expect(r).toMatchObject({ ok: true, dry: true, read: 4, local: 3, packed: 1, unpackedWithTrack: 2 });
     expect(r.missing).toEqual([expect.objectContaining({ code: "261229FAKE001", track: "SPXVN00000001", packedAt: "2026-12-29T02:00:00.000Z" })]);
     expect(r.look).toEqual([expect.objectContaining({ code: "261229FAKE002", packedAt: "" })]);
-    expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA|NHAN VIEN/);
+    expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA/);
     expect(await parcels()).toEqual([]);
+  });
+
+  it("người đóng gói: đơn hủy Shopee và đơn hoàn TikTok ghi đúng người quét + giờ; không quét thì để trống; nhập lại không mất", async () => {
+    const scan = (userId: string, updatedAt: string) => ({ state: "CHỜ GỬI HÀNG", note: "Đóng xong hàng", userId, updatedAt });
+    const other = { state: "ĐANG ĐÓNG GÓI", note: "In đơn", userId: "shopgia/nguoi-in", updatedAt: "2026-12-29T01:00:00.000Z" };
+    const c = (n: number, history: object[]) => ({ code: `261229DGOI00${n}`, channel: "Shopee", fulfillment_flag: "fulfilled_by_local_seller", createdAt: "2026-12-28T11:59:00.000Z", totalPrice: 1000,
+      delivery: { id: `SPXVN3000000${n}` }, shopee: { items: [{ item_name: "Áo giả", model_name: "Đen,L", amount: 1 }] }, historyState: history });
+    cancels = [c(1, [other, scan("shopgia/lan", "2026-12-29T02:00:00.000Z"), scan("shopgia/hoa", "2026-12-29T03:30:00.000Z")])];
+    orders = [order(1, { historyState: [other, scan("minh@example.com", "2026-12-20T09:05:00.000Z")] }), order(2, { historyState: [other] })];
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ ok: true, added: 1, packSet: 1, packers: { hoa: 1 } });
+    await cron();
+    const pack = async () => Object.fromEntries((await parcels()).map((p: any) => [p.orderId, [p.extra.packedBy, p.extra.packedAt]]));
+    const right = { "261229DGOI001": ["hoa", "29/12/2026 10:30"], [code(1)]: ["minh", "20/12/2026 16:05"], [code(2)]: [undefined, undefined] };
+    expect(await pack()).toEqual(right);
+    const rev = (await call("GET", "/sync?since=0")).data.rev;
+    orders = orders.map((o) => ({ ...o, historyState: [] }));   // lượt sau Salework không còn trả lịch sử: giữ tên đã ghi
+    await cron();
+    expect(await pack()).toEqual(right);
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ packSet: 0 });
+    expect((await call("GET", "/sync?since=0")).data.rev).toBe(rev);
   });
 
   it("đơn hủy Shopee đã đóng gói: ghi đủ mã, tên, màu, size; chạy lại, Sheet gửi lại đều không trùng; đơn đã xóa không sống lại", async () => {

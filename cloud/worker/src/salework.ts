@@ -13,6 +13,7 @@ export interface SaleworkOrder {
   createdAt: string; returnedDate: string; returnSuccess: string; total: number | null; paid: number | null;
   /** Cột "Loại đơn hoàn": Trả hàng hoàn tiền / Trả hàng hoàn tiền - Một phần / Bom hàng. */
   kind: string; partial: boolean;
+  packedBy: string; packedAt: string;
   items: SaleworkItem[]; swItems: { code: string; qty: number; price: number }[];
 }
 /** `requests`: đơn hoàn MỘT PHẦN -> các yêu cầu hoàn của đơn đó (món khách thật sự trả). Tra không được thì không có khóa. */
@@ -62,6 +63,17 @@ const money = (v: unknown): number | null => (v === null || v === undefined || v
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.map(obj) : []);
 
+/**
+ * Người quét xác nhận đóng gói (chủ dự án yêu cầu 30/12/2026). Quét đóng gói đổi đơn sang "CHỜ GỬI HÀNG", ghi chú "Đóng xong hàng", `userId` = tài khoản người quét.
+ * Quét lại nhiều lần thì lấy lần cuối. Tên dạng "cửa hàng/nhân viên" hoặc email chỉ giữ phần tên.
+ */
+export function packScan(raw: unknown): { packedBy: string; packedAt: string } {
+  const scans = list(obj(raw).historyState).filter((h) => str(h.state).normalize("NFC") === "CHỜ GỬI HÀNG" && str(h.note).normalize("NFC").startsWith("Đóng xong hàng"));
+  const last = scans.reduce<Record<string, unknown> | null>((a, b) => (a && (Date.parse(str(a.updatedAt)) || 0) > (Date.parse(str(b.updatedAt)) || 0) ? a : b), null);
+  if (!last) return { packedBy: "", packedAt: "" };
+  return { packedBy: (str(last.userId).split("/").pop() ?? "").split("@")[0]!.trim().slice(0, 60), packedAt: str(last.updatedAt) || "?" };
+}
+
 /** Chỉ chép các ô cần cho đơn hoàn; mọi ô khác (kể cả người mua) không đi tiếp. */
 export function pickOrder(raw: unknown, shopName: (id: string) => string): SaleworkOrder {
   const o = obj(raw), d = obj(o.delivery);
@@ -72,7 +84,7 @@ export function pickOrder(raw: unknown, shopName: (id: string) => string): Salew
     createdAt: str(o.createdAt), returnedDate: str(o.returnedDate), returnSuccess: str(o.returnSuccess),
     total: money(o.totalPrice), paid: money(o.paid),
     kind: o.tiktok_return ? (o.partial_return ? "Trả hàng hoàn tiền - Một phần" : "Trả hàng hoàn tiền") : "Bom hàng",
-    partial: !!o.partial_return,
+    partial: !!o.partial_return, ...packScan(o),
     items: list(obj(o.tiktok).items).map((i) => ({
       name: [str(i.item_name), str(i.model_name)].filter(Boolean).join(" - "), qty: num(i.amount), price: num(i.price),
     })),
@@ -281,7 +293,7 @@ export async function fetchShopeeCancelled(fetcher: Fetch, creds: SaleworkCreds,
 }
 
 /** Đơn Shopee đã hủy, đọc từ Salework. `packedAt` = lúc nhân viên quét xác nhận đóng gói ("" = chưa quét). `cancelledAt` = lúc hủy ("" = Salework không ghi). */
-export interface CancelledOrder { code: string; track: string; createdAt: string; cancelledAt: string; total: number; packedAt: string; states: string[]; items: { name: string; model: string; qty: number }[] }
+export interface CancelledOrder { code: string; track: string; createdAt: string; cancelledAt: string; total: number; packedBy: string; packedAt: string; states: string[]; items: { name: string; model: string; qty: number }[] }
 /**
  * Quét đóng gói trên Salework đổi đơn sang "CHỜ GỬI HÀNG" với ghi chú "Đóng xong hàng" (đọc từ mã trang quét của Salework 29/12/2026).
  * Phải đúng cả hai: sàn cũng có thể tự đổi trạng thái đơn mà không ai quét.
@@ -290,10 +302,9 @@ export function pickCancelled(raw: unknown): CancelledOrder {
   const o = obj(raw), history = list(o.historyState);
   // mốc "HỦY" đầu tiên trong lịch sử đơn (30/12/2026: trước đó app ghi nhầm giờ khách đặt làm giờ hủy)
   const cancel = history.find((h) => str(h.state).normalize("NFC") === "HỦY" && Number.isFinite(Date.parse(str(h.updatedAt))));
-  const scan = history.find((h) => str(h.state) === "CHỜ GỬI HÀNG" && str(h.note).normalize("NFC").startsWith("Đóng xong hàng"));
   return {
-    code: str(o.code).toUpperCase(), track: str(obj(o.delivery).id), createdAt: str(o.createdAt), cancelledAt: cancel ? str(cancel.updatedAt) : "", total: num(o.totalPrice), packedAt: scan ? str(scan.updatedAt) || "?" : "",
-    // chỉ đếm: tên trạng thái + có đúng ghi chú quét đóng gói không; không chép ghi chú hay tên nhân viên
+    code: str(o.code).toUpperCase(), track: str(obj(o.delivery).id), createdAt: str(o.createdAt), cancelledAt: cancel ? str(cancel.updatedAt) : "", total: num(o.totalPrice), ...packScan(o),
+    // chỉ đếm: tên trạng thái + có đúng ghi chú quét đóng gói không; không chép ghi chú
     states: history.map((h) => `${str(h.state)}${str(h.note).normalize("NFC").startsWith("Đóng xong hàng") ? "|quét đóng gói" : ""}`),
     items: list(obj(o.shopee).items).map((i) => ({ name: str(i.item_name), model: str(i.model_name), qty: num(i.amount) })),
   };

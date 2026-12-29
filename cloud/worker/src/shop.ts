@@ -698,8 +698,8 @@ export class ShopDO extends DurableObject<Env> {
     try { r = await this.saleworkPacked(PACKED_DAYS, [], true); }
     catch (e) { console.error("salework packed", e); r = { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được." }; }
     fails = r.ok ? 0 : fails + 1;
-    const { ok, step, message, read, packed, added, dated } = r;
-    this.setMeta("salework_packed", JSON.stringify({ ok, step, message, read, packed, added, dated, at: Date.now(), fails }));
+    const { ok, step, message, read, packed, added, dated, packSet } = r;
+    this.setMeta("salework_packed", JSON.stringify({ ok, step, message, read, packed, added, dated, packSet, at: Date.now(), fails }));
     if (fails !== 2) return;
     const now = Date.now();
     this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
@@ -758,7 +758,8 @@ export class ShopDO extends DurableObject<Env> {
       const ids = [...new Set(got.orders.map((o) => o.code.toUpperCase()))].sort();
       for (let i = 0; i < ids.length; i += 500) await send([], ids.slice(i, i + 500));
       const partial = this.applyReturnedItems(got, dry);
-      return { ok: true, dry, ms: Date.now() - t0, orders: got.orders.length, parcels: mapped.parcels.length, notReturn: mapped.skipped, ...sum,
+      const pack = this.savePackers(got.orders, "TikTok", dry);
+      return { ok: true, dry, ms: Date.now() - t0, orders: got.orders.length, packSet: pack.packSet, packNone: pack.packNone, ...(wantParcels ? { packers: pack.packers } : {}), parcels: mapped.parcels.length, notReturn: mapped.skipped, ...sum,
         partialOrders: partial.orders, partialFixed: partial.changes.length, partialUnknown: partial.unknown, ...(wantParcels ? { partialChanges: partial.changes } : {}),
         ...(wantParcels ? { list: mapped.parcels, source: got.orders } : {}) };
     } catch (e) {
@@ -1564,7 +1565,8 @@ export class ShopDO extends DurableObject<Env> {
         const d = await (await this.importIncoming({ parcels: parcels.slice(i, i + 100), signature: "cloud-" + t0 }, "salework", "shopee", null, undefined, "supplement", !write)).json() as typeof sum;
         for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += Array.isArray(d[k]) ? (d[k] as unknown as unknown[]).length : Number(d[k]) || 0;
       }
-      return { ok: true, dry: !write, ms: Date.now() - t0, ...sum, ...dates, read: got.read, pages: got.pages, complete: got.complete, local: got.orders.length, packed: packed.length,
+      const pack = this.savePackers(got.orders, "Shopee", !write);
+      return { ok: true, dry: !write, ms: Date.now() - t0, ...sum, ...dates, ...pack, read: got.read, pages: got.pages, complete: got.complete, local: got.orders.length, packed: packed.length,
         packedNoTrack: packed.filter((o) => !o.track).length, unpackedWithTrack: got.orders.filter((o) => !o.packedAt && o.track).length,
         missing, states, keys: got.keys, look: got.orders.filter((o) => look.includes(o.code)) };
     } catch (e) {
@@ -1601,6 +1603,29 @@ export class ShopDO extends DurableObject<Env> {
       }
     });
     if (out.dated > 0 && !dry) this.broadcast();
+    return out;
+  }
+
+  /** Ghi người quét đóng gói + giờ quét (giờ Việt Nam) vào mọi kiện của đơn đó. Salework không có dấu quét thì để nguyên, không đoán. */
+  private savePackers(orders: readonly { code: string; packedBy: string; packedAt: string }[], platform: string, dry: boolean): { packSet: number; packNone: number; packers: Record<string, number> } {
+    const out = { packSet: 0, packNone: 0, packers: {} as Record<string, number> };
+    this.ctx.storage.transactionSync(() => {
+      for (const o of orders) {
+        if (!o.packedBy) { out.packNone++; continue; }
+        out.packers[o.packedBy] = (out.packers[o.packedBy] ?? 0) + 1;
+        const at = vnMinute(o.packedAt);
+        const found = this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0", normalizeForLookup(o.code))
+          .map((r) => JSON.parse(r.data as string) as Parcel).filter((p) => p.platform === platform && p.orderId.trim().toUpperCase() === o.code.toUpperCase());
+        for (const p of found) {
+          if (p.extra.packedBy === o.packedBy && (p.extra.packedAt ?? "") === at) continue;
+          out.packSet++;
+          if (dry) continue;
+          p.extra = { ...p.extra, packedBy: o.packedBy, packedAt: at };
+          this.writeParcel(p, "");
+        }
+      }
+    });
+    if (out.packSet > 0 && !dry) this.broadcast();
     return out;
   }
 

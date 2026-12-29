@@ -22,6 +22,7 @@ targets:
         NSMicrophoneUsageDescription: Ghi tiếng khi quay video kiện hàng có vấn đề để khiếu nại
         NSPhotoLibraryAddUsageDescription: Lưu ảnh kiện hàng có vấn đề vào máy để gửi khiếu nại lên sàn
         ITSAppUseNonExemptEncryption: false
+        UIDesignRequiresCompatibility: true   # dung Xcode 26: giu giao dien nhu ban dung bang Xcode 16
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

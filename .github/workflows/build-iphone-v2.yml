@@ -26,7 +26,7 @@ env:
 
 jobs:
   build-v2:
-    runs-on: macos-15   # 29/12/2026: nhom macos-15-intel het may (ban 169); 27/12 thi nguoc lai. Het may thi doi qua lai hai nhom, giu dung macos-15 de khong doi Xcode
+    runs-on: macos-latest   # 29/12/2026: hai nhom macos-15 va macos-15-intel deu het may (ban 169-171)
     steps:
       - uses: actions/checkout@v4
 

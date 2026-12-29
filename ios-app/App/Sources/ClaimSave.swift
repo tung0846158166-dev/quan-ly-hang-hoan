@@ -20,6 +20,14 @@ enum ClaimSave {
         } catch { return "iPhone không lưu được ảnh, video. Kiểm tra bộ nhớ máy rồi thử lại." }
     }
 
+    /// Chỉ lưu ảnh, video của một đơn bất kỳ (30/12/2026), không chép nội dung khiếu nại.
+    @MainActor static func savePhotos(engine: SyncEngine, parcelId: String) async -> (text: String, ok: Bool) {
+        let r = await downloadAll(engine: engine, parcelId: parcelId)
+        var t = r.text
+        for (a, b) in [("Đã chép nội dung nhưng chưa", "Chưa"), ("Đã chép nội dung. ", ""), (" và chép nội dung", "")] { t = t.replacingOccurrences(of: a, with: b) }
+        return (t, r.ok)
+    }
+
     /// Tải mọi ảnh, video của đơn từ cloud rồi lưu vào thư viện. Trả câu báo kết quả và cờ thành công.
     @MainActor static func downloadAll(engine: SyncEngine, parcelId: String) async -> (text: String, ok: Bool) {
         guard let api = engine.cloud.currentAPI else { return ("Đã chép nội dung. Mất kết nối cloud nên chưa tải được ảnh, video.", false) }

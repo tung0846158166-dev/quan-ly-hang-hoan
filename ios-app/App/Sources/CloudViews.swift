@@ -259,6 +259,8 @@ struct CloudPhotosCard: View {
     @State private var playing: PlayableVideo?
     @State private var openingVideo = ""
 
+    @State private var saving = false
+    @State private var saveText = ""
     static var cacheDir: URL {
         (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
             .appendingPathComponent("cloud-photos", isDirectory: true)
@@ -305,6 +307,20 @@ struct CloudPhotosCard: View {
                         }
                     }
                 }
+                Button {
+                    Haptics.tap()
+                    saving = true
+                    Task {
+                        let r = await ClaimSave.savePhotos(engine: engine, parcelId: parcelId)
+                        saving = false
+                        saveText = r.text
+                    }
+                } label: {
+                    Label(saving ? "Đang tải…" : "Lưu hết vào ứng dụng Ảnh", systemImage: "square.and.arrow.down")
+                        .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                }
+                .buttonStyle(.bordered).disabled(saving)
+                if !saveText.isEmpty { Text(saveText).font(.caption).foregroundColor(.secondary) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

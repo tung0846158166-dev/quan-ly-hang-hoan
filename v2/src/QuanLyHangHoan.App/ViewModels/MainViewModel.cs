@@ -1281,13 +1281,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var enriched = (result.TikTok?.EnrichedArchived ?? 0) + (result.Shopee?.EnrichedArchived ?? 0);
         if (result.Added <= 0 && result.Updated <= 0 && enriched <= 0)
         {
+            // Trước 30/12/2026 im lặng: người dùng tưởng nạp hỏng. Nói rõ là không có đơn mới và vì sao.
+            var why = result.ViettelPostSkippedText;
+            if (result.Files.Any(f => f.Kind != FileKind.Unknown))
+                _dispatchToUi(() => ShowToast("File không có đơn mới để thêm" + (why.Length > 0 ? ". " + why : "") + ".", isError: false));
             return;
         }
 
         AddImportNotification("file", "file Excel", "file_import", result.Added, result.Updated, result.Ambiguous);
         var msg = $"Đã nạp file Excel: thêm {result.Added}, cập nhật {result.Updated}";
-        if (result.ViettelPost is not null)
-            msg += $" · Viettel Post: bỏ qua {result.ViettelPostExisting} vận đơn đã có, {result.ViettelPostNotYetDelivered} đơn chưa giao/đã hủy lấy (nạp ở file sau)";
+        if (result.ViettelPostSkippedText.Length > 0) msg += " · " + result.ViettelPostSkippedText;
         _dispatchToUi(() =>
         {
             _ = ReloadAllDataAsync();

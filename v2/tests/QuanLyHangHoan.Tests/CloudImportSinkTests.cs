@@ -150,16 +150,18 @@ public sealed class CloudImportSinkTests
                 + "1,111111111111,O1,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Ao,100000,VSL7,5000,Giao thành công,LY DO GIA,,BC,08/12/2026 10:00:00\n"
                 + "2,222222222222,O2,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Quan,200000,VSL7,5000,Giao thành công,LY DO GIA,,BC,08/12/2026 10:00:00\n"
                 + "3,333333333333,O3,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Non,300000,VSL7,5000,Đang vận chuyển,LY DO GIA,,BC,08/12/2026 10:00:00\n"
-                + "4,444444444444,O4,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Giay,400000,VSL7,5000,Đang chuyển hoàn,LY DO GIA,,BC,08/12/2026 10:00:00\n";
+                + "4,444444444444,O4,05/12/2026 09:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Giay,400000,VSL7,5000,Đang chuyển hoàn,LY DO GIA,,BC,08/12/2026 10:00:00\n"
+                + "5,111111111111DH,111111111111,08/12/2026 10:00:00,NGUOI GIA,DIA CHI GIA,0900000000,1 x Qa,0,GDH,0,Đang vận chuyển,LY DO GIA,,BC,09/12/2026 10:00:00\n";
             var (sink, h) = Make();
             var r = FileImportService.Import(db, new[] { ("vtp.csv", System.Text.Encoding.UTF8.GetBytes(csv)) }, new TikTokMapOptions { Today = Today }, ImportProductMode.Supplement, Today, sink);
             Assert.True(r.Ok, r.Message);
             Assert.Equal(FileKind.ViettelPost, r.Files.Single().Kind);
             Assert.Equal(1, r.ViettelPostExisting);
             Assert.Equal(1, r.ViettelPostNotYetDelivered);
-            Assert.Equal(2, r.Added);
+            Assert.Equal("Viettel Post bỏ qua 1 vận đơn đã có sẵn, 1 đơn gửi đi chưa giao xong hoặc đã hủy lấy", r.ViettelPostSkippedText);
+            Assert.Equal(3, r.Added);
             var sent = h.Bodies.Single()["parcels"]!.AsArray();
-            Assert.Equal(new[] { "222222222222", "444444444444" }, sent.Select(p => (string?)p!["track"]).OrderBy(x => x));
+            Assert.Equal(new[] { "111111111111DH", "222222222222", "444444444444" }, sent.Select(p => (string?)p!["track"]).OrderBy(x => x));
             Assert.Equal("file", (string?)h.Bodies.Single()["source"]);
             var body = h.Bodies.Single().ToJsonString();
             foreach (var secret in new[] { "NGUOI GIA", "DIA CHI GIA", "0900000000", "LY DO GIA", "5000," }) Assert.DoesNotContain(secret, body);

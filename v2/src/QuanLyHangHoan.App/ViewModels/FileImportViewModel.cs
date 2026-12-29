@@ -266,6 +266,7 @@ public sealed partial class FileImportViewModel : ObservableObject
             SummaryText = enriched > 0
                 ? $"Tổng kết: thêm {result.Added}, cập nhật {result.Updated}, bổ sung lưu trữ {enriched}"
                 : $"Tổng kết: thêm {result.Added}, cập nhật {result.Updated}";
+            if (result.ViettelPostSkippedText.Length > 0) SummaryText += ". " + result.ViettelPostSkippedText;
 
             AmbiguousWarningText = result.Ambiguous > 0
                 ? $"{result.Ambiguous} dòng khớp nhiều kiện nên chưa nạp, cần kiểm tra thủ công"

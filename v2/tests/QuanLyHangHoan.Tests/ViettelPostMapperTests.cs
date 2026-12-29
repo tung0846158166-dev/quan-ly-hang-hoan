@@ -133,4 +133,32 @@ public class ViettelPostMapperTests
         var b = ViettelPostMapper.Map(rows).Parcels.Select(p => (p.Track, p.OrderId, p.OrderType, p.Status)).ToList();
         Assert.Equal(a, b);
     }
+
+    /// <summary>Mã đuôi DH (dịch vụ GDH) do Viettel Post tạo lúc đơn gốc giao xong = hàng khách gửi TRẢ VỀ shop (chủ dự án báo 30/12/2026: đơn đang về không nạp được).</summary>
+    [Theory]
+    [InlineData("Đã lấy hàng")]
+    [InlineData("Đang vận chuyển")]
+    [InlineData("Đang giao hàng")]
+    [InlineData("Chờ phát lại")]
+    [InlineData("Giao thành công")]
+    public void ReturnLeg_IsImportedWhileStillOnTheWay(string status)
+    {
+        var p = One(Row("111111111111DH", "111111111111", status));
+        Assert.Equal("111111111111DH", p.Track);
+        Assert.Equal("Đổi hàng", p.OrderType);
+        Assert.Equal(ReceiveStatus.NotYetArrived, p.Status);
+        Assert.Equal("", p.ReturnedAt);
+    }
+
+    [Theory]
+    [InlineData("Shop hủy lấy")]
+    [InlineData("VTP hủy lấy")]
+    [InlineData("Đang lấy hàng")]
+    [InlineData("Chờ xử lý")]
+    public void ReturnLeg_NotPickedUpOrCancelled_IsStillSkipped(string status)
+    {
+        var r = ViettelPostMapper.Map(new[] { Row("111111111111DH", "111111111111", status) });
+        Assert.Empty(r.Parcels);
+        Assert.Equal(1, r.NotYetDelivered);
+    }
 }

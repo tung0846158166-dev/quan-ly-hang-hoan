@@ -19,6 +19,18 @@ public sealed class FileImportResult
     /// <summary>Viettel Post: vận đơn đã có trong app (không động tới) / chưa giao hoặc đã hủy lấy (nạp ở file sau).</summary>
     public int ViettelPostExisting { get; set; }
     public int ViettelPostNotYetDelivered { get; set; }
+    /// <summary>Vì sao có vận đơn Viettel Post không được thêm; trống nếu không nạp file loại này hoặc không bỏ qua đơn nào.</summary>
+    public string ViettelPostSkippedText
+    {
+        get
+        {
+            if (ViettelPost is null) return "";
+            var parts = new List<string>();
+            if (ViettelPostExisting > 0) parts.Add($"{ViettelPostExisting} vận đơn đã có sẵn");
+            if (ViettelPostNotYetDelivered > 0) parts.Add($"{ViettelPostNotYetDelivered} đơn gửi đi chưa giao xong hoặc đã hủy lấy");
+            return parts.Count == 0 ? "" : "Viettel Post bỏ qua " + string.Join(", ", parts);
+        }
+    }
     public int Added => (TikTok?.Added ?? 0) + (Shopee?.Added ?? 0) + (ViettelPost?.Added ?? 0);
     public int Updated => (TikTok?.Updated ?? 0) + (Shopee?.Updated ?? 0) + (ViettelPost?.Updated ?? 0);
     public int Ambiguous => (TikTok?.Ambiguous.Count ?? 0) + (Shopee?.Ambiguous.Count ?? 0) + (ViettelPost?.Ambiguous.Count ?? 0);

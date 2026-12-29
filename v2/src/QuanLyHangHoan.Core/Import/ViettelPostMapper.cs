@@ -17,6 +17,7 @@ public sealed class ViettelPostMapResult
 /// dùng LẠI chính mã vận đơn đó. Mỗi vận đơn thành một kiện sàn "Ngoài sàn", loại "Đổi hàng":
 ///   Giao thành công -> "Chưa về" (chờ khách gửi hàng về);
 ///   Đang chuyển hoàn / Đã trả / cờ chuyển hoàn -> loại "Giao không thành công" (hàng đi bị trả về shop);
+///   mã đuôi DH (chiều khách gửi trả) đã lấy hàng / đang đi -> "Chưa về", nạp ngay;
 ///   mọi trạng thái khác (đang đi, hủy lấy, phát lại...) -> BỎ QUA: cloud giữ nguyên trạng thái kiện đã có nên nạp sớm sẽ kẹt ở "Không cần nhận".
 /// CHỈ đọc các cột mã, ngày, tên hàng, giá trị, trạng thái. KHÔNG đọc tên/SĐT/địa chỉ người nhận, tiền thu hộ, lý do (chủ dự án bỏ).
 /// </summary>
@@ -49,7 +50,7 @@ public static class ViettelPostMapper
             var statusText = Cell(r, "trangthai");
             var flag = Cell(r, "donchuyenhoan");
             var changed = ParseDate(Cell(r, "ngaychuyentrangthai"));
-            if (!IsDeliveredOrReturning(statusText, flag)) { result.NotYetDelivered++; continue; }
+            if (!IsDeliveredOrReturning(statusText, flag) && !IsReturnLegOnTheWay(track, statusText)) { result.NotYetDelivered++; continue; }
             var p = Build(r, track, statusText, flag);
             if (byTrack.TryGetValue(track, out var old))
             {
@@ -69,6 +70,17 @@ public static class ViettelPostMapper
 
     private static bool IsDeliveredOrReturning(string statusText, string flag) =>
         IsReturning(statusText, flag) || LegacyText.RemoveTones(statusText).Contains("giao thanh cong");
+
+    /// <summary>
+    /// Mã đuôi "DH" (dịch vụ GDH): Viettel Post tạo đúng lúc đơn gốc giao xong, là chiều hàng khách gửi TRẢ VỀ shop (đo trên file thật 30/12/2026:
+    /// 198/229 mã DH giao xong về cùng một bưu cục, đơn gốc thì tỏa ra 294 bưu cục). Đã lấy hàng là đang trên đường về: nạp ngay để kho quét nhận được.
+    /// </summary>
+    private static bool IsReturnLegOnTheWay(string track, string statusText)
+    {
+        if (!Regex.IsMatch(track, @"^\d{6,}DH$", RegexOptions.IgnoreCase)) return false;
+        var s = LegacyText.RemoveTones(statusText);
+        return s.Contains("da lay hang") || s.Contains("dang van chuyen") || s.Contains("dang giao hang") || s.Contains("phat lai") || s.Contains("phat tiep");
+    }
 
     /// <summary>Bỏ các kiện có mã vận đơn ĐÃ CÓ trong app (không động tới đơn cũ, kể cả 124 đơn khách đã trả). existingCodes: mọi mã đang có (không phân biệt hoa thường).</summary>
     public static List<ImportedParcel> ExcludeExisting(IEnumerable<ImportedParcel> parcels, IEnumerable<string> existingCodes, out int existingCount)

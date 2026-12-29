@@ -31,6 +31,9 @@ struct DetailView: View {
     @State private var showComplaintReason = false
     @State private var complaintPickerItems: [PhotosPickerItem] = []   // ảnh chụp màn hình khiếu nại (08/12/2026)
     @State private var isUploadingComplaintPhotos = false
+    @State private var showClaimRecorder = false
+    @State private var showClaimCamera = false
+    @State private var unsentClips: [ReadyVideo] = []   // video quay trong app mà gửi hỏng: giữ lại để gửi lại, khỏi quay lại
     @State private var cloudPhotosReload = 0
     @State private var showStatusSheet = false
     @State private var noteDraft = ""
@@ -1293,13 +1296,48 @@ struct DetailView: View {
             guard let picked = try? await it.loadTransferable(type: PickedVideo.self) else { problem = "Không đọc được video"; continue }
             do {
                 let ready = try await ClaimVideoFile.prepare(picked.url)
-                if let e = await engine.uploadComplaintVideo(live, video: ready) { problem = e } else { ok += 1 }
-                try? FileManager.default.removeItem(at: ready.url)
+                if let e = await engine.uploadComplaintVideo(live, video: ready) { problem = e; unsentClips.append(ready) } else {
+                    ok += 1
+                    try? FileManager.default.removeItem(at: ready.url)
+                }
             } catch { problem = (error as? ClaimVideoError)?.text ?? "Không đọc được video" }
         }
         engine.banner = Banner(code: live.c, text: problem == nil ? "Đã lưu \(ok) video khiếu nại" : "Lưu được \(ok)/\(items.count) video",
                                color: problem == nil ? Theme.success : Theme.danger, sub: problem ?? "")
         if ok > 0 { cloudPhotosReload += 1 }
+    }
+
+    /// Quay ngay trong app (29/12/2026: trước đây nút ở đây chỉ mở thư viện).
+    private func sendRecorded(_ source: URL) async {
+        isUploadingComplaintPhotos = true
+        do {
+            unsentClips.append(try await ClaimVideoFile.prepare(source))
+            isUploadingComplaintPhotos = false
+            await sendUnsentClips()
+        } catch {
+            isUploadingComplaintPhotos = false
+            engine.banner = Banner(code: live.c, text: "Chưa lưu được video", color: Theme.danger, sub: (error as? ClaimVideoError)?.text ?? "Không đọc được video")
+        }
+    }
+
+    private func sendUnsentClips() async {
+        guard !isUploadingComplaintPhotos else { return }
+        isUploadingComplaintPhotos = true
+        defer { isUploadingComplaintPhotos = false }
+        var ok = 0
+        for clip in unsentClips {
+            if let e = await engine.uploadComplaintVideo(live, video: clip) {
+                engine.banner = Banner(code: live.c, text: "Chưa gửi được video, bấm Gửi lại", color: Theme.danger, sub: e)
+                if ok > 0 { cloudPhotosReload += 1 }
+                return
+            }
+            ok += 1
+            unsentClips.removeAll { $0.id == clip.id }
+            try? FileManager.default.removeItem(at: clip.url)
+        }
+        guard ok > 0 else { return }
+        engine.banner = Banner(code: live.c, text: "Đã lưu \(ok) video khiếu nại", color: Theme.success, sub: "")
+        cloudPhotosReload += 1
     }
 
     private func uploadComplaint(_ imgs: [UIImage]) async {
@@ -1411,9 +1449,34 @@ struct DetailView: View {
                     }
                     if engine.cloudActive {
                         // ảnh chụp màn hình khiếu nại (08/12/2026): chọn từ Ảnh (ảnh chụp màn hình nằm ở đó) hoặc dán ảnh vừa sao chép
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            HStack(spacing: 8) {
+                                Button { Haptics.tap(); showClaimRecorder = true } label: {
+                                    Label("Quay video", systemImage: "video.fill").font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .fullScreenCover(isPresented: $showClaimRecorder) {
+                                    CameraVideoPicker { url in Task { await sendRecorded(url) } }.ignoresSafeArea()
+                                }
+                                Button { Haptics.tap(); showClaimCamera = true } label: {
+                                    Label("Chụp ảnh", systemImage: "camera.fill").font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                                }
+                                .fullScreenCover(isPresented: $showClaimCamera) {
+                                    CameraPhotoPicker { img in Task { await uploadComplaint([img]) } }.ignoresSafeArea()
+                                }
+                            }
+                            .buttonStyle(.bordered).tint(Theme.purple)
+                            .disabled(isUploadingComplaintPhotos)
+                            .padding(.top, 4)
+                        }
+                        if !unsentClips.isEmpty {
+                            Button { Haptics.tap(); Task { await sendUnsentClips() } } label: {
+                                Label("Gửi lại \(unsentClips.count) video chưa gửi được", systemImage: "arrow.clockwise").font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                            }
+                            .buttonStyle(.borderedProminent).tint(Theme.danger).disabled(isUploadingComplaintPhotos)
+                        }
                         HStack(spacing: 8) {
                             PhotosPicker(selection: $complaintPickerItems, maxSelectionCount: 6, matching: .any(of: [.images, .videos])) {
-                                Label(isUploadingComplaintPhotos ? "Đang gửi…" : "Thêm ảnh, video", systemImage: "photo.badge.plus")
+                                Label(isUploadingComplaintPhotos ? "Đang gửi…" : "Chọn từ thư viện", systemImage: "photo.on.rectangle")
                                     .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.bordered).tint(Theme.purple)

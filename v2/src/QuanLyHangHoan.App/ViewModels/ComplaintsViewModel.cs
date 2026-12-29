@@ -82,6 +82,7 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     private readonly WriteGate _writeGate;
     private readonly IClipboardService? _clipboard;
     private readonly IImageFilePickerService? _filePicker;
+    private readonly IPhotoProvider? _photoProvider;
     private List<ComplaintRowViewModel> _allRows = [];
 
     public ComplaintsViewModel(
@@ -92,8 +93,10 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         Action<Order>? onOpenDetail = null,
         WriteGate? writeGate = null,
         IClipboardService? clipboard = null,
-        IImageFilePickerService? filePicker = null)
+        IImageFilePickerService? filePicker = null,
+        IPhotoProvider? photoProvider = null)
     {
+        _photoProvider = photoProvider;
         _filePicker = filePicker;
         _clipboard = clipboard;
         _editService = editService;
@@ -280,15 +283,42 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     /// <summary>Nội dung khiếu nại soạn sẵn của một đơn (27/12/2026). Không có thông tin khách.</summary>
     internal static string DraftText(Order o)
     {
-        var received = AlertThresholds.IsOrderPending(o.Status) ? "" : o.RecvDate;
-        var problem = o.Defect.Length > 0 ? o.Defect : received.Length > 0 ? "xem chi tiết bên dưới" : "";
+        var problem = o.Defect.Length > 0 ? o.Defect : AlertThresholds.IsOrderPending(o.Status) || o.RecvDate.Length == 0 ? "" : ComplaintDraft.Unspecified;
         var last = o.ComplaintNote.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
         var cut = last.IndexOf(": ", StringComparison.Ordinal);   // "ngày giờ · trạng thái: lý do" -> chỉ lấy lý do
         var note = cut >= 0 ? last[(cut + 2)..] : last;
+        if (note == problem || problem.Length == 0) note = "";     // chưa nhận kiện: câu mẫu đã nói đủ
+        else if (note.StartsWith(problem + ": ", StringComparison.Ordinal)) note = note[(problem.Length + 2)..];
         var partial = o.Items.Any(i => i.ReturnedQty > 0);
-        var products = string.Join("; ", o.Items.Where(i => i.Product.Length > 0 && (!partial || i.ReturnedQty > 0)).Select(i =>
-            i.Product + (i.Color.Length + i.Size.Length > 0 ? " · " + string.Join(", ", new[] { i.Color, i.Size }.Where(x => x.Length > 0)) : "") + $" × {(partial ? i.ReturnedQty : Math.Max(1, i.Qty))}"));
-        return ComplaintDraft.Build(o.OrderId, o.ReturnTrack.Length > 0 ? o.ReturnTrack : o.Track, products, problem, note == problem ? "" : note.StartsWith(problem + ": ", StringComparison.Ordinal) ? note[(problem.Length + 2)..] : note, AlertThresholds.ArrivedText(o), received);
+        var products = string.Join(", ", o.Items.Where(i => i.Product.Length > 0 && (!partial || i.ReturnedQty > 0)).Select(i =>
+        {
+            var qty = partial ? i.ReturnedQty : Math.Max(1, i.Qty);
+            return string.Join(" ", new[] { i.Product.Trim(), i.Color.Trim(), i.Size.Trim(), qty > 1 ? "x" + qty : "" }.Where(x => x.Length > 0));
+        }));
+        return ComplaintDraft.Build(o.OrderId, o.ReturnTrack.Length > 0 ? o.ReturnTrack : o.Track, o.Platform, products, problem, note, AlertThresholds.ArrivedText(o));
+    }
+
+    /// <summary>Thư mục chứa ảnh, video tải về; đổi được trong test.</summary>
+    public string PackageRoot { get; init; } = ClaimPackage.DefaultRoot;
+    public Action<string> OpenFolder { get; init; } = f => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = f, UseShellExecute = true });
+
+    /// <summary>Một nút cho việc gửi khiếu nại: tải hết ảnh, video về một thư mục, chép sẵn nội dung, mở thư mục (29/12/2026).</summary>
+    [RelayCommand]
+    public async Task PrepareClaimAsync(ComplaintRowViewModel? row = null)
+    {
+        if ((row ?? SelectedRow) is not { } target || _clipboard is null) return;
+        _clipboard.SetText(DraftText(target.Source));
+        if (_photoProvider is null) { _onNotify?.Invoke("Đã chép nội dung. Ảnh, video chỉ tải được khi kết nối cloud.", true); return; }
+        _onNotify?.Invoke("Đã chép nội dung, đang tải ảnh và video…", false);
+        try
+        {
+            var (folder, photos, videos, failed) = await ClaimPackage.SaveAsync(_photoProvider, target.Source.Id, target.OrderId, target.Source.PhotoId, PackageRoot);
+            if (photos + videos > 0) OpenFolder(folder);
+            _onNotify?.Invoke(photos + videos + failed == 0 ? "Đã chép nội dung. Đơn này chưa có ảnh, video nào."
+                : $"Đã tải {photos} ảnh, {videos} video và chép nội dung. Dán vào ô khiếu nại trên sàn." + (failed > 0 ? $" Còn {failed} tệp chưa tải được." : ""), photos + videos == 0 || failed > 0);
+        }
+        catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        { _onNotify?.Invoke("Đã chép nội dung nhưng chưa lưu được ảnh, video: " + e.Message, true); }
     }
 
     [RelayCommand]

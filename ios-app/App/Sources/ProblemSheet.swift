@@ -29,11 +29,14 @@ struct ProblemSheet: View {
     @State private var error: String?
     @State private var copied = false
     @State private var sharing = false
+    @State private var edited: String?       // nội dung khiếu nại đã sửa tay
+    @State private var saveText = ""
+    @State private var saving = false
 
     private static let maxShots = 6
     private static let maxClips = 2
     private var live: OrderRow { store.row(byId: row.id) ?? row }
-    private var draft: String { ComplaintDraft.text(live, problem: kind, note: note) }
+    private var draft: String { edited ?? ComplaintDraft.text(live, problem: kind, note: note) }
 
     var body: some View {
         NavigationStack {
@@ -152,16 +155,32 @@ struct ProblemSheet: View {
             Label("Đã đánh dấu: \(kind)" + (live.isComplaint || complain ? ", đã vào mục Khiếu nại" : ""), systemImage: "checkmark.circle.fill")
                 .foregroundColor(Theme.success).font(.subheadline.bold())
         }
-        Section("Nội dung gửi sàn") {
-            Text(draft).font(.footnote).textSelection(.enabled)
+        Section {
+            TextField("Nội dung", text: Binding(get: { draft }, set: { edited = $0; copied = false }), axis: .vertical).font(.footnote).lineLimit(3...12)
+            if !(shots.isEmpty && clips.isEmpty) {
+                Button {
+                    Haptics.tap()
+                    UIPasteboard.general.string = draft
+                    copied = true; saving = true
+                    Task {
+                        let e = await ClaimSave.toLibrary(photos: shots.compactMap { $0.image.jpegData(compressionQuality: 0.9) }, videos: clips.map { $0.video.url })
+                        saving = false
+                        saveText = e ?? "Đã lưu \(shots.count) ảnh, \(clips.count) video vào Ảnh và chép nội dung"
+                    }
+                } label: { Label(saving ? "Đang lưu…" : "Lưu ảnh, video và chép nội dung", systemImage: "square.and.arrow.down").font(.headline) }
+                .disabled(saving)
+                if !saveText.isEmpty { Text(saveText).font(.footnote).foregroundStyle(.secondary) }
+            }
             Button {
                 Haptics.tap()
                 UIPasteboard.general.string = draft
                 copied = true
             } label: { Label(copied ? "Đã chép" : "Chép nội dung", systemImage: copied ? "checkmark" : "doc.on.doc") }
             Button { Haptics.tap(); sharing = true } label: {
-                Label(shots.isEmpty && clips.isEmpty ? "Chia sẻ nội dung" : "Chia sẻ / lưu ảnh, video và nội dung", systemImage: "square.and.arrow.up")
+                Label(shots.isEmpty && clips.isEmpty ? "Chia sẻ nội dung" : "Chia sẻ ảnh, video và nội dung", systemImage: "square.and.arrow.up")
             }
+        } header: { Text("Nội dung gửi sàn") } footer: {
+            Text("\(draft.count)/500 ký tự. Chạm vào nội dung để sửa trước khi chép.").foregroundColor(draft.count >= 500 ? Theme.danger : .secondary)
         }
     }
 

@@ -259,7 +259,7 @@ struct CloudPhotosCard: View {
     @State private var playing: PlayableVideo?
     @State private var openingVideo = ""
 
-    private static var cacheDir: URL {
+    static var cacheDir: URL {
         (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
             .appendingPathComponent("cloud-photos", isDirectory: true)
     }

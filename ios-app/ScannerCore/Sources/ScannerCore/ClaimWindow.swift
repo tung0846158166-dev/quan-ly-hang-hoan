@@ -38,42 +38,59 @@ public enum ClaimWindow {
     }
 }
 
-/// Soạn sẵn nội dung khiếu nại gửi sàn. Chỉ dùng mã đơn, sản phẩm, giờ; KHÔNG có thông tin khách. Cùng câu chữ với máy tính `ComplaintDraft`.
+/// Soạn sẵn nội dung khiếu nại gửi sàn theo mẫu của chủ dự án (29/12/2026): một đoạn, DƯỚI 500 ký tự.
+/// Chỉ dùng mã đơn, sản phẩm, giờ; KHÔNG có thông tin khách. Cùng câu chữ với máy tính `ComplaintDraft`.
 public enum ComplaintDraft {
+    public static let maxLength = 499
+    /// Đã nhận kiện nhưng chưa chọn loại lỗi.
+    public static let unspecified = "Có vấn đề"
+
     /// `problem` rỗng = kho chưa nhận được kiện.
-    public static func build(orderId: String, track: String, products: String, problem: String, note: String, arrivedAt: String, receivedAt: String) -> String {
+    public static func build(orderId: String, track: String, platform: String, products: String, problem: String, note: String, arrivedAt: String) -> String {
+        let trim = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let orderId = trim(orderId), track = trim(track), arrived = trim(arrivedAt), name = trim(platform)
+        var products = trim(products), note = trim(note)
+        while note.hasSuffix(".") { note.removeLast() }
+        let market = name.isEmpty || name == OffPlatform.name ? "bên vận chuyển" : name
+        let head = orderId.isEmpty ? "Đơn mã hoàn \(track)" : "Đơn \(orderId)" + (track.isEmpty || track == orderId ? "" : " (mã hoàn \(track))")
         let what: String
         switch problem {
-        case "": what = "Sàn báo kiện hàng hoàn đã về shop nhưng shop chưa nhận được kiện này."
-        case "Sai hàng": what = "Shop mở kiện hàng hoàn và thấy sai hàng: sản phẩm trong kiện không đúng với đơn."
-        case "Thiếu hàng": what = "Shop mở kiện hàng hoàn và thấy thiếu hàng so với đơn."
-        case "Rách": what = "Shop mở kiện hàng hoàn và thấy sản phẩm bị rách."
-        case "Bẩn": what = "Shop mở kiện hàng hoàn và thấy sản phẩm bị bẩn."
-        case "Túi rỗng": what = "Shop mở kiện hàng hoàn và thấy túi rỗng, không có sản phẩm bên trong."
-        default: what = "Shop mở kiện hàng hoàn và thấy hàng có vấn đề: \(problem)."
+        case "": what = "\(market) báo kiện hoàn đã về shop" + (arrived.isEmpty ? "" : " lúc " + arrived) + " nhưng shop chưa nhận được kiện này"
+        case "Sai hàng": what = "kiện hoàn nguyên niêm phong bị tráo thành 1 sản phẩm khác"
+        case "Thiếu hàng": what = "kiện hoàn bị thiếu hàng so với đơn"
+        case "Rách": what = "sản phẩm hoàn về bị rách, không bán lại được"
+        case "Bẩn": what = "sản phẩm hoàn về bị bẩn, không bán lại được"
+        case "Túi rỗng": what = "kiện hoàn là túi rỗng, không có sản phẩm bên trong"
+        default: what = "kiện hoàn về có vấn đề"
         }
-        var lines = [what]
-        func add(_ label: String, _ value: String) {
-            let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !v.isEmpty { lines.append("- \(label): \(v)") }
+        let ask = problem.isEmpty ? "Đề nghị \(market) kiểm tra hành trình kiện hàng và bồi hoàn cho shop." : "Đề nghị \(market) kiểm tra và bồi hoàn cho shop."
+        func text(_ p: String, _ n: String) -> String {
+            let goods = p.isEmpty ? "hàng" : p, link = problem.isEmpty ? ", " : " nhưng ", extra = n.isEmpty ? "" : n + ". "
+            return "\(head): Khách đặt \(goods)\(link)\(what). \(extra)\(ask)".precomposedStringWithCanonicalMapping
         }
-        add("Mã đơn hàng", orderId)
-        add("Mã vận đơn", track)
-        add("Sản phẩm trên đơn", products)
-        add("Sàn báo hàng về lúc", arrivedAt)
-        if !problem.isEmpty { add("Shop nhận kiện lúc", receivedAt) }
-        add("Chi tiết", note)
-        lines.append(problem.isEmpty ? "Nhờ sàn kiểm tra hành trình kiện hàng và bồi thường cho shop nếu kiện thất lạc."
-                                     : "Shop gửi kèm ảnh chụp kiện hàng. Nhờ sàn kiểm tra và bồi thường cho shop.")
-        return lines.joined(separator: "\n")
+        // dài quá: rút tên sản phẩm trước (đơn nhiều món), rồi mới rút phần ghi thêm
+        var over = text(products, note).count - maxLength
+        if over > 0 { products = shorten(products, max(120, products.count - over)) }
+        over = text(products, note).count - maxLength
+        if over > 0 { note = shorten(note, note.count - over) }
+        return shorten(text(products, note), maxLength)
+    }
+
+    private static func shorten(_ s: String, _ limit: Int) -> String {
+        if s.count <= limit { return s }
+        if limit < 2 { return "" }
+        var part = String(s.prefix(limit - 1))
+        if let space = part.lastIndex(of: " "), part.distance(from: part.startIndex, to: space) > limit / 2 { part = String(part[..<space]) }
+        while let last = part.last, " ,;".contains(last) { part.removeLast() }
+        return part + "…"
     }
 
     /// Nội dung cho một đơn. `problem` / `note` để trống thì lấy lỗi đã đánh dấu và lý do khiếu nại đầu tiên của đơn.
     public static func text(_ r: OrderRow, problem: String = "", note: String = "") -> String {
         var kind = problem.isEmpty ? r.df : problem
-        if kind.isEmpty && r.rv { kind = "xem chi tiết bên dưới" }
+        if kind.isEmpty && r.rv { kind = unspecified }
         var detail = note
-        if detail.isEmpty, let first = r.knn.split(separator: "\n").first {
+        if detail.isEmpty, !kind.isEmpty, let first = r.knn.split(separator: "\n").first {   // chưa nhận kiện: câu mẫu đã nói đủ
             // "ngày giờ · trạng thái: lý do" -> chỉ lấy lý do
             detail = first.range(of: ": ").map { String(first[$0.upperBound...]) } ?? String(first)
             if detail == kind { detail = "" }
@@ -82,11 +99,10 @@ public enum ComplaintDraft {
         var lines = ProductMetrics.productLines(for: r)
         if lines.contains(where: { $0.isPartialContext }) { lines = lines.filter { $0.isReturned } }
         let products = lines.map { l in
-            let v = [l.color, l.size].filter { !$0.isEmpty }.joined(separator: ", ")
-            return l.name + (v.isEmpty ? "" : " · " + v) + (lines.count == 1 ? " × \(max(1, r.q))" : "")
-        }.joined(separator: "; ")
-        return build(orderId: r.o, track: r.c == r.o ? "" : r.c, products: products, problem: kind, note: detail,
-                     arrivedAt: r.ar > 0 && !r.isCancelled ? stamp(r.ar) : "", receivedAt: r.rv ? r.rcd : "")
+            [l.name, l.color, l.size, lines.count == 1 && r.q > 1 ? "x\(r.q)" : ""].filter { !$0.isEmpty }.joined(separator: " ")
+        }.joined(separator: ", ")
+        return build(orderId: r.o, track: r.c == r.o ? "" : r.c, platform: r.p, products: products, problem: kind, note: detail,
+                     arrivedAt: r.ar > 0 && !r.isCancelled ? stamp(r.ar) : "")
     }
 
     private static func stamp(_ ms: Int) -> String {

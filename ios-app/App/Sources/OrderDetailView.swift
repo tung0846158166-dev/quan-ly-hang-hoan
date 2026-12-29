@@ -22,6 +22,7 @@ struct DetailView: View {
     @State private var shelfMessage: String?
     @State private var showProblem = false
     @State private var draftCopied = false
+    @State private var savingClaim = false
     @State private var showComplaintNote = false
     @State private var complaintNoteDraft = ""
     @State private var askRemoveComplaint = false
@@ -1442,6 +1443,24 @@ struct DetailView: View {
                 }
             }
             if live.isComplaint || !live.df.isEmpty || ClaimWindow.needs(live) {
+                Text(ComplaintDraft.text(live)).font(.footnote).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                if engine.cloudActive {
+                    Button {
+                        Haptics.tap()
+                        UIPasteboard.general.string = ComplaintDraft.text(live)
+                        savingClaim = true
+                        Task {
+                            let r = await ClaimSave.downloadAll(engine: engine, parcelId: live.cloudId)
+                            savingClaim = false
+                            engine.banner = Banner(code: live.c, text: r.text, color: r.ok ? Theme.success : Theme.warning)
+                        }
+                    } label: {
+                        Label(savingClaim ? "Đang tải…" : "Lưu ảnh, video và chép nội dung", systemImage: "square.and.arrow.down")
+                            .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.purple).disabled(savingClaim)
+                }
                 Button {
                     Haptics.tap()
                     UIPasteboard.general.string = ComplaintDraft.text(live)

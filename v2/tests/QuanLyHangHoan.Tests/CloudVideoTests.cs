@@ -78,6 +78,33 @@ public sealed class CloudVideoTests : IDisposable
             Task.FromResult<(string?, string?)>(photoId.EndsWith("hong") ? (null, "Video đã hết hạn lưu") : (photoId + ".mp4", null));
     }
 
+    private sealed class Clip : IClipboardService { public string Text = ""; public void SetText(string text) => Text = text; }
+
+    private sealed class Files(string video) : IPhotoProvider
+    {
+        public Task<PhotoData?> GetPhotoAsync(string photoId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(photoId == "mat" ? null : new PhotoData(photoId, "image/png", new byte[] { 1, 2 }, "cloud", false));
+        public Task<IReadOnlyList<string>> GetMissingPhotoIdsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+        public Task<IReadOnlyList<string>> ListPhotoIdsAsync(string parcelId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<string>>(new[] { "kn-1", "kn-video-1", "mat" });
+        public Task<(string? Path, string? Error)> DownloadVideoAsync(string photoId, CancellationToken cancellationToken = default) => Task.FromResult<(string?, string?)>((video, null));
+    }
+
+    [Fact]
+    public async Task One_button_saves_photos_and_videos_and_copies_the_text()
+    {
+        var video = Path.Combine(_dir, "nguon.mp4"); File.WriteAllBytes(video, new byte[] { 9 });
+        var clip = new Clip(); var notes = new List<string>(); var opened = new List<string>();
+        var vm = new ComplaintsViewModel(onNotify: (m, _) => notes.Add(m), clipboard: clip, photoProvider: new Files(video)) { PackageRoot = Path.Combine(_dir, "kn"), OpenFolder = opened.Add };
+        var o = new Order { Id = "p1", OrderId = "OD/1", Track = "T1", Platform = "Shopee", Status = "Chưa trả", ComplaintStatus = "Đang xử lý", PhotoId = "nhan" };
+        vm.LoadOrders(new[] { o }, Array.Empty<Order>(), new DateTime(2026, 12, 29));
+        for (var i = 0; i < 2; i++) await vm.PrepareClaimAsync(vm.VisibleRows[0]);   // bấm lại không sinh tệp trùng
+        var folder = Path.Combine(_dir, "kn", "OD_1");
+        Assert.Equal(new[] { "anh-kn-1.png", "anh-nhan.png", "video-kn-video-1.mp4" }, Directory.GetFiles(folder).Select(Path.GetFileName).Order());
+        Assert.Equal(new[] { folder, folder }, opened);
+        Assert.StartsWith("Đơn OD/1 (mã hoàn T1): ", clip.Text);
+        Assert.Contains("2 ảnh, 1 video", notes[^1]); Assert.Contains("Còn 1 tệp", notes[^1]);
+    }
+
     [Fact]
     public async Task Order_detail_lists_videos_apart_from_photos_and_opens_them()
     {

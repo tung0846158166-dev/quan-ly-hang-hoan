@@ -26,10 +26,24 @@ final class ClaimWindowTests: XCTestCase {
     }
 
     func testDraftSameWordsAsPc() {
-        XCTAssertEqual(ComplaintDraft.build(orderId: "DH1", track: "VD1", products: "Áo thử · Đen, M × 1", problem: "Sai hàng", note: "khách trả áo khác", arrivedAt: "26/12/2026 08:00", receivedAt: "26/12/2026 15:00"),
-                       "Shop mở kiện hàng hoàn và thấy sai hàng: sản phẩm trong kiện không đúng với đơn.\n- Mã đơn hàng: DH1\n- Mã vận đơn: VD1\n- Sản phẩm trên đơn: Áo thử · Đen, M × 1\n- Sàn báo hàng về lúc: 26/12/2026 08:00\n- Shop nhận kiện lúc: 26/12/2026 15:00\n- Chi tiết: khách trả áo khác\nShop gửi kèm ảnh chụp kiện hàng. Nhờ sàn kiểm tra và bồi thường cho shop.")
-        XCTAssertEqual(ComplaintDraft.build(orderId: "DH1", track: "", products: "", problem: "", note: "", arrivedAt: "", receivedAt: "26/12/2026 15:00"),
-                       "Sàn báo kiện hàng hoàn đã về shop nhưng shop chưa nhận được kiện này.\n- Mã đơn hàng: DH1\nNhờ sàn kiểm tra hành trình kiện hàng và bồi thường cho shop nếu kiện thất lạc.")
+        XCTAssertEqual(ComplaintDraft.build(orderId: "DH1", track: "VD1", platform: "Shopee", products: "Áo thử Đen M", problem: "Sai hàng", note: "", arrivedAt: "26/12/2026 08:00"),
+                       "Đơn DH1 (mã hoàn VD1): Khách đặt Áo thử Đen M nhưng kiện hoàn nguyên niêm phong bị tráo thành 1 sản phẩm khác. Đề nghị Shopee kiểm tra và bồi hoàn cho shop.")
+        XCTAssertEqual(ComplaintDraft.build(orderId: "DH1", track: "VD1", platform: "TikTok", products: "Áo thử", problem: "Rách", note: "Rách ở tay áo.", arrivedAt: ""),
+                       "Đơn DH1 (mã hoàn VD1): Khách đặt Áo thử nhưng sản phẩm hoàn về bị rách, không bán lại được. Rách ở tay áo. Đề nghị TikTok kiểm tra và bồi hoàn cho shop.")
+        XCTAssertEqual(ComplaintDraft.build(orderId: "DH1", track: "", platform: "Shopee", products: "Áo thử", problem: "", note: "", arrivedAt: "26/12/2026 08:00"),
+                       "Đơn DH1: Khách đặt Áo thử, Shopee báo kiện hoàn đã về shop lúc 26/12/2026 08:00 nhưng shop chưa nhận được kiện này. Đề nghị Shopee kiểm tra hành trình kiện hàng và bồi hoàn cho shop.")
+    }
+
+    func testDraftIsAlwaysUnder500Characters() {
+        let many = Array(repeating: "Áo thử rất dài Xanh Nâu L", count: 40).joined(separator: ", ")
+        let talk = Array(repeating: "dán lại băng keo", count: 60).joined(separator: " ")
+        for kind in CloudOps.defects + ["", ComplaintDraft.unspecified] {
+            for (p, n) in [(many, ""), ("Áo thử", talk), (many, talk)] {
+                let t = ComplaintDraft.build(orderId: "261220AAAAAAAA", track: "SPXVN00000000000C", platform: "Shopee", products: p, problem: kind, note: n, arrivedAt: "26/12/2026 08:00")
+                XCTAssertLessThan(t.count, 500, kind)
+                XCTAssertTrue(t.hasSuffix("bồi hoàn cho shop."), kind)
+            }
+        }
     }
 
     func testDraftForRowUsesMarkedProblemAndFirstReason() {
@@ -38,12 +52,12 @@ final class ClaimWindowTests: XCTestCase {
         r.knn = "27/12/2026 09:01 · Đang xử lý: Túi rỗng: dán lại băng keo\n28/12/2026 10:00 · Thất bại: sàn từ chối"
         let t = ComplaintDraft.text(r)
         XCTAssertTrue(t.contains("túi rỗng"))
-        XCTAssertTrue(t.contains("- Sản phẩm trên đơn: Áo thử · Đen, M × 1"))
-        XCTAssertTrue(t.contains("- Chi tiết: dán lại băng keo"))
+        XCTAssertTrue(t.contains("Khách đặt Áo thử Đen M nhưng"))
+        XCTAssertTrue(t.contains(". dán lại băng keo. Đề nghị"))
         XCTAssertFalse(t.contains("sàn từ chối"))
         r.knn = "27/12/2026 09:01 · Đang xử lý: Túi rỗng"
-        XCTAssertFalse(ComplaintDraft.text(r).contains("Chi tiết"))
-        XCTAssertTrue(ComplaintDraft.text(row("b", hoursAgo: 60)).hasPrefix("Sàn báo kiện hàng hoàn đã về shop"))
+        XCTAssertTrue(ComplaintDraft.text(r).contains("bên trong. Đề nghị"))
+        XCTAssertTrue(ComplaintDraft.text(row("b", hoursAgo: 60)).contains("Shopee báo kiện hoàn đã về shop"))
     }
 
     func testProblemCounts() {

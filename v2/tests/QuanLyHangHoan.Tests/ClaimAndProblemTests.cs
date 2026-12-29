@@ -23,12 +23,28 @@ public sealed class ClaimAndProblemTests
     }
 
     [Fact]
-    public void Draft_has_codes_and_skips_blank_lines()
+    public void Draft_follows_the_shop_template()
     {
-        Assert.Equal("Shop mở kiện hàng hoàn và thấy sai hàng: sản phẩm trong kiện không đúng với đơn.\n- Mã đơn hàng: DH1\n- Mã vận đơn: VD1\n- Sản phẩm trên đơn: Áo thử · Đen, M × 1\n- Sàn báo hàng về lúc: 26/12/2026 08:00\n- Shop nhận kiện lúc: 26/12/2026 15:00\n- Chi tiết: khách trả áo khác\nShop gửi kèm ảnh chụp kiện hàng. Nhờ sàn kiểm tra và bồi thường cho shop.",
-            ComplaintDraft.Build("DH1", "VD1", "Áo thử · Đen, M × 1", "Sai hàng", "khách trả áo khác", "26/12/2026 08:00", "26/12/2026 15:00"));
-        Assert.Equal("Sàn báo kiện hàng hoàn đã về shop nhưng shop chưa nhận được kiện này.\n- Mã đơn hàng: DH1\nNhờ sàn kiểm tra hành trình kiện hàng và bồi thường cho shop nếu kiện thất lạc.",
-            ComplaintDraft.Build("DH1", "", "", "", "", "", "26/12/2026 15:00"));
+        Assert.Equal("Đơn DH1 (mã hoàn VD1): Khách đặt Áo thử Đen M nhưng kiện hoàn nguyên niêm phong bị tráo thành 1 sản phẩm khác. Đề nghị Shopee kiểm tra và bồi hoàn cho shop.",
+            ComplaintDraft.Build("DH1", "VD1", "Shopee", "Áo thử Đen M", "Sai hàng", "", "26/12/2026 08:00"));
+        Assert.Equal("Đơn DH1 (mã hoàn VD1): Khách đặt Áo thử nhưng sản phẩm hoàn về bị rách, không bán lại được. Rách ở tay áo. Đề nghị TikTok kiểm tra và bồi hoàn cho shop.",
+            ComplaintDraft.Build("DH1", "VD1", "TikTok", "Áo thử", "Rách", "Rách ở tay áo.", ""));
+        Assert.Equal("Đơn DH1: Khách đặt Áo thử, Shopee báo kiện hoàn đã về shop lúc 26/12/2026 08:00 nhưng shop chưa nhận được kiện này. Đề nghị Shopee kiểm tra hành trình kiện hàng và bồi hoàn cho shop.",
+            ComplaintDraft.Build("DH1", "", "Shopee", "Áo thử", "", "", "26/12/2026 08:00"));
+    }
+
+    [Fact]
+    public void Draft_is_always_under_500_characters_and_keeps_the_request()
+    {
+        var many = string.Join(", ", Enumerable.Repeat("Áo thử rất dài Xanh Nâu L", 40));
+        var talk = string.Join(" ", Enumerable.Repeat("dán lại băng keo", 60));
+        foreach (var kind in ProblemKinds.All.Append("").Append(ComplaintDraft.Unspecified))
+            foreach (var (p, n) in new[] { (many, ""), ("Áo thử", talk), (many, talk) })
+            {
+                var t = ComplaintDraft.Build("261220AAAAAAAA", "SPXVN00000000000C", "Shopee", p, kind, n, "26/12/2026 08:00");
+                Assert.True(t.Length < 500, $"{kind}: {t.Length}");
+                Assert.EndsWith("bồi hoàn cho shop.", t);
+            }
     }
 
     private sealed class Edit : IOrderEditService
@@ -108,8 +124,7 @@ public sealed class ClaimAndProblemTests
         var (vm, _, clip) = Make(o);
         vm.CopyComplaintText(vm.FindRow("a"));
         Assert.Contains("túi rỗng", clip.Text);
-        Assert.Contains("- Mã đơn hàng: O-a", clip.Text);
-        Assert.Contains("- Sản phẩm trên đơn: Áo thử · Đen, M × 1", clip.Text);
+        Assert.StartsWith("Đơn O-a (mã hoàn T-a): Khách đặt Áo thử Đen M nhưng kiện hoàn là túi rỗng", clip.Text);
     }
 
     [Fact]

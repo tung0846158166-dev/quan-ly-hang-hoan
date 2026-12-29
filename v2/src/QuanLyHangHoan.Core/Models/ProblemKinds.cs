@@ -7,31 +7,48 @@ public static class ProblemKinds
     public static readonly string[] All = { Wrong, Missing, Torn, Dirty, Empty };
 }
 
-/// <summary>Soạn sẵn nội dung khiếu nại gửi sàn. Chỉ dùng mã đơn, sản phẩm, giờ; KHÔNG có thông tin khách. Cùng câu chữ với iPhone `ComplaintDraft`.</summary>
+/// <summary>
+/// Soạn sẵn nội dung khiếu nại gửi sàn theo mẫu của chủ dự án (29/12/2026): một đoạn, DƯỚI 500 ký tự.
+/// Chỉ dùng mã đơn, sản phẩm, giờ; KHÔNG có thông tin khách. Cùng câu chữ với iPhone `ComplaintDraft`.
+/// </summary>
 public static class ComplaintDraft
 {
+    public const int MaxLength = 499;
+    /// <summary>Đã nhận kiện nhưng chưa chọn loại lỗi.</summary>
+    public const string Unspecified = "Có vấn đề";
+
     /// <param name="problem">Loại lỗi; rỗng = kho chưa nhận được kiện.</param>
-    public static string Build(string orderId, string track, string products, string problem, string note, string arrivedAt, string receivedAt)
+    public static string Build(string orderId, string track, string platform, string products, string problem, string note, string arrivedAt)
     {
+        orderId = orderId.Trim(); track = track.Trim(); products = products.Trim(); note = note.Trim().TrimEnd('.');
+        var market = platform.Trim() is "" or OffPlatform.Name ? "bên vận chuyển" : platform.Trim();
+        var head = orderId.Length == 0 ? $"Đơn mã hoàn {track}" : $"Đơn {orderId}" + (track.Length > 0 && track != orderId ? $" (mã hoàn {track})" : "");
         var what = problem switch
         {
-            "" => "Sàn báo kiện hàng hoàn đã về shop nhưng shop chưa nhận được kiện này.",
-            ProblemKinds.Wrong => "Shop mở kiện hàng hoàn và thấy sai hàng: sản phẩm trong kiện không đúng với đơn.",
-            ProblemKinds.Missing => "Shop mở kiện hàng hoàn và thấy thiếu hàng so với đơn.",
-            ProblemKinds.Torn => "Shop mở kiện hàng hoàn và thấy sản phẩm bị rách.",
-            ProblemKinds.Dirty => "Shop mở kiện hàng hoàn và thấy sản phẩm bị bẩn.",
-            ProblemKinds.Empty => "Shop mở kiện hàng hoàn và thấy túi rỗng, không có sản phẩm bên trong.",
-            _ => "Shop mở kiện hàng hoàn và thấy hàng có vấn đề: " + problem + ".",
+            "" => $"{market} báo kiện hoàn đã về shop{(arrivedAt.Trim().Length > 0 ? " lúc " + arrivedAt.Trim() : "")} nhưng shop chưa nhận được kiện này",
+            ProblemKinds.Wrong => "kiện hoàn nguyên niêm phong bị tráo thành 1 sản phẩm khác",
+            ProblemKinds.Missing => "kiện hoàn bị thiếu hàng so với đơn",
+            ProblemKinds.Torn => "sản phẩm hoàn về bị rách, không bán lại được",
+            ProblemKinds.Dirty => "sản phẩm hoàn về bị bẩn, không bán lại được",
+            ProblemKinds.Empty => "kiện hoàn là túi rỗng, không có sản phẩm bên trong",
+            _ => "kiện hoàn về có vấn đề",
         };
-        var lines = new List<string> { what };
-        void Add(string label, string value) { if (value.Trim().Length > 0) lines.Add($"- {label}: {value.Trim()}"); }
-        Add("Mã đơn hàng", orderId);
-        Add("Mã vận đơn", track);
-        Add("Sản phẩm trên đơn", products);
-        Add("Sàn báo hàng về lúc", arrivedAt);
-        if (problem.Length > 0) Add("Shop nhận kiện lúc", receivedAt);
-        Add("Chi tiết", note);
-        lines.Add(problem.Length > 0 ? "Shop gửi kèm ảnh chụp kiện hàng. Nhờ sàn kiểm tra và bồi thường cho shop." : "Nhờ sàn kiểm tra hành trình kiện hàng và bồi thường cho shop nếu kiện thất lạc.");
-        return string.Join("\n", lines);
+        var ask = problem.Length > 0 ? $"Đề nghị {market} kiểm tra và bồi hoàn cho shop." : $"Đề nghị {market} kiểm tra hành trình kiện hàng và bồi hoàn cho shop.";
+        string Text(string p, string n) => ($"{head}: Khách đặt {(p.Length > 0 ? p : "hàng")}{(problem.Length > 0 ? " nhưng " : ", ")}{what}. {(n.Length > 0 ? n + ". " : "")}{ask}").Normalize();
+        // dài quá: rút tên sản phẩm trước (đơn nhiều món), rồi mới rút phần ghi thêm
+        var over = Text(products, note).Length - MaxLength;
+        if (over > 0) products = Shorten(products, Math.Max(120, products.Length - over));
+        over = Text(products, note).Length - MaxLength;
+        if (over > 0) note = Shorten(note, note.Length - over);
+        return Shorten(Text(products, note), MaxLength);
+    }
+
+    private static string Shorten(string s, int max)
+    {
+        if (s.Length <= max) return s;
+        if (max < 2) return "";
+        var part = s[..(max - 1)];
+        var space = part.LastIndexOf(' ');
+        return (space > max / 2 ? part[..space] : part).TrimEnd(' ', ',', ';') + "…";
     }
 }

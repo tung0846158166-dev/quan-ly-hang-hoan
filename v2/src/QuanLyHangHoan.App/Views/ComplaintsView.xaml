@@ -116,6 +116,8 @@
                             <Separator />
                             <MenuItem Header="📝 Ghi chú khiếu nại..."
                                       Command="{Binding DataContext.EditNoteCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
+                            <MenuItem Header="📥 Tải ảnh, video và chép nội dung"
+                                      Command="{Binding DataContext.PrepareClaimCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                             <MenuItem Header="📋 Chép nội dung khiếu nại"
                                       Command="{Binding DataContext.CopyTextCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}" />
                             <MenuItem Header="🖼️ Thêm ảnh khiếu nại..."
@@ -169,6 +171,15 @@
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Gửi sàn" Width="110">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="Tải + chép" Margin="2,4" Padding="8,2" Cursor="Hand"
+                                            Command="{Binding DataContext.PrepareClaimCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" CommandParameter="{Binding}"
+                                            ToolTip="Tải hết ảnh, video của đơn về máy và chép sẵn nội dung khiếu nại" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

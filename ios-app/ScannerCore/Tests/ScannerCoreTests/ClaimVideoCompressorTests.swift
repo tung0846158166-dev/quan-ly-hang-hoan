@@ -65,13 +65,17 @@ final class ClaimVideoCompressorTests: XCTestCase {
         XCTAssertTrue(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
 
-        // Xen kẽ 0,1 giây tiếng rồi 3 khung hình: để một bên chạy trước cả giây thì đầu ghi ngừng nhận bên đó.
-        for tenth in 0..<(seconds * 10) {
-            try await ready(audio, writer)
-            XCTAssertTrue(audio.append(try beep(tenth)))
-            for f in 0..<(fps / 10) {
-                let n = tenth * fps / 10 + f
-                try await ready(video, writer)
+        // Tiếng và hình ghi song song, bên nào hết thì báo xong ngay: đầu ghi tự cân hai bên, ghi lần lượt sẽ kẹt (bản 172, 173).
+        async let sound: Void = {
+            for tenth in 0..<(seconds * 10) {
+                try await self.ready(audio, writer, at: tenth)
+                XCTAssertTrue(audio.append(try self.beep(tenth)))
+            }
+            audio.markAsFinished()
+        }()
+        async let picture: Void = {
+            for n in 0..<(seconds * fps) {
+                try await self.ready(video, writer, at: n)
                 var made: CVPixelBuffer?
                 CVPixelBufferPoolCreatePixelBuffer(nil, try XCTUnwrap(adaptor.pixelBufferPool), &made)
                 let buffer = try XCTUnwrap(made)
@@ -84,20 +88,20 @@ final class ClaimVideoCompressorTests: XCTestCase {
                 CVPixelBufferUnlockBaseAddress(buffer, [])
                 XCTAssertTrue(adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: CMTimeScale(fps))))
             }
-        }
-        video.markAsFinished()
-        audio.markAsFinished()
+            video.markAsFinished()
+        }()
+        _ = try await (sound, picture)
         await writer.finishWriting()
         XCTAssertEqual(writer.status, .completed, "\(String(describing: writer.error))")
     }
 
-    private func ready(_ input: AVAssetWriterInput, _ writer: AVAssetWriter) async throws {
+    private func ready(_ input: AVAssetWriterInput, _ writer: AVAssetWriter, at n: Int) async throws {
         for _ in 0..<5000 {
             if input.isReadyForMoreMediaData { return }
             guard writer.status == .writing else { break }
             try await Task.sleep(nanoseconds: 2_000_000)
         }
-        throw ClaimVideoCompressor.Failure(reason: "đầu ghi \(input.mediaType.rawValue) không nhận thêm, trạng thái \(writer.status.rawValue): \(String(describing: writer.error))")
+        throw ClaimVideoCompressor.Failure(reason: "đầu ghi \(input.mediaType.rawValue) không nhận thêm ở phần thứ \(n), trạng thái \(writer.status.rawValue): \(String(describing: writer.error))")
     }
 
     private func beep(_ tenth: Int) throws -> CMSampleBuffer {

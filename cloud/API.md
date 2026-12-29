@@ -121,7 +121,7 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 - Lịch 10:00, 13:00, 17:00, 22:00 giờ Việt Nam. Bí mật: `SALEWORK_USER`, `SALEWORK_PASS` (chủ cửa hàng tự gõ), `SALEWORK_COMPANY` trong `wrangler.jsonc`.
 - `GET /v1/salework`: kết quả lượt gần nhất (`ok`, `at`, `orders`, `added`, `updated`, `step`, `message`).
 - `POST /v1/admin/salework` (chỉ chủ): `{}` = chạy khô, không ghi; `{"run":true}` = nạp thật ngay; `"force":true` = chạy lại sau khi đã sai đăng nhập; `"list":true` (chạy khô) = kèm danh sách kiện.
-  `{"packed":true,"days":14,"orders":["MÃ"]}` (29/12/2026): CHỈ ĐỌC, đối chiếu đơn hủy Shopee đã quét đóng gói trên Salework với app, trả danh sách còn thiếu.
+  `{"packed":true,"days":14,"orders":["MÃ"]}` (29/12/2026): đối chiếu đơn hủy Shopee đã quét đóng gói trên Salework với app, trả danh sách còn thiếu, không ghi; thêm `"run":true` thì ghi các đơn thiếu (loại "Huỷ sau chuẩn bị"). Tự chạy sau mỗi lượt 10h, 13h, 17h, 22h.
 - Danh sách thiếu, 0 đơn, hoặc có mã không phải TikTok: không nạp. Lỗi mạng: thử lại sau 5 phút, tối đa 3 lần. Bị từ chối đăng nhập: không thử lại, 3 lượt liền thì ngừng. Lỗi được báo trong mục gợi ý của hai app.
 - Đơn Shopee do Shopee giao: chạy ngay sau mỗi lượt TikTok thành công, đọc đơn chờ hoàn 60 ngày, đơn có `fulfillment_flag = fulfilled_by_shopee` mà còn chờ thì thành "Không cần nhận". Gọi tay: `{"shopee":true}` = chạy khô, thêm `"run":true` = ghi thật, `"all":true` = đọc cả đơn đã hoàn kho, `"days"` tối đa 90. Kết quả ở `GET /v1/salework`, mục `shopee`.
 

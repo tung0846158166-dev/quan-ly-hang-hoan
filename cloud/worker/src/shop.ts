@@ -4,7 +4,7 @@ import { answerText, buildStats, digestMessages, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
 import { checkSaleworkOrders, fetchCancelledPacked, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, SaleworkError, unitsOf, type SaleworkResult } from "./salework";
 import { isLiveRequest, returnedQty } from "./returnedqty";
-import { inheritOrderCells, mapSaleworkRows, toSheetRows } from "./saleworkmap";
+import { inheritOrderCells, mapCancelledPacked, mapSaleworkRows, toSheetRows } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
 import { decide, ReceiveStatus } from "../../core/src/scan";
 import { resolve } from "../../core/src/tracking";
@@ -33,6 +33,7 @@ const EDITABLE_CELLS = new Set(["complaintStatus", "complaintNote", "platformSta
 const PHOTO_ID = /^[A-Za-z0-9_-]{6,80}$/;
 const MAX_PHOTO_BYTES = 1_000_000;
 // VIDEO KHIẾU NẠI (29/12/2026): mã bắt đầu "kn-video-"; nặng gấp hàng chục lần ảnh nên chỉ giữ 60 ngày (kho miễn phí 10 GB), ảnh khiếu nại vẫn giữ mãi.
+const PACKED_DAYS = 14;   // đơn hủy đã đóng gói: tìm trong ngần ấy ngày
 const VIDEO_PREFIX = "kn-video-";
 const MAX_VIDEO_BYTES = 40_000_000;
 const VIDEO_RETENTION_DAYS = 60;
@@ -199,7 +200,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/import/mapped") return this.importMapped(await this.body(req), dev);
     if (m === "GET" && path === "/ai/digests") return this.listDigests(url);
     if (m === "POST" && path === "/admin/ai-digest") { this.requireOwner(dev); return json(await this.runDigest()); }
-    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null") });
+    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), packed: JSON.parse(this.meta("salework_packed") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
@@ -560,6 +561,7 @@ export class ShopDO extends DurableObject<Env> {
       this.setMeta("salework_items_due", "0");      // "0" + mã = tra tiếp sau mã đó
       await this.ctx.storage.setAlarm(Date.now() + 60_000);
       await this.saleworkShopeeStep("cancelled");
+      await this.saleworkPackedStep();
       return;
     }
     const due = this.meta("salework_items_due") ?? "";
@@ -688,6 +690,23 @@ export class ShopDO extends DurableObject<Env> {
     this.broadcast();
   }
 
+  /** Đơn hủy Shopee ĐÃ QUÉT ĐÓNG GÓI mà Sheet bỏ sót (chủ dự án duyệt 29/12/2026): tự thêm sau mỗi lượt. Hỏng 2 lượt liền mới báo. */
+  private async saleworkPackedStep(): Promise<void> {
+    let fails = 0;
+    try { fails = Number((JSON.parse(this.meta("salework_packed") ?? "{}") as { fails?: number }).fails) || 0; } catch { /* coi như chưa hỏng */ }
+    let r: Record<string, unknown>;
+    try { r = await this.saleworkPacked(PACKED_DAYS, [], true); }
+    catch (e) { console.error("salework packed", e); r = { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được." }; }
+    fails = r.ok ? 0 : fails + 1;
+    const { ok, step, message, read, packed, added } = r;
+    this.setMeta("salework_packed", JSON.stringify({ ok, step, message, read, packed, added, at: Date.now(), fails }));
+    if (fails !== 2) return;
+    const now = Date.now();
+    this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
+      `⚠ Hai lượt liền cloud chưa lấy được đơn hủy Shopee đã đóng gói trên Salework: ${message ?? ""} Đơn loại này có thể thiếu trên app. Đơn khác vẫn lấy bình thường.`);
+    this.broadcast();
+  }
+
   private saleworkState(): SaleworkState {
     try { return JSON.parse(this.meta("salework_auto") ?? "{}") as SaleworkState; } catch { return {}; }
   }
@@ -800,7 +819,7 @@ export class ShopDO extends DurableObject<Env> {
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
     if (b.items === true) return json(await this.saleworkItems(b.run !== true, typeof b.after === "string" ? b.after : "", Math.min(60, Math.max(0, Number(b.days) || 0)), Array.isArray(b.orders) ? new Set(b.orders.map(String)) : undefined));
-    if (b.packed === true) return json(await this.saleworkPacked(Math.min(60, Math.max(1, Number(b.days) || 14)), Array.isArray(b.orders) ? b.orders.map((x) => String(x).toUpperCase()) : []));
+    if (b.packed === true) return json(await this.saleworkPacked(Math.min(60, Math.max(1, Number(b.days) || 14)), Array.isArray(b.orders) ? b.orders.map((x) => String(x).toUpperCase()) : [], b.run === true));
     if (b.shopee === true || b.cancelled === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true, b.cancelled === true));
     return json(b.run === true ? await this.saleworkAttempt(SALEWORK_TRIES) : await this.saleworkRun(true, b.list === true));
   }
@@ -1524,8 +1543,8 @@ export class ShopDO extends DurableObject<Env> {
     return { closed, marked, found: foundN, received, missing };
   }
 
-  /** CHỈ ĐỌC: đơn hủy Shopee đã quét đóng gói trên Salework mà app chưa có. `look` = xem riêng vài đơn. Không ghi gì. */
-  private async saleworkPacked(days: number, look: readonly string[]): Promise<Record<string, unknown>> {
+  /** Đơn hủy Shopee đã quét đóng gói trên Salework mà app chưa có. `look` = xem riêng vài đơn. write = false: chỉ tính, không ghi gì. */
+  private async saleworkPacked(days: number, look: readonly string[], write = false): Promise<Record<string, unknown>> {
     if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
     this.saleworkBusy = true;
     const t0 = Date.now();
@@ -1536,11 +1555,21 @@ export class ShopDO extends DurableObject<Env> {
       for (const o of got.orders) for (const k of new Set(o.states)) states[k] = (states[k] ?? 0) + 1;
       const packed = got.orders.filter((o) => o.packedAt !== "");
       const missing = packed.filter((o) => !this.db.first<Row>("SELECT 1 AS x FROM parcel_codes WHERE code = ? LIMIT 1", normalizeForLookup(o.code)));
-      return { ok: true, dry: true, ms: Date.now() - t0, read: got.read, pages: got.pages, complete: got.complete, local: got.orders.length, packed: packed.length,
+      // đủ nhiều đơn mà không đơn nào mang dấu quét: Salework đã đổi cách ghi, phải báo chứ không lặng lẽ thôi lấy
+      if (got.orders.length >= 50 && packed.length === 0) return { ok: false, step: "check", message: "Đơn hủy trên Salework không còn dấu quét đóng gói." };
+      const { year } = vnToday(t0), sum = { added: 0, skippedDeleted: 0, rejected: 0 };
+      const parcels = mapCancelledPacked(missing.filter((o) => o.track), t0, year);
+      for (let i = 0; i < parcels.length; i += 100) {
+        const d = await (await this.importIncoming({ parcels: parcels.slice(i, i + 100), signature: "cloud-" + t0 }, "salework", "shopee", null, undefined, "supplement", !write)).json() as typeof sum;
+        for (const k of Object.keys(sum) as (keyof typeof sum)[]) sum[k] += Array.isArray(d[k]) ? (d[k] as unknown as unknown[]).length : Number(d[k]) || 0;
+      }
+      return { ok: true, dry: !write, ms: Date.now() - t0, ...sum, read: got.read, pages: got.pages, complete: got.complete, local: got.orders.length, packed: packed.length,
         packedNoTrack: packed.filter((o) => !o.track).length, unpackedWithTrack: got.orders.filter((o) => !o.packedAt && o.track).length,
         missing, states, keys: got.keys, look: got.orders.filter((o) => look.includes(o.code)) };
     } catch (e) {
       if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message };
+      if (isWriteQuotaError(e)) { this.hardStopDay = this.dayKey(); return { ok: false, step: "quota", message: QUOTA_LOCKED }; }
+      if (e instanceof ApiError) return { ok: false, step: "import", message: e.message };
       throw e;
     } finally { this.saleworkBusy = false; }
   }

@@ -4,7 +4,7 @@
  * Chỉ giữ những ô mà máy tính thật sự gửi lên cloud (CloudImportSink.ToIncoming).
  */
 import QLHH from "../../sheet-script/qlhh-core.js";
-import type { SaleworkOrder } from "./salework";
+import type { CancelledOrder, SaleworkOrder } from "./salework";
 
 export type SheetRow = Record<string, string>;
 export interface MappedItem { product: string; color: string; size: string; qty: number; returnedQty: number; sellerSku: string | null; skuId: string | null }
@@ -51,6 +51,19 @@ export function toSheetRows(orders: readonly SaleworkOrder[]): SheetRow[] {
     }
   }
   return rows;
+}
+
+/**
+ * Đơn hủy Shopee đã quét đóng gói -> kiện nhập, đi qua ĐÚNG bộ chuyển của Sheet (tab "Huỷ · chi tiết", loại "Huỷ sau chuẩn bị"),
+ * nên Sheet gửi lại sau đó chỉ cập nhật chứ không thành đơn khác (29/12/2026).
+ */
+export function mapCancelledPacked(orders: readonly CancelledOrder[], nowMs: number, year: number): unknown[] {
+  const day = (iso: string) => { const [time = "", date = ""] = vnStamp(iso).split(" "); return date ? `${date} ${time.slice(0, 5)}` : ""; };
+  const rows = orders.flatMap((o) => (o.items.length > 0 ? o.items : [{ name: "", model: "", qty: 1 }]).map((i) => ({
+    "Ngày": day(o.createdAt), "Mã": o.code, "Mã đơn": o.code, "Loại": "Huỷ sau chuẩn bị", "Ai huỷ": "", "Lý do": "Hủy sau khi shop đã đóng gói", "Khách ghi": "",
+    "Tên sản phẩm": i.name, "Phân loại": i.model, "SL": String(i.qty || 1), "Tiền": o.total > 0 ? String(o.total) : "", "Trạng thái": "Đã huỷ", "Mã vận đơn": o.track,
+  })));
+  return rows.length === 0 ? [] : QLHH.sheetToParcels([rows], { skipTypes: "", maxDays: "", onlyReturns: false, now: nowMs + 7 * 3_600_000, year }).parcels;
 }
 
 // ------------------------------------------------------------------ PlatformImportPrep: dòng sản phẩm phụ mang mã + trạng thái của dòng đơn

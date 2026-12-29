@@ -362,4 +362,47 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA|NHAN VIEN/);
     expect(await parcels()).toEqual([]);
   });
+
+  it("đơn hủy Shopee đã đóng gói: ghi đủ mã, tên, màu, size; chạy lại, Sheet gửi lại đều không trùng; đơn đã xóa không sống lại", async () => {
+    const scan = { state: "CHỜ GỬI HÀNG", note: "Đóng xong hàng", updatedAt: "2026-12-29T02:00:00.000Z" };
+    const c = (n: number, items: object[], history: object[] = [scan]) => ({ code: `261229FAKE00${n}`, channel: "Shopee", fulfillment_flag: "fulfilled_by_local_seller", createdAt: "2026-12-28T11:59:00.000Z", totalPrice: 250000,
+      customer: { name: "NGUOI MUA GIA" }, delivery: { id: `SPXVN0000000${n}` }, shopee: { items }, historyState: history });
+    cancels = [c(1, [{ item_name: "Áo giả A", model_name: "Tiêu Đậm,L", amount: 1 }]),
+      c(2, [{ item_name: "Áo giả A", model_name: "Nâu,M", amount: 1 }, { item_name: "Quần giả B", model_name: "Đen,XL", amount: 2 }]),
+      c(3, [{ item_name: "Áo giả A", model_name: "Đen,L", amount: 1 }], [])];
+    expect((await call("POST", "/admin/salework", { packed: true })).data).toMatchObject({ ok: true, dry: true, added: 2 });
+    expect(await parcels()).toEqual([]);
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ ok: true, dry: false, added: 2 });
+    const by = async () => Object.fromEntries((await parcels()).map((p: any) => [p.orderId, p]));
+    const one = (await by())["261229FAKE001"], two = (await by())["261229FAKE002"];
+    expect(Object.keys(await by())).toHaveLength(2);
+    expect(one).toMatchObject({ platform: "Shopee", orderType: "Đơn hủy", status: "Chưa trả", price: 250000 });
+    expect(one.trackingCodes).toContain("SPXVN00000001");
+    expect(one.items).toEqual([expect.objectContaining({ product: "Áo giả A", color: "Tiêu Đậm", size: "L", qty: 1 })]);
+    expect(two.items.map((i: any) => [i.product, i.color, i.size, i.qty])).toEqual([["Áo giả A", "Nâu", "M", 1], ["Quần giả B", "Đen", "XL", 2]]);
+    expect(JSON.stringify(await parcels())).not.toContain("NGUOI MUA");
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ ok: true, added: 0 });
+    // Sheet gửi chính đơn đó sau (chưa có màu, size, mã vận đơn): cập nhật, không thêm dòng, không mất dữ liệu
+    const { id: _id, ...again } = one;
+    await SELF.fetch(BASE + "/import/sheet", { method: "POST", headers: { "X-Import-Key": "test-import-key", Authorization: "Bearer test-import-key", "Content-Type": "application/json" },
+      body: JSON.stringify({ parcels: [{ ...again, track: "", forwardTrack: "", returnTrack: "", trackingCodes: [], items: [{ product: "Áo giả A", color: "", size: "", qty: 1, returnedQty: 1 }] }] }) }).then(async (r) => expect([r.status, ((await r.json()) as any).added]).toEqual([200, 0]));
+    expect(Object.keys(await by())).toHaveLength(2);
+    expect((await parcels())).toHaveLength(2);
+    expect((await by())["261229FAKE001"]).toMatchObject({ trackingCodes: ["SPXVN00000001"], items: [expect.objectContaining({ color: "Tiêu Đậm", size: "L" })] });
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "delete", id: two.id }] });
+    expect((await call("POST", "/admin/salework", { packed: true, run: true })).data).toMatchObject({ ok: true, added: 0 });
+  });
+
+  it("theo lịch: sau lượt đơn hủy thì tự thêm đơn đã đóng gói còn thiếu; Salework đổi dấu quét thì báo lỗi chứ không im", async () => {
+    const scan = { state: "CHỜ GỬI HÀNG", note: "Đóng xong hàng", updatedAt: "2026-12-29T02:00:00.000Z" };
+    const c = (n: number, history: object[]) => ({ code: `261229GIA${String(n).padStart(4, "0")}`, channel: "Shopee", fulfillment_flag: "fulfilled_by_local_seller", createdAt: "2026-12-28T11:59:00.000Z", totalPrice: 1000,
+      delivery: { id: `SPXVN1000${String(n).padStart(4, "0")}` }, shopee: { items: [{ item_name: "Áo giả", model_name: "Đen,L", amount: 1 }] }, historyState: history });
+    cancels = [c(1, [scan])];
+    await inDo(async (inst, st) => { st.storage.sql.exec("INSERT INTO meta(k, v) VALUES ('salework_cancel_due', '1') ON CONFLICT(k) DO UPDATE SET v = '1'"); await inst.alarm(); });
+    expect((await parcels()).map((p: any) => p.orderId)).toEqual(["261229GIA0001"]);
+    expect((await call("GET", "/salework")).data.packed).toMatchObject({ ok: true, added: 1, fails: 0 });
+    cancels = Array.from({ length: 50 }, (_, i) => c(i + 1, [{ state: "CHỜ GỬI HÀNG", note: "Cách ghi mới" }]));
+    for (let i = 0; i < 2; i++) await inDo((inst) => inst.saleworkPackedStep());
+    expect((await digests()).filter((d) => d.text.includes("đơn hủy Shopee đã đóng gói"))).toHaveLength(1);
+  });
 });

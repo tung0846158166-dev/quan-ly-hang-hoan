@@ -386,6 +386,22 @@ struct DetailView: View {
                     if let alert = alertDisplay { alertPillView(alert) }
                 }
             }
+
+            // 30/12/2026: để ngay thẻ đầu; trước đây chỉ nằm trong phần "lịch sử" đang gập nên không ai thấy.
+            if let p = engine.cloudParcel(id: live.cloudId), !p.packedBy.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Người đóng gói: \(p.packedBy)", systemImage: "shippingbox.fill")
+                        .font(.footnote.bold())
+                        .foregroundColor(.white)
+                    if !p.packedAt.isEmpty {
+                        Text("Đóng gói lúc \(p.packedAt)")
+                            .font(.caption)
+                            .foregroundStyle(Color.white.opacity(0.85))
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+            }
         }
         .padding(16)
         .background {

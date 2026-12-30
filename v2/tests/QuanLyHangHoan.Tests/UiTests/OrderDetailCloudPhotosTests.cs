@@ -51,6 +51,29 @@ public sealed class OrderDetailCloudPhotosTests
         Assert.Equal(new[] { "phone_shot" }, vm.ExtraPhotos.Select(x => x.PhotoId));
     }
 
+    [Theory]
+    [InlineData("Đang xử lý", true)]
+    [InlineData("", false)]
+    public void Claim_text_card_is_on_screen_only_when_there_is_something_to_claim(string complaint, bool shown)
+    {
+        var o = O("p9"); o.ComplaintStatus = complaint; o.OrderType = "Trả hàng/Hoàn tiền"; o.Status = "Hàng đã trả";
+        o.ReturnedAt = "24/11/2026 08:00"; o.RecvDate = "24/11/2026"; o.ComplaintAt = complaint.Length > 0 ? "25/11/2026 09:00" : "";
+        o.Items.Add(new OrderItem { Product = "Áo thử", Color = "Đen", Size = "M", Qty = 1 });
+        WpfTestHost.Run(() =>
+        {
+            var win = new QuanLyHangHoan.App.Views.OrderDetailWindow { DataContext = new OrderDetailViewModel(o, Now, new Photos(new())) };
+            win.Show();
+            WpfTestHost.PumpDispatcher(win);
+            var box = (System.Windows.Controls.TextBox)win.FindName("ClaimTextBox");
+            Assert.Equal(shown, box.IsVisible);
+            if (shown) Assert.StartsWith("Đơn ODp9", box.Text);
+            if (shown && Environment.GetEnvironmentVariable("QLHH_SHOT") is { Length: > 0 } dir)
+                foreach (var (theme, name) in new[] { (ThemeService.DarkTheme, "toi"), (ThemeService.LightTheme, "sang") })
+                { ThemeService.ApplyTheme(theme); WpfTestHost.PumpDispatcher(win); WpfTestHost.SaveWindowPng(win, System.IO.Path.Combine(dir, name + ".png")); }
+            win.Close();
+        });
+    }
+
     [Fact]
     public void No_photo_anywhere_says_so()
     {

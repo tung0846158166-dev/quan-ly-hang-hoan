@@ -81,6 +81,31 @@ public sealed class ClaimAndProblemTests
     }
 
     [Fact]
+    public async Task Detail_shows_the_ready_claim_text_and_copies_it()
+    {
+        var clip = new Clip();
+        var late = new OrderDetailViewModel(O("a", 40), Now, clipboardService: clip);
+        Assert.StartsWith("Đơn O-a (mã hoàn T-a): Khách đặt Áo thử Đen M, Shopee báo kiện hoàn đã về shop", late.ClaimText);
+        Assert.EndsWith("Còn 8 giờ", late.ClaimLeftText);
+        late.CopyClaimCommand.Execute(null);
+        Assert.Equal(late.ClaimText, clip.Text);
+        Assert.Contains("Đã chép", late.ClaimResultText);
+        clip.Text = "";
+        await late.PrepareClaimCommand.ExecuteAsync(null);
+        Assert.Equal(late.ClaimText, clip.Text);
+
+        var open = new OrderDetailViewModel(O("b", 40, status: "Hàng đã trả", complaint: "Đang xử lý"), Now);
+        Assert.True(open.HasClaimText);
+        Assert.Equal("", open.ClaimLeftText);
+        var torn = O("c", 40, status: "Hàng đã trả"); torn.ExtraJson = new JsonObject { ["defect"] = "Rách" }.ToJsonString();
+        Assert.Contains("bị rách", new OrderDetailViewModel(torn, Now).ClaimText);
+        // không có gì để khiếu nại: thẻ ẩn
+        Assert.False(new OrderDetailViewModel(O("d", 40, status: "Hàng đã trả"), Now).HasClaimText);
+        Assert.False(new OrderDetailViewModel(O("e", 40, type: "Đơn hủy"), Now).HasClaimText);
+        Assert.False(new OrderDetailViewModel(O("f", 40, platform: "Ngoài sàn"), Now).HasClaimText);
+    }
+
+    [Fact]
     public void Need_claim_list_puts_the_most_urgent_first_and_expired_last()
     {
         var (vm, _, _) = Make(O("h90", 90), O("h5", 5), O("h40", 40), O("h60", 60), O("kn", 40, complaint: "Đang xử lý"),

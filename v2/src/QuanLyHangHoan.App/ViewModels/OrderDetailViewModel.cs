@@ -59,6 +59,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         _photoViewerService = photoViewerService;
         _orderEditService = orderEditService;
         _clipboardService = clipboardService;
+        InitClaim(now);
 
         PrimaryTracking = !string.IsNullOrWhiteSpace(order.ReturnTrack)
             ? order.ReturnTrack

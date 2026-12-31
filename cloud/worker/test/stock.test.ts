@@ -30,7 +30,7 @@ beforeEach(async () => {
   await runInDurableObject(s, (_i: ShopDO, state: DurableObjectState) => {
     for (const t of ["devices", "pair_codes", "ops_done", "quota", "stock_skus", "stock_map", "stock_moves", "stock_sales", "stock_shelves", "stock_bags", "stock_returns", "stock_aliases", "stock_docs", "parcels", "parcel_codes", "audit_log", "scans", "return_watch"])
       state.storage.sql.exec(`DELETE FROM ${t}`);
-    state.storage.sql.exec("DELETE FROM meta WHERE k LIKE 'stock_%'");
+    state.storage.sql.exec("DELETE FROM meta WHERE k LIKE 'stock_%' OR k LIKE 'cache:%'");
   });
   owner = (await call("POST", "/pair/bootstrap", { bootstrapKey: "test-bootstrap-key", deviceName: "Máy chủ", kind: "pc" })).data.token;
 });
@@ -39,6 +39,43 @@ describe("sổ kho trên cloud", () => {
   it("trạng thái đơn giống máy tính", () => {
     expect(["Chờ lấy hàng", "Đang giao", "Đã hủy", "Lạ lắm"].map(stage)).toEqual(["warehouse", "left", "cancelled", "unknown"]);
   });
+
+  it("bảng mã nghìn dòng: hỏi kệ tốn vài lượt đọc; đổi mã, đổi kệ, giao dịch hỏng đều thấy ngay (31/12/2026)", async () => {
+    const many = [...skus, ...Array.from({ length: 800 }, (_, i) => ({ sub: `M${i}_Den_L`, main: `M${i}`, color: "Đen", size: "L", name: `Áo Demo/ M${i}` }))];
+    await call("PUT", "/stock/catalog", { skus: many, map: [] }, owner);
+    const now = new Date(Date.now() + 7 * 3_600_000).toISOString();
+    await call("POST", "/import", { source: "sheet", parcels: [{ id: "c1", orderId: "5800000000000000001", track: "TC1", returnTrack: "TC1", platform: "TikTok", status: "Hàng đã trả",
+      recvDate: `${now.slice(8, 10)}/${now.slice(5, 7)}/${now.slice(0, 4)} ${now.slice(11, 16)}`, items: [{ product: "Hàng lạ", color: "Xám", size: "S", qty: 1 }] }] }, undefined, { "X-Import-Key": "test-import-key" });
+    const ask = async () => (await call("GET", "/stock/return?parcelId=c1", undefined, owner)).data;
+    const reads = async () => (await call("GET", "/quota", undefined, owner)).data.rowsRead.used as number;
+    expect((await ask()).unknown).toHaveLength(1);
+    const from = await reads();
+    for (let i = 0; i < 5; i++) await ask();
+    expect(await reads() - from).toBeLessThan(150);                                  // trước đây 5 lần tốn hơn 4.000
+    const q = (await call("GET", "/quota", undefined, owner)).data;
+    expect(q.byTask["GET /stock/return"][0]).toBe(6);
+    expect(JSON.stringify(q.byTask)).not.toContain("c1");                            // sổ lượt đọc không ghi mã đơn
+
+    // chọn mã tay: thấy ngay
+    expect((await op({ type: "setAlias", parcelId: "c1", index: 0, sub: "ALFA_Nau_M" })).ok).toBe(true);
+    expect((await ask()).lines).toMatchObject([{ sub: "ALFA_Nau_M", shelf: "" }]);
+    // có kệ: thấy ngay
+    expect((await op({ type: "addShelf", sub: "ALFA_Nau_M" })).ok).toBe(true);
+    const shelf = (await ask()).lines[0].shelf;
+    expect(shelf).toMatch(/^K-/);
+    expect((await ask()).lines[0].shelf).toBe(shelf);
+    // giao dịch bị hủy giữa chừng: bản gộp không giữ dữ liệu chưa lưu
+    await runInDurableObject(E.SHOP.get(E.SHOP.idFromName("main")), (i: ShopDO, st: DurableObjectState) => {
+      const db = (i as any).db;
+      try { st.storage.transactionSync(() => { db.run("DELETE FROM stock_shelves"); expect(db.table("stock_shelves")).toEqual([]); throw new Error("hủy"); }); } catch { /* cố ý */ }
+      expect(db.table("stock_shelves")).toHaveLength(1);
+    });
+    // bỏ mã khỏi bảng mã: thấy ngay
+    await call("PUT", "/stock/catalog", { skus: [skus[1]], map: [] }, owner);
+    expect((await call("GET", "/stock/decisions?since=0", undefined, owner)).data.aliases).toHaveLength(1);
+    expect((await call("GET", "/stock/skus", undefined, owner)).data.skus).toHaveLength(1);
+    expect((await ask()).lines.map((l: any) => l.sub)).not.toContain("ALFA_Nau_M");
+  }, 30_000);
 
   it("nhập bao, chuyển lên kệ, đếm lại; gửi lại cùng thao tác không làm hai lần", async () => {
     await catalog();

@@ -1,6 +1,13 @@
 /** Bọc SQLite của Durable Object: đếm số hàng đọc/ghi thật (SqlStorageCursor) để hiển thị hạn mức. */
 export type Row = Record<string, SqlStorageValue>;
 
+const PACKED = {
+  stock_skus: "SELECT main, sub, color, size, name FROM stock_skus",
+  stock_aliases: "SELECT key, sub FROM stock_aliases",
+  stock_shelves: "SELECT code, sub FROM stock_shelves",
+};
+export type PackedTable = keyof typeof PACKED;
+
 export class Db {
   rowsRead = 0;
   rowsWritten = 0;
@@ -14,6 +21,19 @@ export class Db {
     return rows;
   }
 
+  /**
+   * Cả một bảng nhỏ, hay đọc, ít đổi (bảng mã, kệ): gộp thành MỘT dòng trong meta nên mỗi lần chỉ tốn 1 lượt đọc (31/12/2026: hỏi kệ sau mỗi lượt quét tốn 2.336).
+   * Bản gộp nằm cùng giao dịch với dữ liệu và tự bỏ khi bảng bị ghi (xem `run`), nên không bao giờ cũ, kể cả khi giao dịch bị hủy.
+   */
+  table(name: PackedTable): Row[] {
+    const kept = this.first<Row>("SELECT v FROM meta WHERE k = ?", "cache:" + name);
+    if (kept) return JSON.parse(kept.v as string) as Row[];
+    const rows = this.all<Row>(PACKED[name]);
+    const v = JSON.stringify(rows);
+    if (v.length < 600_000) this.run("INSERT OR REPLACE INTO meta(k, v) VALUES (?, ?)", "cache:" + name, v);   // một ô tối đa 2 MB
+    return rows;
+  }
+
   first<T extends Row = Row>(query: string, ...bind: SqlStorageValue[]): T | undefined {
     return this.all<T>(query, ...bind)[0];
   }
@@ -23,7 +43,10 @@ export class Db {
     cur.toArray();
     this.rowsRead += cur.rowsRead;
     this.rowsWritten += cur.rowsWritten;
-    return cur.rowsWritten;
+    const written = cur.rowsWritten;
+    const target = /^\s*(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+(\w+)/i.exec(query)?.[1];
+    if (written > 0 && target && target in PACKED) this.run("DELETE FROM meta WHERE k = ?", "cache:" + target);
+    return written;
   }
 
   /** Thực thi nhiều câu lệnh (khởi tạo lược đồ), không tính vào số liệu. */

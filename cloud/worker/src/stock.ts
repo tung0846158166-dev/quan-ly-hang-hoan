@@ -115,11 +115,11 @@ export class StockLedger {
   }
 
   private returnLines(p: Record<string, unknown>): ReturnLine[] {
-    const catalog = this.db.all<Row>("SELECT main, sub, color, size, name FROM stock_skus").map((r) => ({
+    const catalog = this.db.table("stock_skus").map((r) => ({
       main: String(r.main), sub: String(r.sub), color: String(r.color), size: String(r.size), name: String(r.name),
     }));
     const known = new Set(catalog.map((c) => c.sub));
-    const aliases = new Map(this.db.all<Row>("SELECT key, sub FROM stock_aliases").map((r) => [String(r.key), String(r.sub)]));
+    const aliases = new Map(this.db.table("stock_aliases").map((r) => [String(r.key), String(r.sub)]));
     const matcher = new Matcher(catalog);
     const items = (Array.isArray(p.items) ? p.items : []) as (ItemIn & { qty?: number; returnedQty?: number })[];
     const returned = (i: { returnedQty?: number }) => Number(i.returnedQty) || 0;
@@ -164,7 +164,7 @@ export class StockLedger {
     const lines = this.returnLines(p);
     const booked = this.db.all<Row>("SELECT sub, qty, outcome FROM stock_returns WHERE parcel_id = ?", parcelId);
     const done = new Map(booked.map((r) => [String(r.sub), OUTCOMES[Number(r.outcome)]]));
-    const shelves = new Map(this.db.all<Row>("SELECT code, sub FROM stock_shelves").map((r) => [String(r.sub), String(r.code)]));
+    const shelves = new Map(this.db.table("stock_shelves").map((r) => [String(r.sub), String(r.code)]));
     const bySub = new Map<string, { qty: number; indexes: number[] }>();
     for (const l of lines) {
       if (!l.sub) continue;
@@ -210,8 +210,8 @@ export class StockLedger {
       docs: this.docs(docsSince),
       returns: this.db.all<Row>("SELECT parcel_id, sub, qty, outcome, at FROM stock_returns WHERE at > ? ORDER BY at LIMIT 2000", since)
         .map((r) => ({ parcelId: r.parcel_id, sub: r.sub, qty: Number(r.qty), outcome: OUTCOMES[Number(r.outcome)], at: Number(r.at) })),
-      aliases: this.db.all<Row>("SELECT key, sub FROM stock_aliases").map((r) => ({ key: r.key, sub: r.sub })),
-      shelves: this.db.all<Row>("SELECT code, sub FROM stock_shelves").map((r) => ({ code: r.code, sub: r.sub })),
+      aliases: this.db.table("stock_aliases").map((r) => ({ key: r.key, sub: r.sub })),
+      shelves: this.db.table("stock_shelves").map((r) => ({ code: r.code, sub: r.sub })),
     };
   }
 
@@ -477,7 +477,7 @@ export class StockLedger {
       const sub = map.get(String(r.variant_id));
       if (sub && needsPicking(String(r.status))) cell(sub).toPick += Number(r.qty);
     }
-    const shelves = new Map(this.db.all<Row>("SELECT code, sub FROM stock_shelves").map((r) => [String(r.sub), String(r.code)]));
+    const shelves = new Map(this.db.table("stock_shelves").map((r) => [String(r.sub), String(r.code)]));
     const bags = this.db.all<Row>("SELECT no, location, at FROM stock_bags ORDER BY no").map((b) => ({
       no: Number(b.no), location: String(b.location), at: Number(b.at),
       lines: [...stock].flatMap(([sub, c]) => ((c.bags.get(Number(b.no)) ?? 0) > 0 ? [{ sub, qty: c.bags.get(Number(b.no)) }] : [])),

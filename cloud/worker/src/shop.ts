@@ -43,6 +43,9 @@ const PHOTO_TOO_BIG = "Ảnh quá lớn (tối đa 1 MB sau khi thu nhỏ).";
 const VIDEO_TOO_BIG = `Video quá nặng (tối đa ${MAX_VIDEO_BYTES / 1_000_000} MB). Quay ngắn hơn hoặc cắt bớt.`;
 const MAX_PART_BYTES = 1_000_000;
 const MAX_PARTS = 200;
+/** Tên việc trong sổ lượt đọc: đường gọi đã bỏ mã đơn, mã ảnh (không ghi mã nào ra sổ). */
+const usageLabel = (method: string, path: string): string =>
+  method + " " + path.replace(/^\/(parcels|photos|devices)\/[^/]+/, "/$1/*").replace(/\/parts\/.*/, "/parts").replace(/^\/ai\/.*/, "/ai").slice(0, 40);
 const partKey = (deviceId: string, photoId: string, n: number) => `u/${deviceId}/${photoId}/${n}`;
 // ảnh gửi sau lượt quét: điện thoại giữ ảnh trong hàng chờ khi mất mạng rồi gửi lại (chủ dự án 26/11/2026) -> cho 3 ngày;
 // vẫn chỉ nhận ảnh của kiện mà CHÍNH thiết bị đó đã quét xác nhận đúng một kiện.
@@ -95,6 +98,9 @@ export class ShopDO extends DurableObject<Env> {
   private lastFlush = Date.now();
   private flushedWritten = 0;
   private flushedRead = 0;
+  private readonly usage = new Map<string, [number, number, number]>();   // việc -> [số lần, lượt đọc, lượt ghi], chờ ghi xuống
+  private talliedRead = 0;
+  private talliedWritten = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -149,9 +155,11 @@ export class ShopDO extends DurableObject<Env> {
       await this.prime(req, url);
       this.ensureSchema();
       const res = await this.route(req, url, path);
+      this.tally(usageLabel(req.method, path));
       this.countRequest();
       return res;
     } catch (e) {
+      this.tally(usageLabel(req.method, path));
       this.countRequest();
       if (e instanceof ApiError) return errorResponse(e);
       if (isWriteQuotaError(e)) {
@@ -417,7 +425,7 @@ export class ShopDO extends DurableObject<Env> {
           const row = { ...r } as Record<string, unknown>;
           if (t === "meta") {
             const k = String(row.k ?? "");
-            if (!k || k === "schema" || k === "transfer_open") continue;
+            if (!k || k === "schema" || k === "transfer_open" || k.startsWith("cache:")) continue;
             if (k === "rev") { if (Number(row.v) > this.currentRev()) this.setMeta("rev", String(Number(row.v))); continue; }
           }
           if (t === "devices") row.revoked = 1;   // máy cũ: chỉ giữ tên, không dùng được nữa
@@ -558,11 +566,18 @@ export class ShopDO extends DurableObject<Env> {
   async runSaleworkSchedule(): Promise<void> {
     // sai mật khẩu 3 lượt liền thì thôi, tránh Salework khóa tài khoản; chạy tay kèm force = true để mở lại
     if ((this.saleworkState().loginFails ?? 0) >= 3) return;
+    this.tally("khác");
     if ((await this.saleworkAttempt(1)).ok) await this.saleworkShopeeTurn();
+    this.tally("Salework (theo lịch)");
   }
 
   /** Hẹn giờ thử lại (chỉ dùng cho Salework). */
   async alarm(): Promise<void> {
+    this.tally("khác");
+    try { await this.alarmTurn(); } finally { this.tally("Salework (hẹn giờ)"); }
+  }
+
+  private async alarmTurn(): Promise<void> {
     const next = this.saleworkState().retry ?? 0;
     if (next > 1) { if ((await this.saleworkAttempt(next)).ok) await this.saleworkShopeeTurn(); return; }
     if (this.meta("salework_cancel_due") === "1") {
@@ -610,10 +625,16 @@ export class ShopDO extends DurableObject<Env> {
       const many = (p: Parcel) => p.platform === "TikTok" && p.items.reduce((n, i) => n + (i.qty > 0 ? i.qty : 1), 0) > 1;
       const waiting = (p: Parcel) => many(p) && !p.recvDate && p.status !== ReceiveStatus.received;
       const recent = (p: Parcel) => { const m = /(\d{2})\/(\d{2})\/(\d{4})/.exec(p.recvDate); return days > 0 && !!m && many(p) && t0 - Date.UTC(+m[3]!, +m[2]! - 1, +m[1]!) < days * 86_400_000; };
-      const all = [...new Set(this.db.all<Row>("SELECT data FROM parcels WHERE is_deleted = 0 AND ((is_archived = 0 AND status <> ?) OR ? > 0) AND json_extract(data, '$.platform') = 'TikTok'", ReceiveStatus.received, days)
+      // cả danh sách chỉ lập ở đợt đầu, các đợt sau dùng lại: mỗi lần lập phải đọc cả bảng kiện (hơn 14 nghìn lượt)
+      const kept = after && !only ? (JSON.parse(this.meta("salework_items_list") ?? "null") as { days: number; all: string[] } | null) : null;
+      const all = kept && kept.days === days ? kept.all : [...new Set(this.db.all<Row>("SELECT data FROM parcels WHERE is_deleted = 0 AND ((is_archived = 0 AND status <> ?) OR ? > 0) AND json_extract(data, '$.platform') = 'TikTok'", ReceiveStatus.received, days)
         .map((r) => JSON.parse(r.data as string) as Parcel).filter((p) => (waiting(p) && !p.isArchived) || recent(p)).map((p) => p.orderId.trim()).filter((o) => /^\d{16,20}$/.test(o)))].sort();
       const left = all.filter((o) => o > after && (!only || only.has(o))), codes = left.slice(0, ITEMS_BATCH), next = left.length > codes.length ? codes[codes.length - 1]! : "";
       const split: { order: string; id: string; track: string; qty: number[] }[] = [];
+      if (!dry && !only) {
+        if (next && !kept) this.setMeta("salework_items_list", JSON.stringify({ days, all }));
+        else if (!next && after) this.db.run("DELETE FROM meta WHERE k = 'salework_items_list'");
+      }
       const none: string[] = [], unsure: string[] = [], changes: { order: string; id: string; before: number[]; after: number[] }[] = [];
       if (codes.length === 0) return { ok: true, dry, ms: Date.now() - t0, total: all.length, checked: 0, fixed: 0, failed: 0, none, unsure, split, next };
       const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
@@ -2093,8 +2114,27 @@ export class ShopDO extends DurableObject<Env> {
     }
   }
 
+  /** Ghi phần đọc / ghi vừa phát sinh vào tên việc. Hai việc chạy xen kẽ có thể lẫn nhau chút ít, tổng thì luôn đúng. */
+  private tally(label: string): void {
+    const t = this.usage.get(label) ?? [0, 0, 0];
+    this.usage.set(label, [t[0] + 1, t[1] + this.db.rowsRead - this.talliedRead, t[2] + this.db.rowsWritten - this.talliedWritten]);
+    this.talliedRead = this.db.rowsRead; this.talliedWritten = this.db.rowsWritten;
+  }
+
+  /** Hôm nay việc nào tốn bao nhiêu: tên -> [số lần, lượt đọc, lượt ghi]. */
+  private usageToday(): Record<string, [number, number, number]> {
+    const saved = JSON.parse(this.meta("usage") ?? "null") as { day: string; by: Record<string, [number, number, number]> } | null;
+    const by = saved?.day === this.dayKey() ? saved.by : {};
+    for (const [k, v] of this.usage) { const o = by[k] ?? [0, 0, 0]; by[k] = [o[0] + v[0], o[1] + v[1], o[2] + v[2]]; }
+    return by;
+  }
+
   private flushQuota(): void {
     const day = this.dayKey();
+    if (this.usage.size > 0) {
+      this.setMeta("usage", JSON.stringify({ day, by: this.usageToday() }));
+      this.usage.clear();
+    }
     const w = this.db.rowsWritten - this.flushedWritten, r = this.db.rowsRead - this.flushedRead;
     // ghi chính bảng hạn mức cũng tốn khoảng 2 hàng ghi
     this.db.run(`INSERT INTO quota(day, requests, rows_written, rows_read) VALUES (?,?,?,?)
@@ -2120,6 +2160,7 @@ export class ShopDO extends DurableObject<Env> {
     return {
       day, requests: { used: requests, limit: LIMITS.requests }, rowsWritten: { used: written, limit: LIMITS.rowsWritten },
       rowsRead: { used: read, limit: LIMITS.rowsRead }, level, scanStop: this.hardStopDay === day || frac >= 0.9,
+      ...(flush && this.hardStopDay !== day ? { byTask: this.usageToday() } : {}),
     };
   }
 
@@ -2129,6 +2170,11 @@ export class ShopDO extends DurableObject<Env> {
    * Thứ tự: Workers AI trong Worker -> Groq -> bản viết theo quy tắc. Luôn lưu một bản (không bỏ lượt).
    */
   async runDigest(): Promise<{ id: number; at: number; slot: string; text: string; byAi: boolean }> {
+    this.tally("khác");
+    try { return await this.makeDigest(); } finally { this.tally("gợi ý AI"); }
+  }
+
+  private async makeDigest(): Promise<{ id: number; at: number; slot: string; text: string; byAi: boolean }> {
     const now = Date.now();
     // đơn đang dùng + đơn ĐÃ LƯU TRỮ còn khiếu nại đang xử lý / đang theo dõi (để nhắc)
     const parcels = this.db.all<Row>(`SELECT data FROM parcels WHERE is_deleted = 0 AND (is_archived = 0

@@ -821,7 +821,8 @@ describe("chuyển cloud sang tài khoản khác (/admin/transfer/*, 27/11/2026)
         after = r.data.next;
       }
       const used = (await reads()) - from;
-      expect(rows).toEqual(old);
+      const still = (list: any[]) => list.filter((x) => x.k !== "usage");   // sổ lượt đọc đổi theo từng yêu cầu
+      expect(still(rows)).toEqual(still(old));
       expect(used, t).toBeLessThan(rows.length * 1.5 + 400);   // mỗi yêu cầu kèm vài lượt xác thực
     }
   }, 60_000);

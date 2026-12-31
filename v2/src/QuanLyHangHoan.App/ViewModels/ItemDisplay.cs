@@ -2,7 +2,8 @@ using QuanLyHangHoan.Core.Models;
 
 namespace QuanLyHangHoan.App.ViewModels;
 
-public enum ItemLineKind { Neutral, Returned, NotReturned }
+/// <summary>Elsewhere: món về ở kiện khác của cùng đơn.</summary>
+public enum ItemLineKind { Neutral, Returned, NotReturned, Elsewhere }
 
 /// <param name="Text">"Áo thun (Đen/M x2)".</param>
 /// <param name="Tag">"Hoàn 1" / "Không hoàn" / "" (chỉ khi đơn hoàn MỘT PHẦN).</param>
@@ -42,6 +43,30 @@ public static class ItemDisplay
                 ? new ItemLine(TextOf(i), $"Hoàn {i.ReturnedQty}", ItemLineKind.Returned)
                 : new ItemLine(TextOf(i), "Không hoàn", ItemLineKind.NotReturned)).ToList();
     }
+
+    /// <summary>Như trên nhưng biết đơn gửi trả thành nhiều kiện (31/12/2026): món của kiện này đứng trước, món kia ghi rõ về ở kiện nào.</summary>
+    public static IReadOnlyList<ItemLine> Build(Order o)
+    {
+        if (o.Siblings.Count == 0 || !IsMixed(o.Items)) return Build(o.Items);
+        return o.Items.OrderBy(i => i.ReturnedQty > 0 ? 0 : 1).Select(i => i.ReturnedQty > 0
+            ? new ItemLine(TextOf(i), $"Hoàn {i.ReturnedQty}", ItemLineKind.Returned)
+            : SiblingParcels.Holder(i, o.Siblings) is { } other
+                ? new ItemLine(TextOf(i), "Về ở kiện " + SiblingParcels.Label(other), ItemLineKind.Elsewhere)
+                : new ItemLine(TextOf(i), "Không hoàn", ItemLineKind.NotReturned)).ToList();
+    }
+
+    public static string Chip(Order o) => o.Siblings.Count > 0 ? SiblingParcels.Summary(o, o.Siblings) : Chip(o.Items, o.IsPartialReturn);
+
+    public static string Tooltip(Order o)
+    {
+        var chip = Chip(o);
+        var body = string.Join(Environment.NewLine, Build(o).Select(l => "• " + l.Full));
+        return chip.Length == 0 ? body : chip + Environment.NewLine + body;
+    }
+
+    /// <summary>Món để tóm tắt một dòng: đơn nhiều kiện thì chỉ món nằm trong kiện NÀY; còn lại giữ đủ mọi món.</summary>
+    public static IReadOnlyList<OrderItem> ParcelItems(Order o) => o.Siblings.Count == 0 || !o.Items.Any(i => i.ReturnedQty > 0) ? o.Items
+        : o.Items.Where(i => i.ReturnedQty > 0).Select(i => new OrderItem { Product = i.Product, Color = i.Color, Size = i.Size, Qty = i.ReturnedQty, ReturnedQty = i.ReturnedQty, Sku = i.Sku, SkuId = i.SkuId }).ToList();
 
     /// <summary>"Hoàn 1/3 SP" khi biết sản phẩm nào hoàn; "Hoàn một phần" khi chỉ có cờ của sàn; ngược lại rỗng.</summary>
     public static string Chip(IReadOnlyList<OrderItem> items, bool isPartialFlag)

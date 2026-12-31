@@ -20,7 +20,7 @@ public sealed class ComplaintRowViewModel
         var ret = source.ReturnTrack.Trim();
         var fwd = (source.Track.Length > 0 ? source.Track : source.ForwardTrack).Trim();
         DisplayTracking = ret.Length > 0 && fwd.Length > 0 && !ret.Equals(fwd, StringComparison.OrdinalIgnoreCase) ? $"{ret} / {fwd}" : (ret.Length > 0 ? ret : fwd);
-        ItemsSummary = string.Join("; ", source.Items.Where(i => i.Product.Length > 0)
+        ItemsSummary = string.Join("; ", ItemDisplay.ParcelItems(source).Where(i => i.Product.Length > 0)
             .Select(i => i.Product + (i.Color.Length + i.Size.Length > 0 ? $" ({string.Join(", ", new[] { i.Color, i.Size }.Where(x => x.Length > 0))})" : "") + $" × {i.Qty}"));
         SearchBlob = AlertThresholds.NormalizeForSearch(string.Join(" ", source.OrderId, source.ReturnOrderId, source.Track, source.ReturnTrack,
             source.ForwardTrack, source.AltTrack, ItemsSummary, source.ComplaintNote, source.UserNote, source.Note));

@@ -27,6 +27,7 @@ public sealed class ReturnOrderRowViewModel
         A(o.Platform); A(o.OrderType); A(o.PlatformStatus); A(o.PreOrder); A(o.Status); A(o.Carrier); A(o.ShipDate); A(o.ReturnDate); A(o.RecvDate);
         A(o.ReturnedAt); A(o.Deadline); A(o.Price.ToString(CultureInfo.InvariantCulture)); A(o.Note); A(o.BuyerNote); A(o.UserNote); A(o.ImportWeek);
         A(o.ImportedAt); A(o.IsWatchlist ? "1" : "0"); A(o.WatchlistReason); A(o.ComplaintStatus); A(o.ComplaintAt); A(o.ComplaintNote); A(o.IsPartialReturn ? "1" : "0"); A(o.PhotoId); A(o.Defect); A(o.PackedText);
+        if (o.Siblings.Count > 0) { A(ItemDisplay.Chip(o)); foreach (var l in ItemDisplay.Build(o)) A(l.Tag); }   // kiện kia vừa nhận: dòng này phải dựng lại
         foreach (var i in o.Items) { A(i.Product); A(i.Color); A(i.Size); A(i.Qty.ToString(CultureInfo.InvariantCulture)); A(i.ReturnedQty.ToString(CultureInfo.InvariantCulture)); A(i.Sku); }
         return sb.ToString();
     }
@@ -78,9 +79,9 @@ public sealed class ReturnOrderRowViewModel
 
         DisplayTracking = BuildTrackingDisplay(source);
         ItemsSummary = BuildItemsSummary(source);
-        ItemLines = ItemDisplay.Build(source.Items);
-        PartialChip = ItemDisplay.Chip(source.Items, source.IsPartialReturn);
-        ItemsTooltip = ItemDisplay.Tooltip(source.Items, source.IsPartialReturn);
+        ItemLines = ItemDisplay.Build(source);
+        PartialChip = ItemDisplay.Chip(source);
+        ItemsTooltip = ItemDisplay.Tooltip(source);
         TotalQty = source.Items.Count > 0 ? source.Items.Sum(i => Math.Max(i.Qty, 0)) : 0;
         PriceFormatted = string.Format(ViCulture, "{0:N0} đ", source.Price);
         PhotoIndicator = string.IsNullOrWhiteSpace(source.PhotoId) ? "—" : "📷 Có ảnh";
@@ -213,16 +214,17 @@ public sealed class ReturnOrderRowViewModel
 
     private static string BuildItemsSummary(Order o)
     {
-        if (o.Items.Count == 0) return "Chưa có sản phẩm";
-        var first = o.Items[0];
+        var items = ItemDisplay.ParcelItems(o);
+        if (items.Count == 0) return "Chưa có sản phẩm";
+        var first = items[0];
         var variant = string.Join("/", new[] { first.Color, first.Size }.Where(s => !string.IsNullOrWhiteSpace(s)));
         var firstText = string.IsNullOrWhiteSpace(variant)
             ? $"{first.Product} (x{first.Qty})"
             : $"{first.Product} ({variant} x{first.Qty})";
-        var partialPrefix = o.IsPartialReturn ? "[1 phần] " : string.Empty;
-        return o.Items.Count == 1
+        var partialPrefix = o.IsPartialReturn && o.Siblings.Count == 0 ? "[1 phần] " : string.Empty;
+        return items.Count == 1
             ? $"{partialPrefix}{firstText}"
-            : $"{partialPrefix}{firstText} +{o.Items.Count - 1} món";
+            : $"{partialPrefix}{firstText} +{items.Count - 1} món";
     }
 
     private static string FormatElapsed(TimeSpan elapsed)

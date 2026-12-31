@@ -16,6 +16,14 @@ public static class SiblingParcels
                               && o.ReturnTrack.Trim().Length > 0 && seen.Add(o.ReturnTrack.Trim())).ToList();
     }
 
+    /// <summary>Gán <see cref="Order.Siblings"/> cho mọi đơn của `targets` (mặc định: chính `all`), tra trong `all`. Đơn không còn kiện khác thì xóa dấu cũ.</summary>
+    public static void Link(IReadOnlyList<Order> all, IEnumerable<Order>? targets = null)
+    {
+        var groups = all.Where(o => o.Platform == "TikTok" && o.ReturnTrack.Trim().Length > 0 && o.OrderId.Trim().Length > 0)
+            .GroupBy(o => o.OrderId.Trim()).Where(g => g.Skip(1).Any()).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        foreach (var o in targets ?? all) o.Siblings = groups.TryGetValue(o.OrderId.Trim(), out var g) ? Of(o, g) : [];
+    }
+
     private static bool Received(Order o) => o.Status is "Hàng đã trả" or "Đã nhận";
 
     /// <summary>"Khách gửi 2 kiện, đã nhận 1/2"; rỗng khi chỉ có một kiện.</summary>

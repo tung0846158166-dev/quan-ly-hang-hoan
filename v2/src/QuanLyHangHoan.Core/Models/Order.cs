@@ -123,6 +123,9 @@ public sealed class Order
     /// <summary>Dữ liệu phụ chưa có cột riêng (rawDetails, priceModes...) giữ nguyên dạng JSON để không mất.</summary>
     public string ExtraJson { get; set; } = "";
 
+    /// <summary>Các kiện khác khách gửi trả của cùng đơn (31/12/2026). CHỈ để hiển thị, không lưu; gán bằng <see cref="SiblingParcels.Link"/> sau mỗi lần nạp.</summary>
+    public IReadOnlyList<Order> Siblings { get; set; } = [];
+
     /// <summary>Hàng BẨN / RÁCH (08/12/2026): "Bẩn" | "Rách" | "" (đánh dấu cả đơn, lưu trong extra trên cloud).</summary>
     public string Defect => DefectInfo().Defect;
     /// <summary>Lúc đánh dấu bẩn/rách (dd/MM/yyyy HH:mm:ss).</summary>

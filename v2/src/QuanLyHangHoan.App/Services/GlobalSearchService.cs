@@ -154,7 +154,7 @@ public static class GlobalSearchService
             }
         }
 
-        var itemsSummary = BuildItemsSummary(order.Items);
+        var itemsSummary = BuildItemsSummary(ViewModels.ItemDisplay.ParcelItems(order));
         var blob = BuildSearchBlob(order, itemsSummary);
         if (matchRank == 3 && !blob.Contains(normText, StringComparison.Ordinal))
         {

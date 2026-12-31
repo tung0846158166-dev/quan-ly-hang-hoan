@@ -61,6 +61,10 @@ public sealed class ItemLinesTextBlock : TextBlock
                     Inlines.Add(Themed(new Run(l.Text) { FontWeight = FontWeights.Bold }, "ItemReturnedBrush"));
                     Inlines.Add(Themed(new Run($" [{l.Tag}]") { FontWeight = FontWeights.Bold }, "ItemReturnedBrush"));
                     break;
+                case ItemLineKind.Elsewhere:
+                    Inlines.Add(new Run(l.Text));
+                    Inlines.Add(Themed(new Run($" [{l.Tag}]") { FontWeight = FontWeights.SemiBold }, "InfoBlueTextBrush"));
+                    break;
                 case ItemLineKind.NotReturned:
                     Inlines.Add(Themed(new Run(l.Text), "ItemNotReturnedBrush"));
                     Inlines.Add(Themed(new Run($" [{l.Tag}]") { FontSize = FontSize * 0.9 }, "ItemNotReturnedBrush"));

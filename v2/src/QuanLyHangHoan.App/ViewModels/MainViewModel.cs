@@ -328,6 +328,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             clipboard: clipboardService ?? new WindowsClipboardService(),
             filePicker: imagePicker,
             photoProvider: photoProvider);
+        ReturnWatchVm.LinkSiblings = entries => Core.Models.SiblingParcels.Link(_searchActiveOrders.Concat(_searchArchivedOrders).ToList(), entries.Select(e => e.Stored.Order));
         ReceivedStockVm = new ReceivedStockViewModel(onOpenDetail: OpenOrderDetail);
         DefectsVm = new DefectsViewModel(_orderEditService, fileSaveService, ReloadAllDataAsync, ShowToast, OpenOrderDetail);
         ArchivedOrdersVm = new ArchivedOrdersViewModel(
@@ -496,6 +497,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _searchActiveOrders = returnOrderProvider.GetReturnOrders(40);
             _searchArchivedOrders = archivedOrderProvider.GetArchivedOrders();
             _searchDeletedOrders = deletedOrderProvider.GetDeletedOrders();
+            Core.Models.SiblingParcels.Link(_searchActiveOrders.Concat(_searchArchivedOrders).ToList());
             HomeVm.SetArchivedForProducts(_searchArchivedOrders);
             HomeVm.LoadData(_searchActiveOrders, initialNow);
             WatchlistVm.LoadOrders(_searchActiveOrders, _searchArchivedOrders, initialNow);
@@ -1389,6 +1391,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var newOrders = newOrdersTask.Result;
         var returnWatchEntries = returnWatchTask.Result;
         var missingCount = missingPhotosTask.Result.Count;
+        await Task.Run(() => Core.Models.SiblingParcels.Link(returnOrders.Concat(archivedOrders).ToList()));   // trước khi dựng dòng của mọi bảng
 
         _searchActiveOrders = returnOrders;
         _searchArchivedOrders = archivedOrders;

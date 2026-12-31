@@ -55,10 +55,10 @@ public sealed class WatchlistRowViewModel
         };
 
         DisplayTracking = BuildTrackingDisplay(source);
-        ItemsSummary = BuildItemsSummary(source.Items, source.IsPartialReturn);
-        ItemLines = ItemDisplay.Build(source.Items);
-        PartialChip = ItemDisplay.Chip(source.Items, source.IsPartialReturn);
-        ItemsTooltip = ItemDisplay.Tooltip(source.Items, source.IsPartialReturn);
+        ItemsSummary = BuildItemsSummary(ItemDisplay.ParcelItems(source), source.IsPartialReturn && source.Siblings.Count == 0);
+        ItemLines = ItemDisplay.Build(source);
+        PartialChip = ItemDisplay.Chip(source);
+        ItemsTooltip = ItemDisplay.Tooltip(source);
         TotalQty = source.Items.Count > 0 ? source.Items.Sum(i => Math.Max(i.Qty, 0)) : 0;
         PriceFormatted = string.Format(ViCulture, "{0:N0} đ", source.Price);
 

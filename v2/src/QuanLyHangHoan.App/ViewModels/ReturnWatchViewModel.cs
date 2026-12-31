@@ -34,10 +34,10 @@ public sealed class ReturnWatchRowViewModel
             ? Source.ReturnTrack
             : (!string.IsNullOrWhiteSpace(Source.Track) ? Source.Track : "Chưa có MVĐ");
 
-        ItemsSummary = BuildItemsSummary(Source.Items, Source.IsPartialReturn);
-        ItemLines = ItemDisplay.Build(Source.Items);
-        PartialChip = ItemDisplay.Chip(Source.Items, Source.IsPartialReturn);
-        ItemsTooltip = ItemDisplay.Tooltip(Source.Items, Source.IsPartialReturn);
+        ItemsSummary = BuildItemsSummary(ItemDisplay.ParcelItems(Source), Source.IsPartialReturn && Source.Siblings.Count == 0);
+        ItemLines = ItemDisplay.Build(Source);
+        PartialChip = ItemDisplay.Chip(Source);
+        ItemsTooltip = ItemDisplay.Tooltip(Source);
         ArrivedAtDate = AlertThresholds.AlertAnchor(Source);
 
         var activePolicy = policy ?? AlertThresholds.MainPolicy;
@@ -330,8 +330,12 @@ public sealed partial class ReturnWatchViewModel : ObservableObject, IPageVisibi
         }
     }
 
+    /// <summary>Gán các kiện cùng đơn trước khi dựng dòng (bảng này tự đọc đơn riêng).</summary>
+    public Action<IReadOnlyList<ReturnWatchEntry>>? LinkSiblings { get; set; }
+
     public void LoadEntries(IReadOnlyList<ReturnWatchEntry> entries, DateTime? nowOverride = null)
     {
+        if (entries is not null) LinkSiblings?.Invoke(entries);
         _lastLoadedUtc = DateTime.UtcNow;
         _entries = entries ?? Array.Empty<ReturnWatchEntry>();
         _lastNow = nowOverride ?? _clock();

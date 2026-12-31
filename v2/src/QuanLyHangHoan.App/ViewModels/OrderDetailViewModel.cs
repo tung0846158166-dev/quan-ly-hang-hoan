@@ -220,7 +220,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
                 pricesText,
                 item.ReturnedQty,
                 kind == ItemLineKind.Returned ? $"Hoàn {item.ReturnedQty}" : holder is not null ? "Về ở kiện " + SiblingParcels.Label(holder) : kind == ItemLineKind.NotReturned ? "Không hoàn" : "—",
-                holder is not null ? ItemLineKind.Neutral : kind));
+                holder is not null ? ItemLineKind.Elsewhere : kind));
         }
 
         Items = itemRows;

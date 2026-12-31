@@ -81,6 +81,43 @@ public sealed class OrderDetailCloudPhotosTests
     };
 
     [Fact]
+    public void Every_table_says_where_the_other_item_is_and_updates_when_the_other_parcel_arrives()
+    {
+        var a = Half("a", "HOAN1", 1, "Hàng đã trả", "31/12/2026 15:06:44"); var b = Half("b", "HOAN2", 0, "Chưa về"); a.IsPartialReturn = true;
+        SiblingParcels.Link(new[] { a, b });
+        var row = new ReturnOrderRowViewModel(a, 1, Now);
+        Assert.Equal("Khách gửi 2 kiện, đã nhận 1/2", row.PartialChip);
+        Assert.Equal(new[] { "Hoàn 1", "Về ở kiện HOAN2 · chưa nhận" }, row.ItemLines.Select(l => l.Tag));   // món của kiện này đứng trước
+        Assert.Equal("Áo thử (Xám/L x1)", row.ItemsSummary);
+        Assert.DoesNotContain("Không hoàn", row.ItemsTooltip);
+        a.ComplaintStatus = "Đang xử lý";
+        Assert.Equal("Áo thử (Xám, L) × 1", new ComplaintRowViewModel(a, 1, false).ItemsSummary);
+        Assert.Equal(row.PartialChip, new ArchivedOrderRowViewModel(a, 1).PartialChip);
+
+        // kiện kia vừa nhận: dấu nội dung đổi nên dòng được dựng lại
+        var before = ReturnOrderRowViewModel.FingerprintOf(a);
+        b.Status = "Hàng đã trả"; b.RecvDate = "31/12/2026 15:09:58";
+        Assert.NotEqual(before, ReturnOrderRowViewModel.FingerprintOf(a));
+
+        // bảng Hàng hoàn về đọc bản riêng của đơn: gán theo danh sách chung
+        var copy = Half("a", "HOAN1", 1, "Hàng đã trả");
+        SiblingParcels.Link(new[] { a, b }, new[] { copy });
+        Assert.Same(b, Assert.Single(copy.Siblings));
+        SiblingParcels.Link(new[] { a });   // kiện kia bị xóa
+        Assert.Empty(a.Siblings);
+        Assert.Contains("Không hoàn", new ReturnOrderRowViewModel(a, 1, Now).ItemsTooltip);
+
+        SiblingParcels.Link(new[] { a, b });
+        WpfTestHost.Run(() =>
+        {
+            var tb = new QuanLyHangHoan.App.Controls.ItemLinesTextBlock { Lines = ItemDisplay.Build(a), Chip = ItemDisplay.Chip(a) };
+            var text = string.Concat(tb.Inlines.OfType<System.Windows.Documents.Run>().Select(r => r.Text));
+            Assert.Contains("Khách gửi 2 kiện, đã nhận 2/2", text);
+            Assert.Contains("[Về ở kiện HOAN2 · đã nhận 31/12]", text);
+        });
+    }
+
+    [Fact]
     public void Order_sent_back_in_two_parcels_says_where_the_other_item_is()
     {
         var a = Half("a", "HOAN1", 1, "Hàng đã trả", "31/12/2026 15:06:44"); var b = Half("b", "HOAN2", 0, "Hàng đã trả", "31/12/2026 15:09:58");

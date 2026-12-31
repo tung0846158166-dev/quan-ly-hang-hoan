@@ -17,10 +17,10 @@ public sealed class ArchivedOrderRowViewModel
         Stt = stt;
         RecvDateParsed = AlertThresholds.TryParseVietnamDateTime(source.RecvDate);
         DisplayTracking = !string.IsNullOrWhiteSpace(source.ReturnTrack) ? source.ReturnTrack : source.Track;
-        ItemsSummary = BuildItemsSummary(source.Items);
-        ItemLines = ItemDisplay.Build(source.Items);
-        PartialChip = ItemDisplay.Chip(source.Items, source.IsPartialReturn);
-        ItemsTooltip = ItemDisplay.Tooltip(source.Items, source.IsPartialReturn);
+        ItemsSummary = BuildItemsSummary(ItemDisplay.ParcelItems(source));
+        ItemLines = ItemDisplay.Build(source);
+        PartialChip = ItemDisplay.Chip(source);
+        ItemsTooltip = ItemDisplay.Tooltip(source);
         TotalQty = source.Items.Count > 0 ? source.Items.Sum(i => Math.Max(i.Qty, 0)) : 0;
         PriceFormatted = string.Format(ViCulture, "{0:N0} đ", source.Price);
         PhotoIndicator = string.IsNullOrWhiteSpace(source.PhotoId) ? "—" : "📷 Có ảnh";

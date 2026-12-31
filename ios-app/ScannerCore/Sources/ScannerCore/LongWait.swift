@@ -6,9 +6,9 @@ public enum LongWait {
     public static let oldCancelDays = 16
     private static let dayMs = 86_400_000
 
-    /// Nghi thất lạc: hàng hoàn sàn báo đã về trên 7 ngày mà kho chưa nhận.
+    /// Nghi thất lạc: hàng hoàn sàn báo đã về trên 7 ngày, hoặc sàn đã hoàn tiền cho khách từ lâu (cloud đánh dấu, 31/12/2026), mà kho chưa nhận.
     public static func isSuspectLost(_ r: OrderRow, now: Int) -> Bool {
-        r.pd && !r.isCancelled && !r.isArchived && r.ar > 0 && now - r.ar > suspectLostDays * dayMs
+        r.pd && !r.isCancelled && !r.isArchived && (!r.rf.isEmpty || (r.ar > 0 && now - r.ar > suspectLostDays * dayMs))
     }
 
     /// Đơn hủy chờ quá 16 ngày: nhiều khả năng không có hàng về (`ar` của đơn hủy = lúc xác nhận hủy).

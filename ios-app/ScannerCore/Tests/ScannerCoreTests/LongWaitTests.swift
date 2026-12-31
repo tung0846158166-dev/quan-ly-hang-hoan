@@ -25,6 +25,18 @@ final class LongWaitTests: XCTestCase {
         XCTAssertFalse(LongWait.isOldCancel(row("g", k: "c", arrivedDaysAgo: 40, pd: false), now: now))
     }
 
+    // Chủ dự án duyệt 31/12/2026: TikTok đã hoàn tiền mà kho chưa nhận, kể cả khi chưa có giờ hàng về
+    func testRefundedButNotReceived() throws {
+        let p = try JSONDecoder().decode(CloudParcel.self, from: Data(#"{"id":"a","track":"T","platform":"TikTok","status":"Chưa về","extra":{"refundedAt":"10/12/2026 09:00"}}"#.utf8))
+        var r = try XCTUnwrap(CloudRowMapper.row(p, now: Date(timeIntervalSince1970: Double(now) / 1000)))
+        XCTAssertEqual(r.rf, "10/12/2026 09:00")
+        XCTAssertTrue(LongWait.isSuspectLost(r, now: now))
+        r.pd = false; r.rv = true
+        XCTAssertFalse(LongWait.isSuspectLost(r, now: now), "đã quét nhận thì hết nghi")
+        let back = try JSONDecoder().decode(OrderRow.self, from: JSONEncoder().encode(r))
+        XCTAssertEqual(back.rf, r.rf)
+    }
+
     func testWaitingForShelf() throws {
         let cal = CloudRowMapper.vietnamCalendar
         let base = try XCTUnwrap(OrderStats.parseDate("22/12/2026 02:22", calendar: cal))

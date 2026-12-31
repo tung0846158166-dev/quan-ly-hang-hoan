@@ -1,4 +1,8 @@
-Bản 2.9.1 — Gửi ảnh, video khiếu nại lên cloud nhanh hơn:
+Bản 2.9.2 — Nghi thất lạc có thêm kiện TikTok đã hoàn tiền:
+- Sàn đã hoàn tiền cho khách từ lâu mà kho chưa quét nhận thì kiện tự vào mục Nghi thất lạc; chi tiết đơn ghi rõ giờ hoàn tiền.
+- App chỉ nhắc để kiểm tra, không tự đổi trạng thái đơn. Hàng về thật thì quét nhận như bình thường.
+
+Có từ bản 2.9.1:
 - Tệp lớn được cắt nhỏ, gửi nhiều phần cùng lúc; mạng chập chờn thì chỉ gửi lại phần bị rớt.
 
 Có từ bản 2.9.0:

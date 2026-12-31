@@ -31,6 +31,7 @@ beforeEach(async () => {
   await inDo((inst, st) => {
     for (const t of ["import_issues", "import_log", "ai_digest", "return_watch", "devices", "pair_codes", "parcels", "parcel_codes", "ops_done", "audit_log", "scans", "import_state", "quota"]) st.storage.sql.exec(`DELETE FROM ${t}`);
     st.storage.sql.exec("DELETE FROM meta WHERE k <> 'rev'");
+    inst.isEvening = () => false;   // test không phụ thuộc giờ chạy
     inst.env = { ...inst.env, SALEWORK_USER: "nv1", SALEWORK_PASS: "matkhaugia", SALEWORK_COMPANY: "shopgia" };
     return st.storage.deleteAlarm();
   });
@@ -280,6 +281,62 @@ describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
     await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001001" }] }, phone);
     await cron();
     expect((await mine(1)).items.map((i: any) => i.returnedQty)).toEqual([1, 1]);
+  });
+});
+
+describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự án duyệt 31/12/2026)", () => {
+  const DAY = 86_400_000, DONE = "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG";
+  const rq = (n: number, daysAgo: number, o: object = {}) => ({ ordersn: code(n), returnsn: "R" + n, status: DONE, return_tracking_id: `84100000${1000 + n}`,
+    update_time: Math.floor((Date.now() - daysAgo * DAY) / 1000), return_item_list: [], buyer: "NGUOI MUA GIA", ...o });
+  const extra = async (n: number) => (await parcels()).find((p) => p.orderId === code(n)).extra?.refundedAt ?? "";
+  const mark = async (run: boolean, more: object = {}) => (await call("POST", "/admin/salework", { refunded: true, run, ...more })).data;
+
+  it("chỉ ghi kiện còn chờ, đúng mã vận đơn hoàn, đã hoàn tiền đủ lâu; không đổi trạng thái; chạy khô không ghi; nạp lại không mất", async () => {
+    orders = [1, 2, 3, 4, 5, 6].map((n) => order(n));
+    await cron();
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001002" }] }, phone);
+    requests = [rq(1, 10), rq(2, 10), rq(3, 2), rq(4, 10, { status: "ĐANG XỬ LÝ" }), rq(5, 10, { return_tracking_id: "841000009999" }), rq(6, 10, { update_time: null })];
+    const before = (await parcels()).find((p) => p.orderId === code(1));
+    expect(await mark(false)).toMatchObject({ ok: true, dry: true, refunded: 4, marked: 1 });
+    expect(await extra(1)).toBe("");
+    expect(await mark(true)).toMatchObject({ ok: true, marked: 1 });
+    expect(await extra(1)).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    for (const n of [2, 3, 4, 5, 6]) expect(await extra(n), "đơn " + n).toBe("");
+    const after = (await parcels()).find((p) => p.orderId === code(1));
+    expect(after).toMatchObject({ status: before.status, platformStatus: before.platformStatus, recvDate: "", returnedAt: before.returnedAt });
+    const kept = await extra(1);
+    expect(await mark(true)).toMatchObject({ marked: 0 });
+    await cron();
+    expect(await extra(1)).toBe(kept);
+    expect(JSON.stringify(await parcels())).not.toContain("NGUOI MUA");
+    // hàng về thật thì quét nhận bình thường
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001001" }] }, phone);
+    expect((await parcels()).find((p) => p.orderId === code(1)).status).toBe("Hàng đã trả");
+  });
+
+  it("danh sách chạy khô có mã đơn, mã vận đơn, giờ hoàn tiền; điện thoại không được gọi", async () => {
+    await cron();
+    requests = [rq(1, 10)];
+    const r = await mark(false, { list: true });
+    expect(r.list).toMatchObject([{ order: code(1), track: "841000001001" }]);
+    expect((await call("POST", "/admin/salework", { refunded: true }, phone)).status).toBe(403);
+  });
+
+  it("lượt tối: tự chạy một lần sau các bước khác; lượt ngày không chạy; hỏng 2 tối liền mới báo", async () => {
+    const drain = () => inDo(async (i, st) => { let n = 0; while (await st.storage.getAlarm() !== null && n++ < 12) { await st.storage.deleteAlarm(); await i.alarm(); } });
+    const evening = (on: boolean) => inDo((i) => { i.isEvening = () => on; });
+    requests = [rq(1, 10)];
+    await evening(false); await cron(); await drain();
+    expect(await extra(1)).toBe("");
+    await evening(true); await cron(); await drain();
+    expect(await extra(1)).not.toBe("");
+    expect((await call("GET", "/salework")).data.refunded).toMatchObject({ ok: true, marked: 1, fails: 0 });
+    requests = [];
+    await cron(); await drain();
+    expect((await digests()).some((d) => d.text.includes("hoàn tiền"))).toBe(false);
+    await cron(); await drain();
+    expect((await digests()).filter((d) => d.text.includes("hoàn tiền"))).toHaveLength(1);
+
   });
 });
 

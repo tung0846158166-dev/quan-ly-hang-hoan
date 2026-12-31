@@ -391,6 +391,18 @@ struct DetailView: View {
                 }
             }
 
+            // 31/12/2026: tiền đã trả khách mà kiện chưa về kho
+            if !live.rf.isEmpty && live.pd {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label("Sàn đã hoàn tiền cho khách", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote.bold())
+                    Text("Hoàn tiền lúc \(live.rf), kho chưa quét nhận kiện này")
+                        .font(.caption)
+                }
+                .foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
             // 30/12/2026: để ngay thẻ đầu; trước đây chỉ nằm trong phần "lịch sử" đang gập nên không ai thấy.
             if let p = engine.cloudParcel(id: live.cloudId), !p.packedBy.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {

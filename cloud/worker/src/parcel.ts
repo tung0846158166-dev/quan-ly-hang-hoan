@@ -22,6 +22,8 @@ export const EXTRA_KEYS = new Set([
   "defect", "defectAt",
   // người quét đóng gói + giờ quét, lấy từ Salework (chủ dự án yêu cầu 30/12/2026); chỉ cloud ghi, nhập lại không xóa
   "packedBy", "packedAt",
+  // TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự án duyệt 31/12/2026): giờ hoàn tiền; chỉ cloud ghi, nhập lại không xóa
+  "refundedAt",
 ]);
 const ITEM_KEYS = new Set(["product", "color", "size", "qty", "returnedQty", "sku", "skuId"]);
 
@@ -51,7 +53,7 @@ export function copyComplaint(from: Parcel | null | undefined, to: Parcel): void
     if (v) to[k] = v; else delete to[k];
   }
   // hàng bẩn / rách (08/12/2026): người dùng đánh dấu, nhập lại không bao giờ đổi/xóa
-  for (const k of ["defect", "defectAt", "packedBy", "packedAt"]) {
+  for (const k of ["defect", "defectAt", "packedBy", "packedAt", "refundedAt"]) {
     const v = from?.extra?.[k];
     if (v) to.extra = { ...to.extra, [k]: v };
     else if (to.extra && k in to.extra) { const e = { ...to.extra }; delete e[k]; to.extra = e; }

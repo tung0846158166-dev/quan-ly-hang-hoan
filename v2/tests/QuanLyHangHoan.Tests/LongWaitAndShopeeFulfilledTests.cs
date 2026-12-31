@@ -111,6 +111,26 @@ public sealed class LongWaitAndShopeeFulfilledTests
         Assert.True(vm.MarkAllOldCancelsNotNeededCommand.CanExecute(null));
     }
 
+    // Chủ dự án duyệt 31/12/2026: TikTok đã hoàn tiền cho khách mà kho chưa nhận
+    [Fact]
+    public void Refunded_but_not_received_parcels_are_suspect_even_without_an_arrival_time()
+    {
+        static Order R(string id, string status, string refunded)
+        {
+            var json = QuanLyHangHoan.Data.Cloud.ParcelMapper.ExtraFrom(refunded.Length > 0 ? new System.Text.Json.Nodes.JsonObject { ["refundedAt"] = refunded } : new System.Text.Json.Nodes.JsonObject(), "");
+            return new Order { Id = id, OrderId = "O-" + id, Track = "T-" + id, Platform = "TikTok", OrderType = "Trả hàng", Status = status, ExtraJson = json, Items = { new OrderItem { Product = "Áo", Qty = 1 } } };
+        }
+        var vm = new ReturnOrdersViewModel(new FakeDataService(() => Now), ReturnTableScope.Returns, editService: new Edit(), dialogService: new Dialogs(), onDataChangedAsync: () => Task.CompletedTask, loadInitialData: false);
+        var paid = R("paid", "Chưa về", "10/12/2026 09:00");
+        vm.LoadOrders(new[] { paid, R("wait", "Chưa về", ""), R("done", "Hàng đã trả", "10/12/2026 09:00"), R("no", "Không cần nhận", "10/12/2026 09:00") }, Now);
+        Assert.Equal(1, vm.SuspectLostCount);
+        vm.StatusFilter = ReturnOrdersViewModel.SuspectLostFilter;
+        Assert.Equal(new[] { "paid" }, vm.FilteredOrders.Select(r => r.Source.Id));
+        Assert.Contains("1 kiện đã hoàn tiền", vm.LongWaitText);
+        Assert.Contains(new OrderDetailViewModel(paid, Now).InfoRows, r => r.Value == "10/12/2026 09:00");
+        Assert.Equal("", new Order { ExtraJson = QuanLyHangHoan.Data.Cloud.ParcelMapper.ExtraFrom(new System.Text.Json.Nodes.JsonObject(), paid.ExtraJson) }.RefundedAt);
+    }
+
     [Fact]
     public async Task Tidying_old_cancels_asks_first_and_touches_only_the_listed_orders()
     {

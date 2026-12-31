@@ -138,6 +138,18 @@ public sealed class Order
     /// <summary>"tên · giờ", trống khi chưa có tên.</summary>
     public string PackedText => PackedBy.Length == 0 ? "" : PackedAt.Length == 0 ? PackedBy : $"{PackedBy} · {PackedAt}";
 
+    /// <summary>TikTok đã hoàn tiền cho khách lúc này mà kho chưa nhận kiện (31/12/2026; cloud đối chiếu Salework mỗi tối); trống = không.</summary>
+    public string RefundedAt
+    {
+        get
+        {
+            var src = ExtraJson ?? "";
+            if (!ReferenceEquals(src, _refundSrc)) { _refund = src.Contains("\"refundedAt\"", StringComparison.Ordinal) ? ReadPair(src, "refundedAt", "refundedAt").Item1 : ""; _refundSrc = src; }
+            return _refund;
+        }
+    }
+    private string? _refundSrc; private string _refund = "";
+
     private string? _packSrc; private (string By, string At) _pack = ("", "");
     private (string By, string At) PackInfo()
     {

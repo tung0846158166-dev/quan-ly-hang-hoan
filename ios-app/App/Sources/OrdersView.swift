@@ -843,9 +843,10 @@ struct OrdersView: View {
             let lines = ProductMetrics.productLines(for: r)
             let names = lines.filter { $0.isReturned }.map { $0.name }
             let text = names.isEmpty ? r.rn : names.joined(separator: ", ")
+            if !r.sb.isEmpty { return r.sb + " · " + text }   // món kia về ở kiện khác, không phải khách giữ lại
             return "Hoàn \(max(1, names.count))/\(max(1, lines.count)) · " + text
         }
-        return variantText.isEmpty ? r.n : r.n + " · " + variantText
+        return (r.sb.isEmpty ? "" : r.sb + " · ") + (variantText.isEmpty ? r.n : r.n + " · " + variantText)
     }
 
     /// Trạng thái ngắn bằng chữ (không chấm tiến trình): một từ là đủ để quét mắt.

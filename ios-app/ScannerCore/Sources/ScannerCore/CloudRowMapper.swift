@@ -148,8 +148,10 @@ public enum CloudRowMapper {
 
     /// Mọi dòng của điện thoại: đơn đang chờ lên trước, hạn gần trước; ổn định theo thứ tự đầu vào.
     public static func rows(_ parcels: [CloudParcel], now: Date, calendar: Calendar = vietnamCalendar, watch: [String: CloudWatchChange] = [:]) -> [OrderRow] {
+        let split = SiblingParcels.shortTexts(parcels)
         let built: [(row: OrderRow, index: Int)] = parcels.enumerated().compactMap { (i, p) in
-            guard let r = row(p, now: now, calendar: calendar, watch: watch[p.id]) else { return nil }
+            guard var r = row(p, now: now, calendar: calendar, watch: watch[p.id]) else { return nil }
+            if let t = split[p.id] { r.sb = t }
             return (r, i)
         }
         let sorted = built.sorted { a, b in

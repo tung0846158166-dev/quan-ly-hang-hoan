@@ -4,9 +4,9 @@ import Foundation
 /// Danh sách dòng ĐÃ DỰNG SẴN để mở app là hiện ngay (chỉ để xem tới khi dựng lại xong từ bản sao cloud).
 /// Văn bản phân cách bằng ký tự điều khiển: đọc nhanh hơn nhiều so với giải mã JSON từng trường.
 public enum RowsCache {
-    private static let header = "QLHH-ROWS-3"
+    private static let header = "QLHH-ROWS-4"
     private static let strings: [WritableKeyPath<OrderRow, String>] = [
-        \.k, \.c, \.o, \.p, \.n, \.co, \.sz, \.rd, \.st, \.ty, \.wr, \.nt, \.rcd, \.ci, \.ps, \.x, \.rn, \.cr, \.kn, \.kna, \.knn, \.knd, \.df, \.dfa, \.ri]
+        \.k, \.c, \.o, \.p, \.n, \.co, \.sz, \.rd, \.st, \.ty, \.wr, \.nt, \.rcd, \.ci, \.ps, \.x, \.rn, \.cr, \.kn, \.kna, \.knn, \.knd, \.df, \.dfa, \.ri, \.sb]
     private static let ints: [WritableKeyPath<OrderRow, Int>] = [\.q, \.due, \.lv, \.rw, \.rws, \.ar, \.pr]
     private static let bools: [WritableKeyPath<OrderRow, Bool>] = [\.pre, \.pd, \.rv, \.wl]
     private static var fieldCount: Int { strings.count + ints.count + bools.count + 1 }
@@ -73,6 +73,7 @@ public enum RowsCache {
             r.df = text(f[22])
             r.dfa = text(f[23])
             r.ri = text(f[24])
+            r.sb = text(f[25])
             i = strings.count
             for k in ints {
                 guard let v = Int(String(decoding: f[i], as: UTF8.self)) else { return nil }

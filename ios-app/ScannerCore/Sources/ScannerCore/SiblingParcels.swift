@@ -24,6 +24,26 @@ public enum SiblingParcels {
         return "Khách gửi \(siblings.count + 1) kiện, đã nhận \(done)/\(siblings.count + 1)"
     }
 
+    /// id kiện -> "Gửi 2 kiện, nhận 1/2" cho mọi đơn TikTok về nhiều kiện (dòng ngắn ở danh sách).
+    public static func shortTexts(_ all: [CloudParcel]) -> [String: String] {
+        var groups: [String: [CloudParcel]] = [:]
+        for p in all where p.platform == "TikTok" && !p.isDeleted {
+            let code = trim(p.orderId)
+            if code.isEmpty || trim(p.returnTrack).isEmpty { continue }
+            groups[code, default: []].append(p)
+        }
+        var out: [String: String] = [:]
+        for g in groups.values where g.count > 1 {
+            for p in g {
+                let others = of(p, in: g)
+                if others.isEmpty { continue }
+                let done = ([p] + others).filter { CloudRowMapper.isReceived($0) }.count
+                out[p.id] = "Gửi \(others.count + 1) kiện, nhận \(done)/\(others.count + 1)"
+            }
+        }
+        return out
+    }
+
     /// "854180172575 · đã nhận 31/12" / "854180172575 · chưa nhận".
     public static func label(_ s: CloudParcel) -> String {
         let track = trim(s.returnTrack), day = Array(trim(s.recvDate))

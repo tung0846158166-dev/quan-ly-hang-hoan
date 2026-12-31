@@ -426,6 +426,12 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(SiblingParcels.holder(a.items[0], [b])?.id, "b")
         XCTAssertNil(SiblingParcels.holder(a.items[1], [b]))
         XCTAssertNil(SiblingParcels.holder(a.items[0], []))
+        // danh sách đơn: dòng của đơn nhiều kiện có ghi, đơn một kiện thì trống; lưu / đọc lại không mất
+        let rows = CloudRowMapper.rows([a, half("b", "HOAN2", 0, "Chưa về"), half("c", "HOAN3", 0, "Chưa về", order: "DH2")], now: Date())
+        XCTAssertEqual(rows.first { $0.pid == "a" }?.sb, "Gửi 2 kiện, nhận 1/2")
+        XCTAssertEqual(rows.first { $0.pid == "b" }?.sb, "Gửi 2 kiện, nhận 1/2")
+        XCTAssertEqual(rows.first { $0.pid == "c" }?.sb, "")
+        XCTAssertEqual(RowsCache.decode(RowsCache.encode(rows), now: Date())?.map { $0.sb }, rows.map { $0.sb })
     }
 
     // Chủ dự án 30/12/2026: người quét đóng gói lấy từ Salework

@@ -788,14 +788,16 @@ describe("khiếu nại (26/11/2026)", () => {
     await send({ orderId: "HT4", orderType: "Giao không thành công", platformStatus: "Đã huỷ" });
     expect(await st("HT4")).toBe("Chưa trả");
     // đơn cũ còn kẹt: mặc định chỉ đếm; người dùng tự đặt / đã nhận thì giữ
-    await importParcels([parcel("rc1", { orderType: T, platformStatus: "Khách huỷ" }), parcel("rc2", { orderType: T, platformStatus: "Khách huỷ" }),
-      parcel("rc3", { orderType: T, platformStatus: "Khách huỷ", status: "Hàng đã trả" })]);
+    const ago = (d: number) => new Date(Date.now() + 7 * 3_600_000 - d * 86_400_000).toISOString().replace(/^(\d+)-(\d+)-(\d+)T(\d+:\d+).*/, "$3/$2/$1 $4");
+    await importParcels([parcel("rc1", { orderType: T, platformStatus: "Khách huỷ", returnDate: ago(31) }), parcel("rc2", { orderType: T, platformStatus: "Khách huỷ", returnDate: ago(40) }),
+      parcel("rc3", { orderType: T, platformStatus: "Khách huỷ", status: "Hàng đã trả", returnDate: ago(40) }),
+      parcel("rc4", { orderType: T, platformStatus: "Khách huỷ", returnDate: ago(30) }), parcel("rc5", { orderType: T, platformStatus: "Khách huỷ", returnDate: "" })]);
     await call("POST", "/ops", { ops: ["Không cần nhận", "Chưa trả"].map((status, i) => ({ opId: "rc-user" + i, type: "setStatus", id: "rc2", status })) }, owner);
     expect((await call("POST", "/admin/return-cancelled", {}, phoneA)).status).toBe(403);
     expect((await call("POST", "/admin/return-cancelled", {}, owner)).data).toMatchObject({ count: 1, run: false });
     expect(await st("O-rc1")).toBe("Chưa trả");
     await call("POST", "/admin/return-cancelled", { run: true }, owner);
-    expect([await st("O-rc1"), await st("O-rc2"), await st("O-rc3")]).toEqual(["Không cần nhận", "Chưa trả", "Hàng đã trả"]);
+    expect([await st("O-rc1"), await st("O-rc2"), await st("O-rc3"), await st("O-rc4"), await st("O-rc5")]).toEqual(["Không cần nhận", "Chưa trả", "Hàng đã trả", "Chưa trả", "Chưa trả"]);
   }, 30_000);
 
   it("Shopee: khách huỷ trả rồi 1-2 ngày sau bấm trả lại (mã yêu cầu mới, có hoặc chưa có mã hoàn): vẫn một kiện, chờ nhận lại, quét nhận được", async () => {

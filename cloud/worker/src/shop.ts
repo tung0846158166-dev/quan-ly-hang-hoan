@@ -218,7 +218,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), packed: JSON.parse(this.meta("salework_packed") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
-    if (m === "POST" && path === "/admin/return-cancelled") { this.requireOwner(dev); return this.closeCancelledReturns((await this.body(req)).run === true, dev.deviceId); }
+    if (m === "POST" && path === "/admin/return-cancelled") { this.requireOwner(dev); const b = await this.body(req); return this.closeCancelledReturns(b.run === true, Math.max(0, Number(b.olderDays ?? 30) || 0), dev.deviceId); }
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
     if (m === "POST" && path === "/admin/fix-tiktok-platform") return this.fixTiktokPlatform(await this.body(req), dev);
     if (m === "GET" && path === "/ai/status") return this.aiStatus();
@@ -1578,10 +1578,12 @@ export class ShopDO extends DurableObject<Env> {
     return { closed, marked, found: foundN, received, missing };
   }
 
-  /** Đơn cũ đang chờ nhận dù yêu cầu trả đã bị huỷ: chuyển "Không cần nhận" một lần. Mặc định chỉ đếm; run = true mới ghi. */
-  private closeCancelledReturns(run: boolean, by: string): Response {
+  /** Đơn cũ đang chờ nhận dù yêu cầu trả đã bị huỷ: chuyển "Không cần nhận" một lần, chỉ đơn yêu cầu trả đã QUÁ olderDays ngày (không đọc được ngày thì để nguyên). Mặc định chỉ đếm; run = true mới ghi. */
+  private closeCancelledReturns(run: boolean, olderDays: number, by: string): Response {
+    const today = Math.floor((Date.now() + 7 * 3_600_000) / 86_400_000);
+    const age = (d: string) => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(d); return m ? today - Date.UTC(+m[3]!, +m[2]! - 1, +m[1]!) / 86_400_000 : -1; };
     const list = this.db.all<Row>("SELECT data FROM parcels WHERE is_deleted = 0 AND is_archived = 0").map((r) => JSON.parse(r.data as string) as Parcel)
-      .filter((p) => statusAfterCancel(null, p) !== p.status && !this.userSetStatus(p.id));
+      .filter((p) => statusAfterCancel(null, p) !== p.status && age(p.returnDate) > olderDays && !this.userSetStatus(p.id));
     if (run && list.length > 0) {
       this.ctx.storage.transactionSync(() => {
         for (const p of list) {
@@ -1593,7 +1595,7 @@ export class ShopDO extends DurableObject<Env> {
       });
       this.broadcast();
     }
-    return json({ ok: true, count: list.length, run });
+    return json({ ok: true, count: list.length, olderDays, run });
   }
 
   /** Đơn hủy Shopee đã quét đóng gói trên Salework mà app chưa có. `look` = xem riêng vài đơn. write = false: chỉ tính, không ghi gì. */

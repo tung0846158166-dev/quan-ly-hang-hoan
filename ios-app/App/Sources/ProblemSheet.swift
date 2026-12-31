@@ -143,7 +143,7 @@ struct ProblemSheet: View {
         if let error { Section { Text(error).foregroundColor(Theme.danger).font(.footnote) } }
         Section {
             Button { Task { await save() } } label: {
-                HStack { Spacer(); if busy { ProgressView() } else { Text(marked ? "Gửi lại phần còn thiếu" : "Lưu").font(.headline) }; Spacer() }
+                HStack { Spacer(); if busy { ProgressView(); if let p = engine.videoUploadPercent { Text("Đang gửi video \(p)%").font(.footnote).monospacedDigit() } } else { Text(marked ? "Gửi lại phần còn thiếu" : "Lưu").font(.headline) }; Spacer() }
             }
             .disabled(busy || kind.isEmpty || preparing > 0)
             if marked { Button("Bỏ qua phần chưa gửi, xem nội dung khiếu nại") { done = true }.disabled(busy) }

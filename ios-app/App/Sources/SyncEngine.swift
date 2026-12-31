@@ -84,6 +84,8 @@ final class SyncEngine: ObservableObject {
     lazy var photoQueue = CloudPhotoQueue(dir: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("cloud-photo-queue", isDirectory: true))
     @Published var pendingCloudPhotos = 0
+    /// Phần trăm video khiếu nại đã gửi (nil = không gửi video nào).
+    @Published var videoUploadPercent: Int?
     @Published var orderActionFeedback: [String: OrderActionFeedback] = [:]
     @Published var mode: ScanKind = .returnScan
     @Published var note = ""
@@ -971,7 +973,14 @@ final class SyncEngine: ObservableObject {
         guard cloudActive, cloud.canWrite, let api = cloud.currentAPI else { return "Mất kết nối cloud: chưa gửi được video." }
         do {
             let data = try Data(contentsOf: video.url, options: .mappedIfSafe)
-            try await api.putVideo(photoId: video.id, parcelId: row.cloudId, data: data)
+            videoUploadPercent = 0
+            defer { videoUploadPercent = nil }
+            try await api.putVideo(photoId: video.id, parcelId: row.cloudId, data: data) { [weak self] part in
+                Task { @MainActor in
+                    guard let self, let old = self.videoUploadPercent else { return }   // đã gửi xong thì bỏ báo cáo đến muộn
+                    self.videoUploadPercent = max(old, Int(part * 100))
+                }
+            }
         } catch { return (error as? CloudAPIError)?.message ?? "Không đọc được video." }
         if let cover = video.cover?.jpegData(compressionQuality: 0.7) {
             try? await api.putPhoto(photoId: video.id, parcelId: row.cloudId, thumb: true, data: cover, complaint: true)

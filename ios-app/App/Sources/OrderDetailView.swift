@@ -1538,7 +1538,7 @@ struct DetailView: View {
                         }
                         HStack(spacing: 8) {
                             PhotosPicker(selection: $complaintPickerItems, maxSelectionCount: 6, matching: .any(of: [.images, .videos])) {
-                                Label(isUploadingComplaintPhotos ? "Đang gửi…" : "Chọn từ thư viện", systemImage: "photo.on.rectangle")
+                                Label(isUploadingComplaintPhotos ? (engine.videoUploadPercent.map { "Đang gửi \($0)%" } ?? "Đang gửi…") : "Chọn từ thư viện", systemImage: "photo.on.rectangle")
                                     .font(.caption.bold()).frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.bordered).tint(Theme.purple)

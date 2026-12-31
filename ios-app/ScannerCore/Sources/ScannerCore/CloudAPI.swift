@@ -17,9 +17,10 @@ public protocol CloudHTTPTransport {
 }
 
 public struct URLSessionCloudTransport: CloudHTTPTransport {
-    public init() {}
+    private let session: URLSession
+    public init(session: URLSession = .shared) { self.session = session }
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        let (data, resp) = try await URLSession.shared.data(for: request)
+        let (data, resp) = try await session.data(for: request)
         guard let http = resp as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return (data, http)
     }
@@ -81,6 +82,10 @@ public final class CloudAPI {
     public let baseURL: String
     private let token: String?
     private let transport: CloudHTTPTransport
+    /// Các kết nối để gửi tệp lớn theo phần (bài kiểm tra: dùng chính transport giả).
+    var uploadLanes: [CloudHTTPTransport] {
+        transport is URLSessionCloudTransport ? CloudUploadLanes.shared : Array(repeating: transport, count: CloudPartedUpload.lanes)
+    }
 
     public init(baseURL: String, token: String?, transport: CloudHTTPTransport = URLSessionCloudTransport()) throws {
         self.baseURL = try Self.normalize(baseURL)
@@ -122,12 +127,13 @@ public final class CloudAPI {
         return r
     }
 
-    private func perform(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json", timeout: TimeInterval = 30) async throws -> Data {
+    func perform(_ method: String, _ path: String, body: Data? = nil, contentType: String = "application/json", timeout: TimeInterval = 30,
+                 via lane: CloudHTTPTransport? = nil) async throws -> Data {
         guard let req = request(method, path, body: body, contentType: contentType, timeout: timeout) else {
             throw CloudAPIError(code: "invalid", message: "Địa chỉ cloud không hợp lệ.", status: 0)
         }
         do {
-            let (data, resp) = try await transport.send(req)
+            let (data, resp) = try await (lane ?? transport).send(req)
             if (200..<300).contains(resp.statusCode) { return data }
             throw Self.error(from: data, status: resp.statusCode)
         } catch let e as CloudAPIError {
@@ -296,14 +302,21 @@ public final class CloudAPI {
     /// complaint: ảnh chụp màn hình khiếu nại (mã "kn-", không cần vừa quét, giữ vĩnh viễn; 08/12/2026).
     public func putPhoto(photoId: String, parcelId: String, mime: String = "image/jpeg", thumb: Bool = false, data: Data, complaint: Bool = false) async throws {
         let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
-        let path = "/photos/\(enc(photoId))?parcelId=\(enc(parcelId))&mime=\(enc(mime))" + (thumb ? "&kind=thumb" : "") + (complaint ? "&purpose=complaint" : "")
-        _ = try await perform("PUT", path, body: data, contentType: mime)
+        let query = "parcelId=\(enc(parcelId))&mime=\(enc(mime))" + (thumb ? "&kind=thumb" : "") + (complaint ? "&purpose=complaint" : "")
+        if !thumb, data.count > CloudPartedUpload.threshold {
+            return try await putParted(path: "/photos/\(enc(photoId))", query: query, data: data, progress: nil)
+        }
+        _ = try await perform("PUT", "/photos/\(enc(photoId))?\(query)", body: data, contentType: mime)
     }
 
     /// Video khiếu nại (mã "kn-video-", 29/12/2026): nặng nên chờ lâu hơn ảnh.
-    public func putVideo(photoId: String, parcelId: String, data: Data) async throws {
+    public func putVideo(photoId: String, parcelId: String, data: Data, progress: (@Sendable (Double) -> Void)? = nil) async throws {
         let enc = { (s: String) in s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? s }
-        _ = try await perform("PUT", "/photos/\(enc(photoId))?parcelId=\(enc(parcelId))&mime=video/mp4&purpose=complaint", body: data, contentType: "video/mp4", timeout: 300)
+        let query = "parcelId=\(enc(parcelId))&mime=video/mp4&purpose=complaint"
+        if data.count > CloudPartedUpload.threshold {
+            return try await putParted(path: "/photos/\(enc(photoId))", query: query, data: data, progress: progress)
+        }
+        _ = try await perform("PUT", "/photos/\(enc(photoId))?\(query)", body: data, contentType: "video/mp4", timeout: 300)
     }
 
     public func photo(photoId: String, thumb: Bool) async throws -> Data {

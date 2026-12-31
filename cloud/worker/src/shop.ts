@@ -1143,6 +1143,9 @@ export class ShopDO extends DurableObject<Env> {
     const cands: Parcel[] = key.length === 0 ? [] : this.db.all<Row>(
       `SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id
        WHERE c.code = ? AND p.is_archived = 0 AND p.is_deleted = 0`, key).map((r) => JSON.parse(r.data as string) as Parcel);
+    // khách huỷ trả nên app không chờ, nhưng hàng đang ở trên tay thì là về thật: nhận như thường (người dùng tự đặt "Không cần nhận" thì vẫn phải kiểm tra)
+    for (const c of cands) if (c.status === ReceiveStatus.notNeeded && returnCancelled(c) && !isShopeeFulfilled(String(c.extra.forwardCarrier ?? "")) && !this.userSetStatus(c.id))
+      c.status = ReceiveStatus.notReturned;
     let d = decide(cands, code);
     if (d.kind === "receive" && resolve(cands, code).via === "forward-or-order") {
       const withArchived: Parcel[] = this.db.all<Row>(
@@ -1163,8 +1166,6 @@ export class ShopDO extends DurableObject<Env> {
       case "ambiguous": return { outcome: "ambiguous", ack: false, message: `${d.candidates} kiện cùng khớp mã này, cần kiểm tra thủ công.` };
       case "needsManualCheck": if (d.order?.status === ReceiveStatus.notNeeded && isShopeeFulfilled(String(d.order.extra?.forwardCarrier ?? "")))
         return { outcome: "needsManualCheck", ack: false, message: "Đơn do Shopee giữ kho và giao, bình thường không về kho mình. Nếu hàng về thật, mở đơn rồi đổi trạng thái sang đã nhận.", parcel: d.order };
-        if (d.order?.status === ReceiveStatus.notNeeded && returnCancelled(d.order))
-          return { outcome: "needsManualCheck", ack: false, message: "Khách đã huỷ yêu cầu trả đơn này nên app không chờ nhận. Nếu hàng về thật, mở đơn rồi đổi trạng thái sang đã nhận.", parcel: d.order };
         return { outcome: "needsManualCheck", ack: false, message: `${d.order?.isArchived ? "Kiện đang ở Kho lưu trữ, trạng thái" : "Trạng thái"} "${d.order?.status}": cần kiểm tra thủ công.`, parcel: d.order };
       case "alreadyReceived": {
         const o = d.order as Parcel;
@@ -1776,7 +1777,13 @@ export class ShopDO extends DurableObject<Env> {
           p.recvDate = old.recvDate;
           const oo = old as unknown as Record<string, unknown>, pp = p as unknown as Record<string, unknown>;
           for (const k of this.cloudEditedFields(old.id)) if (k in oo) pp[k] = oo[k];
-          if (!byUser) p.status = statusAfterCancel(old, p);
+          if (!byUser) {
+            const next = statusAfterCancel(old, p);
+            const reopened = "SELECT 1 AS x FROM audit_log WHERE parcel_id = ? AND action = 'returnReopened' LIMIT 1";
+            if (next === ReceiveStatus.notReturned && p.status === ReceiveStatus.notNeeded) this.audit("system", "returnReopened", p.id, { status: p.status }, { status: next });
+            // khách đã mở lại một lần: Sheet còn giữ dòng yêu cầu cũ và gửi lại mỗi đêm, không được để dòng cũ đó tắt chờ nhận
+            if (next === p.status || next !== ReceiveStatus.notNeeded || !this.db.first<Row>(reopened, p.id)) p.status = next;
+          }
         } else p.status = statusAfterCancel(null, p);
         if (!old) { p.importedAt = p.importedAt || vnTime(now); this.writeParcel(p, ""); }
         else if (JSON.stringify(old) !== JSON.stringify(p)) this.writeParcel(p, "");   // xóa dấu bản máy tính: bản gửi lại từ máy tính phải được áp dụng lại

@@ -775,7 +775,6 @@ describe("khiếu nại (26/11/2026)", () => {
     const st = async (oid: string) => (await all()).find((p) => p.orderId === oid)?.status;
     await send({ orderId: "HT1", platformStatus: "Khách huỷ" });
     expect(await st("HT1")).toBe("Không cần nhận");
-    expect((await scan(phoneA, "TRK-HT1")).res.result).toMatchObject({ outcome: "needsManualCheck", message: expect.stringContaining("huỷ yêu cầu trả") });
     await send({ orderId: "HT1", platformStatus: "Đang về", returnTrack: "HOAN-HT1" });
     expect(await st("HT1")).toBe("Chưa trả");
     // đang chờ rồi khách huỷ
@@ -797,6 +796,46 @@ describe("khiếu nại (26/11/2026)", () => {
     expect(await st("O-rc1")).toBe("Chưa trả");
     await call("POST", "/admin/return-cancelled", { run: true }, owner);
     expect([await st("O-rc1"), await st("O-rc2"), await st("O-rc3")]).toEqual(["Không cần nhận", "Chưa trả", "Hàng đã trả"]);
+  }, 30_000);
+
+  it("Shopee: khách huỷ trả rồi 1-2 ngày sau bấm trả lại (mã yêu cầu mới, có hoặc chưa có mã hoàn): vẫn một kiện, chờ nhận lại, quét nhận được", async () => {
+    const send = (p: Record<string, unknown>) => call("POST", "/import/sheet", { signature: crypto.randomUUID(),
+      parcels: [{ platform: "Shopee", orderType: "Trả hàng/Hoàn tiền", orderId: "LAI1", track: "TRK-LAI1", ...p, rawDetails: { returnStatus: p.platformStatus } }] }, undefined, { "X-Import-Key": "test-import-key" });
+    const of = async () => ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel").map((c) => c.parcel).filter((p) => p.orderId === "LAI1");
+    await send({ platformStatus: "Khách huỷ", returnOrderId: "YC-CU" });
+    expect((await of()).map((p) => p.status)).toEqual(["Không cần nhận"]);
+    for (const st of ["Khách yêu cầu", "Đang xử lý", "Đã đồng ý"]) {
+      await send({ platformStatus: st, returnOrderId: "YC-MOI" });
+      expect((await of()).map((p) => [p.platformStatus, p.status])).toEqual([[st, "Chưa trả"]]);
+      await send({ platformStatus: "Khách huỷ", returnOrderId: "YC-MOI" });
+      expect((await of()).map((p) => p.status)).toEqual(["Chưa trả"]);   // đã mở lại một lần: từ đó luôn chờ nhận
+    }
+    await send({ platformStatus: "Đang về", returnOrderId: "YC-MOI", returnTrack: "HOAN-LAI1" });
+    expect((await of()).map((p) => p.status)).toEqual(["Chưa trả"]);
+    expect((await scan(phoneA, "HOAN-LAI1")).res.result).toMatchObject({ outcome: "received" });
+  }, 30_000);
+
+  it("Shopee: Sheet còn cả dòng yêu cầu đã huỷ lẫn dòng khách bấm trả lại: gửi lại toàn bộ kiểu nào cũng vẫn chờ nhận", async () => {
+    let n = 0;
+    for (const a of ["CU", ""]) for (const b of ["MOI", ""]) for (const flip of [false, true]) {
+      const id = "HAI" + ++n;
+      const row = (st: string, t: string) => ({ platform: "Shopee", orderType: "Trả hàng/Hoàn tiền", orderId: id, track: t && "TRK-" + id + t, platformStatus: st, rawDetails: { returnStatus: st } });
+      const send = (l: unknown[]) => call("POST", "/import/sheet", { signature: crypto.randomUUID(), parcels: l }, undefined, { "X-Import-Key": "test-import-key" });
+      const of = async () => ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel").map((c) => c.parcel).filter((p) => p.orderId === id).map((p) => p.status);
+      const cu = row("Khách huỷ", a), moi = row("Đang về", b);
+      await send([cu]); expect(await of()).toEqual(["Không cần nhận"]);
+      await send([moi]); expect(await of()).toEqual(["Chưa trả"]);
+      for (let i = 0; i < 2; i++) { await send(flip ? [moi, cu] : [cu, moi]); expect(await of()).toEqual(["Chưa trả"]); }
+    }
+  }, 60_000);
+
+  it("Shopee khách huỷ trả mà hàng vẫn về: quét là nhận luôn; người dùng tự đặt Không cần nhận thì vẫn báo kiểm tra", async () => {
+    const T = "Trả hàng/Hoàn tiền";
+    await importParcels([parcel("hv1", { orderType: T, platformStatus: "Khách huỷ", status: "Không cần nhận" }), parcel("hv2", { orderType: T, platformStatus: "Khách huỷ", status: "Chưa trả" })]);
+    await call("POST", "/ops", { ops: [{ opId: "hv-user-0001", type: "setStatus", id: "hv2", status: "Không cần nhận" }] }, owner);
+    expect((await scan(phoneA, "TRK-hv1")).res.result).toMatchObject({ outcome: "received", ack: true });
+    expect((await scan(phoneA, "TRK-hv1")).res.result).toMatchObject({ outcome: "alreadyReceived" });
+    expect((await scan(phoneA, "TRK-hv2")).res.result).toMatchObject({ outcome: "needsManualCheck", ack: false });
   }, 30_000);
 
   it("trạng thái khiếu nại lạ bị từ chối", async () => {

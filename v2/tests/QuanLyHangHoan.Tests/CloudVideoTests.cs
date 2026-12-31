@@ -48,6 +48,95 @@ public sealed class CloudVideoTests : IDisposable
         Assert.Equal(1234, h.Sent);
     }
 
+    /// <summary>Cloud giả nhận từng phần; <paramref name="dropFirst"/>: rớt mạng lần đầu của mỗi phần.</summary>
+    private sealed class PartCloud(bool dropFirst = false, string? finishError = null, bool partsRefused = false) : HttpMessageHandler
+    {
+        public readonly SortedDictionary<int, byte[]> Parts = new();
+        public readonly List<string> Finish = new();
+        public int Tries, Busiest;
+        private int _busy;
+        private readonly HashSet<string> _seen = new();
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct)
+        {
+            var url = r.RequestUri!.PathAndQuery;
+            Assert.Equal("Bearer", r.Headers.Authorization?.Scheme);
+            Interlocked.Increment(ref Tries);
+            var now = Interlocked.Increment(ref _busy);
+            try
+            {
+                lock (Parts) Busiest = Math.Max(Busiest, now);
+                await Task.Delay(5, ct);
+                var cut = url.IndexOf("/parts/", StringComparison.Ordinal);
+                if (dropFirst) lock (_seen) if (_seen.Add(url)) throw new HttpRequestException("rớt mạng");
+                if (cut < 0)
+                {
+                    lock (Finish) Finish.Add(url);
+                    return finishError is null ? new(HttpStatusCode.OK) { Content = new StringContent("{}") }
+                        : new(HttpStatusCode.Conflict) { Content = new StringContent("{\"error\":{\"code\":\"conflict\",\"message\":\"" + finishError + "\"}}") };
+                }
+                if (partsRefused) return new(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}") };
+                var body = await r.Content!.ReadAsByteArrayAsync(ct);
+                lock (Parts) Parts[int.Parse(url[(cut + 7)..])] = body;
+                return new(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            }
+            finally { Interlocked.Decrement(ref _busy); }
+        }
+        public byte[] Whole => Parts.Values.SelectMany(x => x).ToArray();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Big_video_goes_up_in_parallel_parts_and_only_dropped_parts_are_resent(bool dropFirst)
+    {
+        var data = new byte[10_000_001]; new Random(7).NextBytes(data);
+        var file = Path.Combine(_dir, "to.mp4"); File.WriteAllBytes(file, data);
+        var cloud = new PartCloud(dropFirst);
+        await new CloudApi(new HttpClient(cloud), "https://x.workers.dev", "tok").PutVideoAsync("kn-video-9", "p 1", file);
+        Assert.Equal(data, cloud.Whole);
+        Assert.Equal(40, cloud.Parts.Count);
+        Assert.Equal("/v1/photos/kn-video-9?parcelId=p%201&mime=video%2Fmp4&purpose=complaint&parts=40&size=10000001", Assert.Single(cloud.Finish));
+        Assert.Equal(dropFirst ? 82 : 41, cloud.Tries);
+        Assert.InRange(cloud.Busiest, 2, PartedUpload.Lanes);
+    }
+
+    [Fact]
+    public async Task Big_photo_goes_up_in_parts_small_one_in_a_single_request_and_refusal_is_reported()
+    {
+        var data = new byte[900_000]; new Random(8).NextBytes(data);
+        var cloud = new PartCloud();
+        await new CloudApi(new HttpClient(cloud), "https://x.workers.dev", "tok").PutPhotoAsync("kn-1", "p1", "image/jpeg", false, data, complaint: true);
+        Assert.Equal(data, cloud.Whole);
+        Assert.Equal(15, cloud.Parts.Count);
+        Assert.EndsWith("&purpose=complaint&parts=15&size=900000", Assert.Single(cloud.Finish));
+
+        var small = new PartCloud();
+        await new CloudApi(new HttpClient(small), "https://x.workers.dev", "tok").PutPhotoAsync("kn-2", "p1", "image/jpeg", false, new byte[1000], complaint: true);
+        Assert.Empty(small.Parts); Assert.Single(small.Finish);
+
+        var no = new PartCloud(finishError: "Đơn này chưa khiếu nại");
+        var e = await Assert.ThrowsAsync<CloudApiException>(() => new CloudApi(new HttpClient(no), "https://x.workers.dev", "tok").PutPhotoAsync("kn-3", "p1", "image/jpeg", false, data, complaint: true));
+        Assert.Equal("Đơn này chưa khiếu nại", e.Message);
+        Assert.Single(no.Finish);          // cloud từ chối rõ ràng thì không gửi lại
+
+        var full = new PartCloud(partsRefused: true);   // hết hạn mức giữa chừng: báo đúng lý do, không gọi ghép
+        e = await Assert.ThrowsAsync<CloudApiException>(() => new CloudApi(new HttpClient(full), "https://x.workers.dev", "tok").PutPhotoAsync("kn-4", "p1", "image/jpeg", false, data, complaint: true));
+        Assert.Equal("quota_exceeded", e.Code);
+        Assert.Empty(full.Finish);
+    }
+
+    [Theory]
+    [InlineData(200_001)]
+    [InlineData(900_000)]
+    [InlineData(12_000_000)]
+    [InlineData(40_000_000)]
+    public void Parts_stay_within_cloud_limits(long size)
+    {
+        var step = PartedUpload.PartSize(size);
+        Assert.InRange(step, 1, 1_000_000);
+        Assert.InRange((size + step - 1) / step, 2, 200);
+    }
+
     [Fact]
     public async Task Parcel_list_asks_for_videos_and_a_video_is_downloaded_once_to_a_playable_file()
     {

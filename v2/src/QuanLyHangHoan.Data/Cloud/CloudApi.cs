@@ -314,8 +314,33 @@ public sealed class CloudApi
         var q = $"parcelId={Uri.EscapeDataString(parcelId)}&mime={Uri.EscapeDataString(mime)}" + (thumb ? "&kind=thumb" : "");
         if (complaint) q += "&purpose=complaint";   // ảnh chụp màn hình khiếu nại (máy tính được tải)
         if (legacy) q += "&legacy=1" + (takenAtMs is { } t ? "&takenAt=" + t : "");
+        if (!thumb && bytes.Length > PartedUpload.Threshold) { await PutPartedAsync(photoId, q, new MemoryStream(bytes, writable: false), ct).ConfigureAwait(false); return; }
         await SendRawAsync(HttpMethod.Put, $"/photos/{Uri.EscapeDataString(photoId)}?{q}", content, null, ct).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Cắt tệp gửi nhiều kết nối cùng lúc rồi bảo cloud ghép (31/12/2026): nhà mạng chỉ cho khoảng 110 KB/giây MỖI kết nối tới workers.dev.
+    /// Phần nào rớt mạng thì gửi lại riêng phần đó.
+    /// </summary>
+    private async Task PutPartedAsync(string photoId, string query, Stream file, CancellationToken ct)
+    {
+        var size = file.Length;
+        var step = PartedUpload.PartSize(size);
+        var count = (int)((size + step - 1) / step);
+        var path = $"/photos/{Uri.EscapeDataString(photoId)}";
+        using var reading = new SemaphoreSlim(1);
+        await Parallel.ForEachAsync(Enumerable.Range(0, count), new ParallelOptions { MaxDegreeOfParallelism = PartedUpload.Lanes, CancellationToken = ct }, async (n, stop) =>
+        {
+            var part = new byte[(int)Math.Min(step, size - (long)n * step)];
+            await reading.WaitAsync(stop).ConfigureAwait(false);
+            try { file.Position = (long)n * step; await file.ReadExactlyAsync(part, stop).ConfigureAwait(false); }
+            finally { reading.Release(); }
+            await RetryAsync(() => SendRawAsync(HttpMethod.Put, $"{path}/parts/{n}", new ByteArrayContent(part), null, stop), stop).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await RetryAsync(() => SendRawAsync(HttpMethod.Put, $"{path}?{query}&parts={count}&size={size}", null, null, ct, FinishTimeout), ct).ConfigureAwait(false);
+    }
+
+    private static readonly TimeSpan FinishTimeout = TimeSpan.FromMinutes(2);
 
     private static readonly TimeSpan VideoTimeout = TimeSpan.FromMinutes(10);
 
@@ -324,6 +349,11 @@ public sealed class CloudApi
     {
         var mime = CloudVideo.MimeFor(file) ?? throw new CloudApiException("invalid", "Chỉ nhận video MP4 hoặc MOV.", 422);
         await using var stream = File.OpenRead(file);
+        if (stream.Length > PartedUpload.Threshold)
+        {
+            await PutPartedAsync(photoId, $"parcelId={Uri.EscapeDataString(parcelId)}&mime={Uri.EscapeDataString(mime)}&purpose=complaint", stream, ct).ConfigureAwait(false);
+            return;
+        }
         var content = new StreamContent(stream);
         content.Headers.ContentType = new MediaTypeHeaderValue(mime);
         content.Headers.ContentLength = stream.Length;

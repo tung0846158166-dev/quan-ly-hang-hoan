@@ -62,23 +62,23 @@ final class CloudPartedUploadTests: XCTestCase {
     }
 
     func testBigVideoGoesUpInParallelPartsAndOnlyDroppedPartsAreResent() async throws {
-        let data = bytes(5_000_001)
+        let data = bytes(10_000_001)
         for drop in [false, true] {
             let t = PartCloud(dropFirst: drop), seen = Percents()
             try await api(t).putVideo(photoId: "kn-video-9", parcelId: "p1", data: data) { seen.add($0) }
             XCTAssertEqual(t.whole, data)
-            XCTAssertEqual(t.count, 20)
-            XCTAssertEqual(t.finish, ["https://x.workers.dev/v1/photos/kn-video-9?parcelId=p1&mime=video/mp4&purpose=complaint&parts=20&size=5000001"])
-            XCTAssertEqual(t.tries, drop ? 42 : 21)
+            XCTAssertEqual(t.count, 40)
+            XCTAssertEqual(t.finish, ["https://x.workers.dev/v1/photos/kn-video-9?parcelId=p1&mime=video/mp4&purpose=complaint&parts=40&size=10000001"])
+            XCTAssertEqual(t.tries, drop ? 82 : 41)
             XCTAssertGreaterThan(t.busiest, 1); XCTAssertLessThanOrEqual(t.busiest, CloudPartedUpload.lanes)
-            XCTAssertEqual(seen.all.count, 20); XCTAssertEqual(seen.all.max(), 1)
+            XCTAssertEqual(seen.all.count, 40); XCTAssertEqual(seen.all.max(), 1)
         }
     }
 
     func testBigPhotoInPartsSmallPhotoAtOnceAndRefusalIsNotResent() async throws {
         let data = bytes(900_000), t = PartCloud()
         try await api(t).putPhoto(photoId: "kn-1", parcelId: "p1", data: data, complaint: true)
-        XCTAssertEqual(t.whole, data); XCTAssertEqual(t.count, CloudPartedUpload.lanes)
+        XCTAssertEqual(t.whole, data); XCTAssertEqual(t.count, 15)
 
         let small = PartCloud()
         try await api(small).putPhoto(photoId: "kn-2", parcelId: "p1", data: bytes(1000), complaint: true)

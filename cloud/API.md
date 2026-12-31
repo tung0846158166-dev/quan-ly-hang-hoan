@@ -90,6 +90,7 @@ Quyết định theo `cloud/core` (`decide`), chuẩn đối chiếu `cloud/gold
 - `GET /photos/{photoId}?size=thumb|full` → byte ảnh, có `Cache-Control: private, max-age=2592000` (máy khách lưu tạm).
 - `GET /parcels/{id}/photos` → `[{photoId, takenAt, deviceName}]`. Thêm `?video=1` để kèm video khiếu nại (app không biết video thì không thấy).
 - Video khiếu nại (29/12/2026): cùng đường `PUT /photos/{id}` với `purpose=complaint`, mã bắt đầu `kn-video-`, `mime=video/mp4|video/quicktime`, tối đa 40 MB, giữ 60 ngày; gửi video trước, ảnh bìa (`kind=thumb`, JPEG) sau.
+- Gửi tệp theo phần (31/12/2026, vì nhà mạng giới hạn tốc độ mỗi kết nối tới workers.dev): `PUT /photos/{id}/parts/{n}` (n từ 0, tối đa 200 phần, mỗi phần ≤ 1 MB, gửi nhiều kết nối cùng lúc), rồi `PUT /photos/{id}?<tham số như cũ>&parts=N&size=<tổng byte>` không có thân. Thiếu phần hoặc sai tổng → `409 parts_missing`, chưa lưu gì. Gọi lại lệnh cuối là an toàn. Phần bỏ dở quá 1 ngày tự xóa.
 - Ảnh tự xóa sau **90 ngày** (Cron của Worker); xóa là thao tác duy nhất được phép xóa cứng và được ghi `audit_log`.
 - Tối ưu về sau (không bắt buộc): đường dẫn ký sẵn thẳng với R2 để không tính yêu cầu Worker.
 

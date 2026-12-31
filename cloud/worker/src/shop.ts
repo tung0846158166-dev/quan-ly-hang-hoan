@@ -37,6 +37,13 @@ const PACKED_DAYS = 14;   // đơn hủy đã đóng gói: tìm trong ngần ấ
 const VIDEO_PREFIX = "kn-video-";
 const MAX_VIDEO_BYTES = 40_000_000;
 const VIDEO_RETENTION_DAYS = 60;
+// GỬI TỆP THEO PHẦN (31/12/2026): nhà mạng giới hạn khoảng 110 KB/giây cho MỖI kết nối tới workers.dev, nên máy khách cắt tệp gửi nhiều kết nối cùng lúc.
+// Phần tạm nằm ở R2 "u/<thiết bị>/<mã ảnh>/<số>", ghép xong thì xóa; phần bỏ dở quá 1 ngày do cleanup() dọn.
+const PHOTO_TOO_BIG = "Ảnh quá lớn (tối đa 1 MB sau khi thu nhỏ).";
+const VIDEO_TOO_BIG = `Video quá nặng (tối đa ${MAX_VIDEO_BYTES / 1_000_000} MB). Quay ngắn hơn hoặc cắt bớt.`;
+const MAX_PART_BYTES = 1_000_000;
+const MAX_PARTS = 200;
+const partKey = (deviceId: string, photoId: string, n: number) => `u/${deviceId}/${photoId}/${n}`;
 // ảnh gửi sau lượt quét: điện thoại giữ ảnh trong hàng chờ khi mất mạng rồi gửi lại (chủ dự án 26/11/2026) -> cho 3 ngày;
 // vẫn chỉ nhận ảnh của kiện mà CHÍNH thiết bị đó đã quét xác nhận đúng một kiện.
 const SCAN_PHOTO_WINDOW_MS = 3 * 86_400_000;
@@ -210,6 +217,8 @@ export class ShopDO extends DurableObject<Env> {
     if (path.startsWith("/admin/transfer/")) { this.requireOwner(dev); return this.transfer(req, url, path.slice("/admin/transfer/".length)); }
     const ai = /^\/ai\/(xkiro|groq|gemini|nvidia|cloudflare)\/chat\/completions$/.exec(path);
     if (m === "POST" && ai) return this.aiProxy(req, ai[1] as AiProvider);
+    const part = /^\/photos\/([^/]+)\/parts\/(\d{1,3})$/.exec(path);
+    if (m === "PUT" && part) return this.putPart(req, decodeURIComponent(part[1] as string), Number(part[2]), dev);
     if (m === "PUT" && path.startsWith("/photos/")) return this.putPhoto(req, url, decodeURIComponent(path.slice("/photos/".length)), dev);
     if (m === "GET" && path.startsWith("/photos/")) return this.getPhoto(url, decodeURIComponent(path.slice("/photos/".length)));
     const pp = /^\/parcels\/([^/]+)\/photos$/.exec(path);
@@ -1805,6 +1814,38 @@ export class ShopDO extends DurableObject<Env> {
   }
 
   // ===================================================== ảnh
+  /** Một phần của tệp lớn; chưa gắn vào đơn nào cho tới khi máy khách gọi `PUT /photos/{id}?...&parts=N&size=S`. */
+  private async putPart(req: Request, photoId: string, n: number, dev: Device): Promise<Response> {
+    if (!PHOTO_ID.test(photoId) || n >= MAX_PARTS) return fail(422, "invalid", "Phần tệp không hợp lệ.");
+    const bytes = await req.arrayBuffer();
+    if (bytes.byteLength === 0 || bytes.byteLength > MAX_PART_BYTES) return fail(413, "invalid", "Phần tệp rỗng hoặc quá lớn.");
+    await this.env.IMAGES.put(partKey(dev.deviceId, photoId, n), bytes);
+    return json({ ok: true });
+  }
+
+  /** Đọc các phần theo thứ tự, lấy trước vài phần cho nhanh. Gọi sau khi đã kiểm đủ phần. */
+  private partStream(keys: string[]): ReadableStream<Uint8Array> {
+    const ahead: Promise<ArrayBuffer | null>[] = [];
+    let next = 0;
+    const load = () => {
+      while (ahead.length < 6 && next < keys.length) {
+        const p = this.env.IMAGES.get(keys[next++] as string).then((o) => (o ? o.arrayBuffer() : null));
+        p.catch(() => {});   // lỗi được ném lại lúc đọc tới phần này
+        ahead.push(p);
+      }
+    };
+    return new ReadableStream<Uint8Array>({
+      async pull(c) {
+        load();
+        const p = ahead.shift();
+        if (!p) { c.close(); return; }
+        const b = await p;
+        if (!b) { c.error(new ApiError(409, "parts_missing", "Tệp gửi lên chưa đủ, gửi lại giúp.")); return; }
+        c.enqueue(new Uint8Array(b));
+      },
+    });
+  }
+
   private async putPhoto(req: Request, url: URL, photoId: string, dev: Device): Promise<Response> {
     if (!PHOTO_ID.test(photoId)) return fail(422, "invalid", "Mã ảnh không hợp lệ.");
     const parcelId = url.searchParams.get("parcelId") ?? "";
@@ -1830,7 +1871,7 @@ export class ShopDO extends DurableObject<Env> {
     }
     const parcel = this.loadParcel(parcelId);
     if (!parcel) return fail(404, "not_found", "Không tìm thấy kiện.");
-    const existing = this.db.first<Row>("SELECT device_id, parcel_id FROM photos WHERE photo_id = ?", photoId);
+    const existing = this.db.first<Row>("SELECT device_id, parcel_id, size, deleted_at FROM photos WHERE photo_id = ?", photoId);
     if (existing && existing.parcel_id !== parcelId) return fail(409, "conflict", "Mã ảnh đã thuộc kiện khác.");
     if (complaint && !parcel.complaintStatus && !parcel.extra?.defect) return fail(409, "conflict", "Đơn này chưa khiếu nại hoặc chưa đánh dấu có vấn đề.");
     if (!existing && !legacy && !complaint) {
@@ -1840,10 +1881,27 @@ export class ShopDO extends DurableObject<Env> {
         return fail(409, "conflict", "Chỉ lưu ảnh cho kiện vừa được quét xác nhận đúng một kiện bởi chính thiết bị này.");
     }
     if (photoId.startsWith(VIDEO_PREFIX) && !video && !existing) return fail(409, "conflict", "Gửi video trước rồi mới gửi ảnh bìa.");
-    if (video) return this.putVideo(req, photoId, parcelId, mime, dev, takenAt, !!existing);
-    const bytes = await req.arrayBuffer();
+    let body = req.body, size = Number(req.headers.get("Content-Length") ?? 0), keys: string[] = [];
+    if (url.searchParams.has("parts")) {
+      const n = Number(url.searchParams.get("parts"));
+      size = Number(url.searchParams.get("size"));
+      if (!Number.isInteger(n) || n < 1 || n > MAX_PARTS || !Number.isInteger(size) || size <= 0 || kind !== "full") return fail(422, "invalid", "Số phần tệp không hợp lệ.");
+      if (size > (video ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES)) return fail(413, "invalid", video ? VIDEO_TOO_BIG : PHOTO_TOO_BIG);
+      keys = Array.from({ length: n }, (_, i) => partKey(dev.deviceId, photoId, i));
+      const have = new Map((await this.env.IMAGES.list({ prefix: `u/${dev.deviceId}/${photoId}/` })).objects.map((o) => [o.key, o.size]));
+      // máy khách không nhận được câu trả lời lần trước nên gọi lại: tệp đã ghép xong và phần tạm đã xóa
+      if (!have.size && existing && Number(existing.deleted_at) === 0 && Number(existing.size) === size) return json({ ok: true, photoId });
+      if (keys.some((k) => !have.has(k)) || keys.reduce((a, k) => a + (have.get(k) ?? 0), 0) !== size) return fail(409, "parts_missing", "Tệp gửi lên chưa đủ, gửi lại giúp.");
+      body = this.partStream(keys);
+    }
+    if (video) {
+      const res = await this.putVideo(body, size, photoId, parcelId, mime, dev, takenAt, !!existing);
+      if (keys.length && res.ok) await this.env.IMAGES.delete(keys);
+      return res;
+    }
+    const bytes = keys.length ? await new Response(body).arrayBuffer() : await req.arrayBuffer();
     if (bytes.byteLength === 0) return fail(422, "invalid", "Ảnh rỗng.");
-    if (bytes.byteLength > MAX_PHOTO_BYTES) return fail(413, "invalid", "Ảnh quá lớn (tối đa 1 MB sau khi thu nhỏ).");
+    if (bytes.byteLength > MAX_PHOTO_BYTES) return fail(413, "invalid", PHOTO_TOO_BIG);
     const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((x) => x.toString(16).padStart(2, "0")).join("");
     await this.env.IMAGES.put(`${kind === "thumb" ? "t" : "p"}/${photoId}`, bytes, { httpMetadata: { contentType: mime } });
     let attached = false;
@@ -1867,16 +1925,16 @@ export class ShopDO extends DurableObject<Env> {
     // (chuyển hàng nghìn ảnh cũ từng làm máy tính/điện thoại đồng bộ liên tục, nhấp nháy - 26/11/2026)
     if (complaint && kind === "full" && !existing) this.audit(dev.deviceId, "complaint.photo", parcelId, {}, { photoId });
     if (attached) this.broadcast();
+    if (keys.length) await this.env.IMAGES.delete(keys);
     return json({ ok: true, photoId, sha256: sha });
   }
 
   /** Video khiếu nại: chuyển thẳng vào kho, không đọc hết vào bộ nhớ. */
-  private async putVideo(req: Request, photoId: string, parcelId: string, mime: string, dev: Device, takenAt: number, existing: boolean): Promise<Response> {
-    const size = Number(req.headers.get("Content-Length") ?? 0);
-    if (!req.body || !Number.isInteger(size) || size <= 0) return fail(422, "invalid", "Video rỗng.");
-    if (size > MAX_VIDEO_BYTES) return fail(413, "invalid", `Video quá nặng (tối đa ${MAX_VIDEO_BYTES / 1_000_000} MB). Quay ngắn hơn hoặc cắt bớt.`);
+  private async putVideo(body: ReadableStream | null, size: number, photoId: string, parcelId: string, mime: string, dev: Device, takenAt: number, existing: boolean): Promise<Response> {
+    if (!body || !Number.isInteger(size) || size <= 0) return fail(422, "invalid", "Video rỗng.");
+    if (size > MAX_VIDEO_BYTES) return fail(413, "invalid", VIDEO_TOO_BIG);
     const fixed = new FixedLengthStream(size);
-    const pipe = req.body.pipeTo(fixed.writable);
+    const pipe = body.pipeTo(fixed.writable);
     await Promise.all([pipe, this.env.IMAGES.put(`p/${photoId}`, fixed.readable, { httpMetadata: { contentType: mime } })]);
     if (existing) this.db.run("UPDATE photos SET size = ?, mime = ?, deleted_at = 0 WHERE photo_id = ?", size, mime, photoId);
     else {
@@ -2128,6 +2186,9 @@ export class ShopDO extends DurableObject<Env> {
       if (parcel && parcel.photoId === p.photo_id) { parcel.photoId = ""; this.writeParcel(parcel); expiredAttached = true; }
     }
     if (expiredAttached) this.broadcast();
+    const parts = await this.env.IMAGES.list({ prefix: "u/", limit: 1000 });
+    const stale = parts.objects.filter((o) => o.uploaded.getTime() < Date.now() - DAY_MS).map((o) => o.key);
+    if (stale.length) await this.env.IMAGES.delete(stale);
     const purged = this.db.run("DELETE FROM ops_done WHERE at < ?", Date.now() - 7 * DAY_MS);
     this.flushQuota();
     return { photosExpired: old.length, opsPurged: purged };

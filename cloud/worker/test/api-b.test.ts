@@ -708,6 +708,48 @@ describe("khiếu nại (26/11/2026)", () => {
     expect((await get2("/photos/kn-video-0001")).status).toBe(410);
   }, 30_000);
 
+  it("gửi tệp theo phần (31/12/2026): ghép đúng thứ tự; thiếu phần thì không lưu; gọi lại an toàn; phần tạm được dọn", async () => {
+    await importParcels([parcel("gp1", { photoId: "" }), parcel("gp2")]);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "setDefect", id: "gp1", value: "Rách" }] }, pc);
+    const put = (path: string, body?: Uint8Array, token = phoneA) => SELF.fetch(BASE + path, { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body });
+    const data = Uint8Array.from({ length: 2_300_001 }, (_, i) => (i * 31 + (i >> 9)) & 255), step = 250_000;
+    const n = Math.ceil(data.length / step), send = (id: string, i: number, token = phoneA) => put(`/photos/${id}/parts/${i}`, data.slice(i * step, (i + 1) * step), token);
+    const done = (id: string, parts = n, size = data.length, pid = "gp1", mime = "video/mp4", token = phoneA) => put(`/photos/${id}?parcelId=${pid}&mime=${mime}&purpose=complaint&parts=${parts}&size=${size}`, undefined, token);
+    const back = async (id: string) => new Uint8Array(await (await SELF.fetch(`${BASE}/photos/${id}`, { headers: { Authorization: `Bearer ${pc}` } })).arrayBuffer());
+    const left = () => runInDurableObject(stub0, async (inst: ShopDO) => (await (inst as any).env.IMAGES.list({ prefix: "u/" })).objects.length);
+    const stub0 = await stub();
+    const V = "kn-video-phan1";
+    expect((await put(`/photos/${V}/parts/0`, data.slice(0, 5), "sai-khoa")).status).toBe(401);
+    expect((await put(`/photos/${V}/parts/200`, data.slice(0, 5))).status).toBe(422);
+    expect((await put(`/photos/${V}/parts/0`, new Uint8Array(1_000_001))).status).toBe(413);
+    for (let i = n - 1; i > 0; i--) expect((await send(V, i)).status).toBe(200);         // đến không theo thứ tự
+    const miss = await done(V);
+    expect([miss.status, ((await miss.json()) as any).error.code]).toEqual([409, "parts_missing"]);
+    expect((await SELF.fetch(`${BASE}/photos/${V}`, { headers: { Authorization: `Bearer ${pc}` } })).status).toBe(404);
+    await send(V, 0);
+    expect((await done(V, n, data.length - 1)).status).toBe(409);                        // khai sai dung lượng
+    expect((await done(V, n, data.length, "gp2")).status).toBe(409);                     // đơn thường vẫn bị từ chối
+    expect((await done(V, n, data.length, "gp1", "video/mp4", pc)).status).toBe(409);    // máy khác không ghép được phần của máy này
+    expect((await done(V, n, 40_000_001)).status).toBe(413);
+    expect((await done(V)).status).toBe(200);
+    expect(await back(V)).toEqual(data);
+    expect(await left()).toBe(0);
+    expect((await done(V)).status).toBe(200);                                            // mất câu trả lời, gọi lại
+    expect((await call("GET", "/parcels/gp1/photos?video=1", undefined, pc)).data.map((x: any) => x.photoId)).toEqual([V]);
+    // ảnh cũng gửi theo phần được
+    const P = "kn-phan-anh-1", small = data.slice(0, 600_000);
+    for (let i = 0; i < 3; i++) await put(`/photos/${P}/parts/${i}`, small.slice(i * 200_000, (i + 1) * 200_000));
+    expect((await done(P, 3, 600_000, "gp1", "image/jpeg")).status).toBe(200);
+    expect(await back(P)).toEqual(small);
+    // phần bỏ dở: hôm nay còn, quá 1 ngày thì dọn
+    await send("kn-video-bodo", 0);
+    await runInDurableObject(stub0, (i: ShopDO) => i.cleanup());
+    expect(await left()).toBe(1);
+    const real = Date.now;
+    try { Date.now = () => real() + 2 * 86_400_000; await runInDurableObject(stub0, (i: ShopDO) => i.cleanup()); } finally { Date.now = real; }
+    expect(await left()).toBe(0);
+  }, 30_000);
+
   it("lý do khiếu nại / đổi trạng thái (27/11/2026): ghi thêm một dòng có ngày giờ vào ghi chú khiếu nại", async () => {
     await importParcels([parcel("k4")]);
     const send = (value: string, reason?: string) =>

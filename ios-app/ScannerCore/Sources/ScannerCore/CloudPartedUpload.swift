@@ -7,7 +7,7 @@ import FoundationNetworking
 /// Giống hệt PartedUpload trên máy tính.
 public enum CloudPartedUpload {
     /// Số kết nối cùng lúc.
-    public static let lanes = 12
+    public static let lanes = 24
     /// Tệp nhỏ hơn mức này gửi một lần cho gọn.
     public static let threshold = 200_000
 

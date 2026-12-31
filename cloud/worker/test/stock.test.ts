@@ -40,6 +40,27 @@ describe("sổ kho trên cloud", () => {
     expect(["Chờ lấy hàng", "Đang giao", "Đã hủy", "Lạ lắm"].map(stage)).toEqual(["warehouse", "left", "cancelled", "unknown"]);
   });
 
+  it("sổ hạn mức ghi ngay việc đọc nhiều và việc chạy theo giờ, không đợi 10 yêu cầu: cloud ngủ là mất phần chưa ghi (31/12/2026)", async () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({ sub: `N${i}_Den_L`, main: `N${i}`, color: "Đen", size: "L", name: `Áo Demo/ N${i}` }));
+    await call("PUT", "/stock/catalog", { skus: many, map: [] }, owner);
+    const stub = E.SHOP.get(E.SHOP.idFromName("main"));
+    // đọc thẳng bảng = phần còn lại nếu cloud ngủ ngay lúc này
+    const saved = () => runInDurableObject(stub, (_i: ShopDO, st: DurableObjectState) => {
+      const r = st.storage.sql.exec("SELECT rows_read AS r, requests AS n FROM quota").toArray()[0] as { r: number; n: number } | undefined;
+      return { r: Number(r?.r ?? 0), n: Number(r?.n ?? 0) };
+    });
+    await call("GET", "/quota", undefined, owner);
+    const before = await saved();
+    await call("GET", "/stock", undefined, owner);
+    const heavy = await saved();
+    expect(heavy.r - before.r).toBeGreaterThan(400);
+    for (let i = 0; i < 3; i++) await call("GET", "/me", undefined, owner);
+    expect((await saved()).n).toBe(heavy.n);                       // việc nhẹ vẫn gom lại, không ghi mỗi lần
+    await runInDurableObject(stub, (i: ShopDO) => i.runDigest());
+    expect((await saved()).r).toBeGreaterThan(heavy.r);
+    expect((await call("GET", "/quota", undefined, owner)).data.byTask["gợi ý AI"][0]).toBeGreaterThan(0);
+  });
+
   it("bảng mã nghìn dòng: hỏi kệ tốn vài lượt đọc; đổi mã, đổi kệ, giao dịch hỏng đều thấy ngay (31/12/2026)", async () => {
     const many = [...skus, ...Array.from({ length: 800 }, (_, i) => ({ sub: `M${i}_Den_L`, main: `M${i}`, color: "Đen", size: "L", name: `Áo Demo/ M${i}` }))];
     await call("PUT", "/stock/catalog", { skus: many, map: [] }, owner);

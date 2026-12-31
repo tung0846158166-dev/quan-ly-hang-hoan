@@ -568,14 +568,20 @@ export class ShopDO extends DurableObject<Env> {
     // sai mật khẩu 3 lượt liền thì thôi, tránh Salework khóa tài khoản; chạy tay kèm force = true để mở lại
     if ((this.saleworkState().loginFails ?? 0) >= 3) return;
     this.tally("khác");
-    if ((await this.saleworkAttempt(1)).ok) await this.saleworkShopeeTurn();
-    this.tally("Salework (theo lịch)");
+    try { if ((await this.saleworkAttempt(1)).ok) await this.saleworkShopeeTurn(); } finally { this.endJob("Salework (theo lịch)"); }
+  }
+
+  /** Việc chạy theo giờ không đi qua countRequest: xong là ghi số đếm ngay, không thì cloud ngủ là mất. */
+  private endJob(label: string): void {
+    this.tally(label);
+    if (this.hardStopDay === this.dayKey()) return;
+    try { this.flushQuota(); } catch (e) { if (isWriteQuotaError(e)) this.hardStopDay = this.dayKey(); else throw e; }
   }
 
   /** Hẹn giờ thử lại (chỉ dùng cho Salework). */
   async alarm(): Promise<void> {
     this.tally("khác");
-    try { await this.alarmTurn(); } finally { this.tally("Salework (hẹn giờ)"); }
+    try { await this.alarmTurn(); } finally { this.endJob("Salework (hẹn giờ)"); }
   }
 
   private async alarmTurn(): Promise<void> {
@@ -2140,7 +2146,8 @@ export class ShopDO extends DurableObject<Env> {
     this.pendingReq++;
     const now = Date.now();
     if (this.hardStopDay === this.dayKey()) return;   // đang bị chặn ghi: đừng ghi bảng hạn mức
-    if (this.pendingReq >= 10 || now - this.lastFlush > 60_000) {
+    // cloud ngủ sau khoảng 10 giây rảnh là mất phần chưa ghi: việc đọc nhiều phải ghi ngay (31/12/2026: hụt hơn 1 triệu lượt, app báo 78% mà Cloudflare đã khóa)
+    if (this.pendingReq >= 10 || now - this.lastFlush > 60_000 || this.db.rowsRead - this.flushedRead >= 200 || this.db.rowsWritten - this.flushedWritten >= 20) {
       try { this.flushQuota(); } catch (e) { if (isWriteQuotaError(e)) this.hardStopDay = this.dayKey(); else throw e; }
     }
   }
@@ -2202,7 +2209,7 @@ export class ShopDO extends DurableObject<Env> {
    */
   async runDigest(): Promise<{ id: number; at: number; slot: string; text: string; byAi: boolean }> {
     this.tally("khác");
-    try { return await this.makeDigest(); } finally { this.tally("gợi ý AI"); }
+    try { return await this.makeDigest(); } finally { this.endJob("gợi ý AI"); }
   }
 
   private async makeDigest(): Promise<{ id: number; at: number; slot: string; text: string; byAi: boolean }> {

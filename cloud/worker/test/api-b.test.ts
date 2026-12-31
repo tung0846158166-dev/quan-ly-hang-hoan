@@ -767,6 +767,38 @@ describe("khiếu nại (26/11/2026)", () => {
     expect(String((await get("k4")).complaintNote).split("\n")).toHaveLength(2);
   }, 30_000);
 
+  it("Shopee huỷ yêu cầu trả: không chờ nhận; mở lại thì chờ nhận lại; loại khác không đụng (31/12/2026)", async () => {
+    const T = "Trả hàng/Hoàn tiền";
+    const send = (p: Record<string, unknown>) => call("POST", "/import/sheet", { signature: crypto.randomUUID(),
+      parcels: [{ platform: "Shopee", orderType: T, track: "TRK-" + p.orderId, ...p, rawDetails: { returnStatus: p.platformStatus } }] }, undefined, { "X-Import-Key": "test-import-key" });
+    const all = async () => ((await call("GET", "/sync?since=0", undefined, owner)).data.changes as any[]).filter((c) => c.type === "parcel").map((c) => c.parcel);
+    const st = async (oid: string) => (await all()).find((p) => p.orderId === oid)?.status;
+    await send({ orderId: "HT1", platformStatus: "Khách huỷ" });
+    expect(await st("HT1")).toBe("Không cần nhận");
+    expect((await scan(phoneA, "TRK-HT1")).res.result).toMatchObject({ outcome: "needsManualCheck", message: expect.stringContaining("huỷ yêu cầu trả") });
+    await send({ orderId: "HT1", platformStatus: "Đang về", returnTrack: "HOAN-HT1" });
+    expect(await st("HT1")).toBe("Chưa trả");
+    // đang chờ rồi khách huỷ
+    await send({ orderId: "HT2", platformStatus: "Khách yêu cầu" });
+    expect(await st("HT2")).toBe("Chưa trả");
+    await send({ orderId: "HT2", platformStatus: "Huỷ trả" });
+    expect(await st("HT2")).toBe("Không cần nhận");
+    // khách đã gửi (có mã hoàn), giao không thành công: hàng vẫn về
+    await send({ orderId: "HT3", platformStatus: "Khách huỷ", returnTrack: "HOAN-HT3" });
+    expect(await st("HT3")).toBe("Chưa trả");
+    await send({ orderId: "HT4", orderType: "Giao không thành công", platformStatus: "Đã huỷ" });
+    expect(await st("HT4")).toBe("Chưa trả");
+    // đơn cũ còn kẹt: mặc định chỉ đếm; người dùng tự đặt / đã nhận thì giữ
+    await importParcels([parcel("rc1", { orderType: T, platformStatus: "Khách huỷ" }), parcel("rc2", { orderType: T, platformStatus: "Khách huỷ" }),
+      parcel("rc3", { orderType: T, platformStatus: "Khách huỷ", status: "Hàng đã trả" })]);
+    await call("POST", "/ops", { ops: ["Không cần nhận", "Chưa trả"].map((status, i) => ({ opId: "rc-user" + i, type: "setStatus", id: "rc2", status })) }, owner);
+    expect((await call("POST", "/admin/return-cancelled", {}, phoneA)).status).toBe(403);
+    expect((await call("POST", "/admin/return-cancelled", {}, owner)).data).toMatchObject({ count: 1, run: false });
+    expect(await st("O-rc1")).toBe("Chưa trả");
+    await call("POST", "/admin/return-cancelled", { run: true }, owner);
+    expect([await st("O-rc1"), await st("O-rc2"), await st("O-rc3")]).toEqual(["Không cần nhận", "Chưa trả", "Hàng đã trả"]);
+  }, 30_000);
+
   it("trạng thái khiếu nại lạ bị từ chối", async () => {
     await importParcels([parcel("k2")]);
     expect((await edit("k2", "complaintStatus", "Bậy")).ok).toBe(false);

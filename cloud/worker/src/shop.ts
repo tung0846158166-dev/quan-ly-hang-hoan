@@ -218,6 +218,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), packed: JSON.parse(this.meta("salework_packed") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
+    if (m === "POST" && path === "/admin/return-cancelled") { this.requireOwner(dev); return this.closeCancelledReturns((await this.body(req)).run === true, dev.deviceId); }
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
     if (m === "POST" && path === "/admin/fix-tiktok-platform") return this.fixTiktokPlatform(await this.body(req), dev);
     if (m === "GET" && path === "/ai/status") return this.aiStatus();
@@ -1162,6 +1163,8 @@ export class ShopDO extends DurableObject<Env> {
       case "ambiguous": return { outcome: "ambiguous", ack: false, message: `${d.candidates} kiện cùng khớp mã này, cần kiểm tra thủ công.` };
       case "needsManualCheck": if (d.order?.status === ReceiveStatus.notNeeded && isShopeeFulfilled(String(d.order.extra?.forwardCarrier ?? "")))
         return { outcome: "needsManualCheck", ack: false, message: "Đơn do Shopee giữ kho và giao, bình thường không về kho mình. Nếu hàng về thật, mở đơn rồi đổi trạng thái sang đã nhận.", parcel: d.order };
+        if (d.order?.status === ReceiveStatus.notNeeded && returnCancelled(d.order))
+          return { outcome: "needsManualCheck", ack: false, message: "Khách đã huỷ yêu cầu trả đơn này nên app không chờ nhận. Nếu hàng về thật, mở đơn rồi đổi trạng thái sang đã nhận.", parcel: d.order };
         return { outcome: "needsManualCheck", ack: false, message: `${d.order?.isArchived ? "Kiện đang ở Kho lưu trữ, trạng thái" : "Trạng thái"} "${d.order?.status}": cần kiểm tra thủ công.`, parcel: d.order };
       case "alreadyReceived": {
         const o = d.order as Parcel;
@@ -1574,6 +1577,24 @@ export class ShopDO extends DurableObject<Env> {
     return { closed, marked, found: foundN, received, missing };
   }
 
+  /** Đơn cũ đang chờ nhận dù yêu cầu trả đã bị huỷ: chuyển "Không cần nhận" một lần. Mặc định chỉ đếm; run = true mới ghi. */
+  private closeCancelledReturns(run: boolean, by: string): Response {
+    const list = this.db.all<Row>("SELECT data FROM parcels WHERE is_deleted = 0 AND is_archived = 0").map((r) => JSON.parse(r.data as string) as Parcel)
+      .filter((p) => statusAfterCancel(null, p) !== p.status && !this.userSetStatus(p.id));
+    if (run && list.length > 0) {
+      this.ctx.storage.transactionSync(() => {
+        for (const p of list) {
+          const before = { status: p.status };
+          p.status = ReceiveStatus.notNeeded;
+          this.writeParcel(p, "");
+          this.audit(by, "returnCancelled", p.id, before, { status: p.status });
+        }
+      });
+      this.broadcast();
+    }
+    return json({ ok: true, count: list.length, run });
+  }
+
   /** Đơn hủy Shopee đã quét đóng gói trên Salework mà app chưa có. `look` = xem riêng vài đơn. write = false: chỉ tính, không ghi gì. */
   private async saleworkPacked(days: number, look: readonly string[], write = false, datesOnly = false): Promise<Record<string, unknown>> {
     if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
@@ -1755,7 +1776,8 @@ export class ShopDO extends DurableObject<Env> {
           p.recvDate = old.recvDate;
           const oo = old as unknown as Record<string, unknown>, pp = p as unknown as Record<string, unknown>;
           for (const k of this.cloudEditedFields(old.id)) if (k in oo) pp[k] = oo[k];
-        }
+          if (!byUser) p.status = statusAfterCancel(old, p);
+        } else p.status = statusAfterCancel(null, p);
         if (!old) { p.importedAt = p.importedAt || vnTime(now); this.writeParcel(p, ""); }
         else if (JSON.stringify(old) !== JSON.stringify(p)) this.writeParcel(p, "");   // xóa dấu bản máy tính: bản gửi lại từ máy tính phải được áp dụng lại
         else continue;
@@ -2261,6 +2283,22 @@ function cancelledNowTracked(existing: Parcel, incoming: Parcel, userSetStatus: 
   return !userSetStatus && existing.status === ReceiveStatus.notNeeded && incoming.orderType === "Đơn hủy" &&
     (incoming.status === "Chưa trả" || incoming.status === "Chưa về") &&
     ((incoming.trackingCodes ?? []).length > 0 || !!incoming.track || !!incoming.returnTrack);
+}
+
+/**
+ * Đơn trả hàng Shopee mà khách / Shopee đã HUỶ yêu cầu trả, chưa có mã vận đơn hoàn: khách giữ hàng, không có gì để nhận (31/12/2026: 0/198 kiện
+ * loại này từng về). Chỉ đúng hai trạng thái này: "Giao không thành công" ghi "Đã huỷ" thì hàng VẪN về; TikTok "Khách đã hủy yêu cầu" cũng có kiện về.
+ */
+function returnCancelled(p: Parcel): boolean {
+  const st = p.platformStatus.normalize("NFC").trim().toLowerCase().replace("hủy", "huỷ");
+  return p.platform === "Shopee" && p.orderType === "Trả hàng/Hoàn tiền" && !p.returnTrack.trim() && (st === "khách huỷ" || st === "huỷ trả");
+}
+
+/** Trạng thái kho sau khi biết yêu cầu trả bị huỷ; khách mở lại yêu cầu thì chờ nhận lại. Người gọi tự bỏ qua đơn người dùng đã đặt trạng thái. */
+function statusAfterCancel(old: Parcel | null, p: Parcel): string {
+  if (returnCancelled(p)) return p.status === ReceiveStatus.notReturned || p.status === ReceiveStatus.notYetArrived ? ReceiveStatus.notNeeded : p.status;
+  if (old && p.status === ReceiveStatus.notNeeded && returnCancelled(old) && !isShopeeFulfilled(String(p.extra.forwardCarrier ?? ""))) return ReceiveStatus.notReturned;
+  return p.status;
 }
 
 /** Ngoại lệ thứ hai (chủ dự án 27/12/2026): đơn đang chờ nhận mà lần nhập này cho biết là "Shopee Xử Lý" -> không phải nhận. */

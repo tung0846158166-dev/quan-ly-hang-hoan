@@ -846,7 +846,7 @@ export class ShopDO extends DurableObject<Env> {
     if ((this.saleworkState().loginFails ?? 0) > 0 && b.force !== true) return fail(409, "login_failed_before", "Lần trước Salework không cho đăng nhập. Kiểm tra lại tài khoản rồi chạy lại.");
     if (b.requests === true) {   // chỉ đọc: khách TikTok trả đúng những món nào
       const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
-      try { const { requests, ...rest } = await fetchTiktokRequests((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 30)), true);
+      try { const { requests, ...rest } = await fetchTiktokRequests((u, i) => fetch(u, i), { company, user, pass }, Date.now(), Math.min(60, Math.max(1, Number(b.days) || 30)), b.waiting !== false, Math.min(59, Math.max(0, Number(b.skip) || 0)));
         return json({ ok: true, ...rest, count: requests.length, list: requests }); }
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }

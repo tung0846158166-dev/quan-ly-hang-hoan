@@ -211,10 +211,15 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   return { orders, ...r, requests };
 }
 
-export interface TiktokRequest { order: string; request: string; status: string; track: string; items: { name: string; model: string; sku: string; qty: number }[] }
+export interface TiktokRequest { order: string; request: string; status: string; track: string; updated: number; items: { name: string; model: string; sku: string; qty: number }[] }
+/** Giờ của Salework: số giây, số mili giây hoặc chuỗi ISO -> mili giây; không đọc được = 0. */
+export function saleworkTime(v: unknown): number {
+  const n = typeof v === "number" || (typeof v === "string" && /^\d{10,13}$/.test(v)) ? Number(v) : typeof v === "string" ? Date.parse(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n < 1e11 ? n * 1000 : n) : 0;
+}
 function pickRequest(raw: unknown): TiktokRequest {
   const o = obj(raw);
-  return { order: str(o.ordersn), request: str(o.returnsn), status: str(o.status), track: str(o.return_tracking_id),
+  return { order: str(o.ordersn), request: str(o.returnsn), status: str(o.status), track: str(o.return_tracking_id), updated: saleworkTime(o.update_time),
     items: list(o.return_item_list).map((i) => ({ name: str(i.item_name), model: str(i.model_name), sku: str(i.sku_id), qty: num(i.amount) })) };
 }
 /** Tra yêu cầu hoàn của ĐÚNG một đơn TikTok (ô tìm kiếm của trang). Chỉ nhận dòng đúng mã đơn. */
@@ -243,12 +248,12 @@ export async function fetchRequestsFor(fetcher: Fetch, creds: SaleworkCreds, now
  * Trang Đơn hoàn > YÊU CẦU HOÀN, kênh Tiktok: ĐÚNG các món khách trả (trang "Đang chờ hoàn" thì liệt kê mọi món đã mua). Lệnh đọc.
  * `keys` / `itemKeys`: chỉ TÊN các ô Salework trả, để biết dữ liệu có gì. `waiting`: đếm đơn chờ hoàn theo trạng thái và dấu hoàn một phần.
  */
-export async function fetchTiktokRequests(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number, withWaiting = false):
+export async function fetchTiktokRequests(fetcher: Fetch, creds: SaleworkCreds, now: number, days: number, withWaiting = false, skip = 0):
   Promise<{ requests: TiktokRequest[]; keys: string[]; itemKeys: string[]; waiting: Record<string, number>; partial: string[]; pages: number; complete: boolean }> {
   const s = await openSession(fetcher, creds, now);
   const vnMidnight = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
   const params = {
-    pageSize: PAGE, timestart: new Date(vnMidnight - days * 86_400_000).toISOString(), timeend: new Date(vnMidnight + 86_400_000 - 1).toISOString(),
+    pageSize: PAGE, timestart: new Date(vnMidnight - days * 86_400_000).toISOString(), timeend: new Date(vnMidnight - skip * 86_400_000 + 86_400_000 - 1).toISOString(),
     search: "", searchType: "phrase", company_id: s.companyId, reverseType: 3,
   };
   const requests: TiktokRequest[] = [], keys = new Set<string>(), itemKeys = new Set<string>();

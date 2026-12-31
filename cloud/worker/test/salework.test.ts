@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fetchTiktokRequests, fetchWaitingReturns, isTikTokCode, lockNote, loginMessage, SaleworkError } from "../src/salework";
+import { saleworkTime, fetchTiktokRequests, fetchWaitingReturns, isTikTokCode, lockNote, loginMessage, SaleworkError } from "../src/salework";
 
 // Lấy đơn chờ hoàn từ Salework: máy chủ GIẢ, dữ liệu GIẢ.
 const NOW = Date.parse("2026-12-28T02:00:00Z");
@@ -117,11 +117,13 @@ describe("lấy đơn chờ hoàn từ Salework", () => {
     const r = await fetchTiktokRequests(s.fetcher, creds, NOW, 60);
     expect(r).toMatchObject({ pages: 2, complete: true });
     expect(r.requests).toHaveLength(130);
-    expect(r.requests[0]).toEqual({ order: order(0).code, request: "400", status: "3", track: "", items: [{ name: "Áo giả", model: "Đen, L", sku: "77", qty: 1 }] });
+    expect(r.requests[0]).toEqual({ order: order(0).code, request: "400", status: "3", track: "", updated: 0, items: [{ name: "Áo giả", model: "Đen, L", sku: "77", qty: 1 }] });
     expect(r.keys).toContain("return_item_list");
     expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA|GHI CHU/);
     const asked = s.calls.filter((c) => c.url.endsWith("/api/tiktok")).map((c) => JSON.parse(c.body));
     expect(asked.map((b) => [b.method, b.params.reverseType, b.params.start])).toEqual([["getTiktokReturns", 3, 0], ["getTiktokReturns", 3, 100]]);
+    // giờ Salework: giây, mili giây, chữ
+    expect([saleworkTime(1767170000), saleworkTime("1767170000123"), saleworkTime("2026-12-01T00:00:00Z"), saleworkTime(undefined), saleworkTime("x")]).toEqual([1767170000000, 1767170000123, Date.parse("2026-12-01T00:00:00Z"), 0, 0]);
   });
 
   it("nhận ra mã đơn TikTok", () => {

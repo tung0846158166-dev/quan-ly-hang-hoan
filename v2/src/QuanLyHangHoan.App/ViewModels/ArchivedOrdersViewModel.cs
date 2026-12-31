@@ -53,7 +53,20 @@ public sealed class ArchivedOrderRowViewModel
     public bool HasPhoto => !string.IsNullOrWhiteSpace(Source.PhotoId);
     public string PhotoIndicator { get; }
     public string SearchBlob { get; }
-    public string ItemsBlob => AlertThresholds.NormalizeForSearch(ItemsSummary);
+    private string? _itemsBlob;
+    public string ItemsBlob => _itemsBlob ??= ItemDisplay.FilterBlob(ItemDisplay.ParcelItems(Source));
+    private DateTime? _arrived, _returned;
+    private bool _datesParsed;
+    private void ParseDates()
+    {
+        if (_datesParsed) return;
+        _arrived = AlertThresholds.AlertAnchor(Source);
+        _returned = AlertThresholds.TryParseVietnamDateTime(Source.ReturnDate) ?? _arrived ?? AlertThresholds.TryParseVietnamDateTime(Source.ShipDate);
+        _datesParsed = true;
+    }
+    /// <summary>Chỉ đọc khi lọc theo ngày / "đã về shop" (kho lưu trữ nhiều nghìn đơn), cùng cách tính với bảng Đã nhận.</summary>
+    public DateTime? ArrivedAtDate { get { ParseDates(); return _arrived; } }
+    public DateTime? ReturnDateOrNearest { get { ParseDates(); return _returned; } }
 
     private static string BuildItemsSummary(IReadOnlyList<OrderItem> items)
     {
@@ -147,12 +160,82 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
         _selectedSortOption = SortOptions[0];
         _pageGate = new PageGate<ArchivedOrderRowViewModel>(p => VisibleOrders = p);   // trang ẩn: giữ danh sách, mở ra mới đưa lên bảng (27/11/2026)
         Pager = new Pager<ArchivedOrderRowViewModel>(_pageGate.Push);
-        Filters.Changed += () => { if (!_suppressRefresh) ApplyFiltersAndSort(); };
+        Filters.Changed += FilterChanged;
 
         if (loadInitialData) LoadOrders(_provider.GetArchivedOrders());
     }
 
     public TableFilterState Filters { get; } = new("Nhận tại kho");
+
+    // ---- Bộ lọc giống bảng Đã nhận (chủ dự án 31/12/2026): ĐVVC, trạng thái kiện, ảnh, chọn loại ngày
+    [ObservableProperty] private string _carrierFilter = ReturnOrdersViewModel.AllCarriers;
+    [ObservableProperty] private IReadOnlyList<string> _carrierOptions = [ReturnOrdersViewModel.AllCarriers];
+    [ObservableProperty] private string _platformStatusFilter = ReturnOrdersViewModel.AllPlatformStatuses;
+    [ObservableProperty] private IReadOnlyList<string> _platformStatusOptions = [ReturnOrdersViewModel.AllPlatformStatuses];
+    public IReadOnlyList<string> PhotoOptions { get; } = ["Ảnh: tất cả", "Có ảnh", "Chưa có ảnh"];
+    [ObservableProperty] private string _photoOption = "Ảnh: tất cả";
+    public IReadOnlyList<string> DateFieldOptions { get; } = [ReturnOrdersViewModel.DateByRecv, ReturnOrdersViewModel.DateByReturn, ReturnOrdersViewModel.DateByArrived];
+    [ObservableProperty] private string _dateField = ReturnOrdersViewModel.DateByRecv;
+
+    partial void OnCarrierFilterChanged(string value) => FilterChanged();
+    partial void OnPlatformStatusFilterChanged(string value) => FilterChanged();
+    partial void OnPhotoOptionChanged(string value) => FilterChanged();
+    partial void OnDateFieldChanged(string value) => FilterChanged();
+
+    // ô chọn trả null trong lúc danh sách lựa chọn được thay: coi như không lọc
+    private bool CarrierOn => CarrierFilter is not (null or ReturnOrdersViewModel.AllCarriers);
+    private bool PlatformStatusOn => PlatformStatusFilter is not (null or ReturnOrdersViewModel.AllPlatformStatuses);
+    private bool PhotoOn => PhotoOption is "Có ảnh" or "Chưa có ảnh";
+
+    public int FilterCount => Filters.Count + (CarrierOn ? 1 : 0) + (PlatformStatusOn ? 1 : 0) + (PhotoOn ? 1 : 0);
+    public string FilterButtonText => FilterCount == 0 ? "🔎 Bộ lọc" : $"🔎 Bộ lọc ({FilterCount})";
+
+    private void FilterChanged()
+    {
+        OnPropertyChanged(nameof(FilterCount));
+        OnPropertyChanged(nameof(FilterButtonText));
+        if (!_suppressRefresh) ApplyFiltersAndSort();
+    }
+
+    private DateTime? DateOf(ArchivedOrderRowViewModel r) => DateField switch
+    {
+        ReturnOrdersViewModel.DateByReturn => r.ReturnDateOrNearest,
+        ReturnOrdersViewModel.DateByArrived => r.ArrivedAtDate,
+        _ => r.RecvDateParsed,
+    };
+
+    private bool MatchesColumns(ArchivedOrderRowViewModel r)
+    {
+        if (CarrierOn && !r.Carrier.Trim().Equals(CarrierFilter, StringComparison.OrdinalIgnoreCase)) return false;
+        if (PhotoOn && r.HasPhoto != (PhotoOption == "Có ảnh")) return false;
+        if (!PlatformStatusOn) return true;
+        var ps = r.Source.PlatformStatus.Trim();
+        return PlatformStatusFilter switch
+        {
+            ReturnOrdersViewModel.StatusArrivedYes => r.ArrivedAtDate is not null,
+            ReturnOrdersViewModel.StatusArrivedNo => r.ArrivedAtDate is null,
+            ReturnOrdersViewModel.EmptyPlatformStatus => ps.Length == 0,
+            _ => ps.Equals(PlatformStatusFilter, StringComparison.OrdinalIgnoreCase),
+        };
+    }
+
+    private void RebuildColumnOptions()
+    {
+        static List<string> Distinct(IEnumerable<string> v) => v.Select(x => x.Trim()).Where(x => x.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
+        List<string> carriers = [ReturnOrdersViewModel.AllCarriers, .. Distinct(_allRows.Select(r => r.Carrier))];
+        List<string> statuses = [ReturnOrdersViewModel.AllPlatformStatuses, ReturnOrdersViewModel.StatusArrivedYes, ReturnOrdersViewModel.StatusArrivedNo, .. Distinct(_allRows.Select(r => r.Source.PlatformStatus))];
+        if (_allRows.Any(r => string.IsNullOrWhiteSpace(r.Source.PlatformStatus))) statuses.Add(ReturnOrdersViewModel.EmptyPlatformStatus);
+        _suppressRefresh = true;
+        try
+        {
+            if (!CarrierOptions.SequenceEqual(carriers))
+            { var keep = CarrierFilter; CarrierOptions = carriers; CarrierFilter = carriers.Contains(keep) ? keep : ReturnOrdersViewModel.AllCarriers; }
+            if (!PlatformStatusOptions.SequenceEqual(statuses))
+            { var keep = PlatformStatusFilter; PlatformStatusOptions = statuses; PlatformStatusFilter = statuses.Contains(keep) ? keep : ReturnOrdersViewModel.AllPlatformStatuses; }
+        }
+        finally { _suppressRefresh = false; }
+    }
 
     public IReadOnlyList<SortOptionItem> SortOptions { get; }
 
@@ -219,6 +302,9 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
     private int _tikTokCount;
 
     [ObservableProperty]
+    private int _offPlatformCount;
+
+    [ObservableProperty]
     private string _visibleTotalValueFormatted = "0 đ";
 
     [ObservableProperty]
@@ -227,12 +313,14 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
     public bool IsPlatformAll => PlatformFilter == "all";
     public bool IsPlatformShopee => PlatformFilter == PlatformNames.Shopee;
     public bool IsPlatformTikTok => PlatformFilter == PlatformNames.TikTok;
+    public bool IsPlatformOff => PlatformFilter == OffPlatform.Name;
 
     partial void OnPlatformFilterChanged(string value)
     {
         OnPropertyChanged(nameof(IsPlatformAll));
         OnPropertyChanged(nameof(IsPlatformShopee));
         OnPropertyChanged(nameof(IsPlatformTikTok));
+        OnPropertyChanged(nameof(IsPlatformOff));
         if (!_suppressRefresh) ApplyFiltersAndSort();
     }
 
@@ -279,7 +367,9 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
         TotalCount = rows.Count;
         ShopeeCount = shopee;
         TikTokCount = tiktok;
+        OffPlatformCount = rows.Count(r => OffPlatform.Is(r.Platform));
         RebuildTypeOptions();
+        RebuildColumnOptions();
 
         ApplyFiltersAndSort(previousId, resetPage: false);
     }
@@ -306,6 +396,11 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
             SearchText = string.Empty;
             SelectedType = TypeOptions[0];
             Filters.ResetSilently();
+            CarrierFilter = ReturnOrdersViewModel.AllCarriers;
+            PlatformStatusFilter = ReturnOrdersViewModel.AllPlatformStatuses;
+            PhotoOption = PhotoOptions[0];
+            DateField = ReturnOrdersViewModel.DateByRecv;
+            FilterChanged();
             SelectedSortOption = SortOptions[0];
         }
         finally
@@ -336,7 +431,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
             {
                 continue;
             }
-            if (!Filters.Matches(row.ItemsBlob, row.RecvDateParsed)) continue;
+            if (!Filters.Matches(row.ItemsBlob, DateOf(row)) || !MatchesColumns(row)) continue;
 
             filtered.Add(row);
             totalVal += row.Price;

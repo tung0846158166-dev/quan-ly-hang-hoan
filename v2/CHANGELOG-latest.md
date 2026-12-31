@@ -1,6 +1,7 @@
-Bản 2.8.9 — đơn khách gửi trả thành nhiều kiện, ghi rõ ở mọi bảng:
-- Bảng đơn, khung bên phải, Theo dõi, Hàng hoàn về, Kho lưu trữ đều ghi "Khách gửi 2 kiện, đã nhận 1/2" và món kia "Về ở kiện (mã)", không còn ghi "Không hoàn".
-- Tìm kiếm, bảng Khiếu nại và Trang chủ chỉ ghi đúng món nằm trong kiện đó.
+Bản 2.9.0 — Kho lưu trữ có đủ bộ lọc như phần Đã nhận:
+- Thêm nút Ngoài sàn; trong nút Bộ lọc có thêm đơn vị vận chuyển, trạng thái kiện, có ảnh hay chưa.
+- Lọc ngày theo ngày nhận kho, ngày hoàn / hủy hoặc giờ hàng về shop, có sẵn Hôm nay, 7 ngày, 30 ngày.
+- Sửa lỗi lọc theo tên sản phẩm bị sót món thứ hai của đơn nhiều món (bảng đơn, Kho lưu trữ, Đã xóa).
 
-Có từ bản 2.8.8:
-- Chi tiết đơn TikTok có nút mở kiện kia của cùng đơn.
+Có từ bản 2.8.9:
+- Mọi bảng ghi rõ đơn khách gửi trả thành nhiều kiện, món kia về ở kiện nào.

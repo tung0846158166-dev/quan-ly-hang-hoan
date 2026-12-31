@@ -30,7 +30,7 @@ public sealed class DeletedOrderRowViewModel
     public DateTime? DeletedAtParsed { get; }
     public string DeleteReason => Source.DeleteReason;
     public string SearchBlob { get; }
-    public string ItemsBlob => AlertThresholds.NormalizeForSearch(ItemsSummary);
+    public string ItemsBlob => ItemDisplay.FilterBlob(Source.Items);
 
     private static string BuildItemsSummary(IReadOnlyList<OrderItem> items)
     {

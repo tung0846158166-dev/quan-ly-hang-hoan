@@ -5,6 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:QuanLyHangHoan.App.ViewModels"
              xmlns:ctl="clr-namespace:QuanLyHangHoan.App.Controls"
+             xmlns:views="clr-namespace:QuanLyHangHoan.App.Views"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:ArchivedOrdersViewModel}"
              UseLayoutRounding="True"
@@ -45,7 +46,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                 </Button>
-                <Button DockPanel.Dock="Right" Content="{Binding Filters.ButtonText}" Command="{Binding Filters.TogglePanelCommand}" Style="{StaticResource FilterPillButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,0" ToolTip="Lọc theo sản phẩm và khoảng ngày" />
+                <Button DockPanel.Dock="Right" Content="{Binding FilterButtonText}" Command="{Binding Filters.TogglePanelCommand}" Style="{StaticResource FilterPillButtonStyle}" VerticalAlignment="Bottom" Margin="0,0,8,0" ToolTip="Lọc theo sản phẩm, ĐVVC, trạng thái kiện, ảnh, khoảng ngày" />
                 <StackPanel VerticalAlignment="Center">
                     
                     <TextBlock Text="Đơn đã nhận tự vào đây sau 24 giờ. Đơn ngoài sàn và đơn có ghi chú chỉ vào khi bạn bấm lưu trữ; đơn khiếu nại giữ ở bảng chính, thành công thì sau 30 ngày." FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,2,0,0" />
@@ -54,22 +55,21 @@
                 <WrapPanel Margin="0,10,0,0" Visibility="{Binding Filters.ShowPanel, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="Sản phẩm:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
                     <TextBox Text="{Binding Filters.ProductFilter, UpdateSourceTrigger=PropertyChanged, Delay=300}" Width="200" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,14,0" ToolTip="Gõ một phần tên sản phẩm (không cần dấu)" />
-                    <TextBlock Text="{Binding Filters.DateLabel, StringFormat='{}{0} từ:'}" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
-                    <DatePicker SelectedDate="{Binding Filters.DateFrom}" Width="120" Height="30" FontSize="12" Margin="0,0,8,0" />
-                    <TextBlock Text="đến:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,0" />
-                    <DatePicker SelectedDate="{Binding Filters.DateTo}" Width="120" Height="30" FontSize="12" />
+                    <TextBlock Text="ĐVVC:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,6" />
+                    <ComboBox ItemsSource="{Binding CarrierOptions}" SelectedItem="{Binding CarrierFilter}" Width="150" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,14,6" />
+                    <TextBlock Text="Trạng thái kiện:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,6" />
+                    <ComboBox ItemsSource="{Binding PlatformStatusOptions}" SelectedItem="{Binding PlatformStatusFilter}" Width="190" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,14,6" />
+                    <ComboBox ItemsSource="{Binding PhotoOptions}" SelectedItem="{Binding PhotoOption}" Width="130" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,14,6" />
+                    <TextBlock Text="Lọc ngày theo:" VerticalAlignment="Center" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,6,6" />
+                    <ComboBox ItemsSource="{Binding DateFieldOptions}" SelectedItem="{Binding DateField}" Width="140" Height="30" VerticalContentAlignment="Center" FontSize="12" Margin="0,0,6,6" />
+                    <views:DateRangePicker From="{Binding Filters.DateFrom}" To="{Binding Filters.DateTo}" Margin="0,0,14,6" />
                 </WrapPanel>
             </StackPanel>
         </Border>
 
         <!-- Search, Platform, Sort -->
         <Border Grid.Row="1" Background="Transparent" BorderBrush="Transparent" BorderThickness="0" Padding="24,6">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+            <WrapPanel>
 
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
@@ -90,7 +90,7 @@
                                 </Style.Triggers>
                             </Style>
                         </Button.Style>
-                        <TextBlock Text="{Binding TotalCount, StringFormat='🌐 Cả 2 sàn ({0:N0})'}" />
+                        <TextBlock Text="{Binding TotalCount, StringFormat='🌐 Mọi sàn ({0:N0})'}" />
                     </Button>
                     <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="Shopee">
                         <Button.Style>
@@ -106,7 +106,7 @@
                         </Button.Style>
                         <TextBlock Text="{Binding ShopeeCount, StringFormat='🟠 Shopee ({0:N0})'}" />
                     </Button>
-                    <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="TikTok" Margin="0">
+                    <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="TikTok">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
                                 <Style.Triggers>
@@ -120,6 +120,20 @@
                         </Button.Style>
                         <TextBlock Text="{Binding TikTokCount, StringFormat='⚫ TikTok ({0:N0})'}" />
                     </Button>
+                    <Button Command="{Binding SetPlatformFilterCommand}" CommandParameter="Ngoài sàn" Margin="0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource FilterPillButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPlatformOff}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource PrimaryBtnBgBrush}" />
+                                        <Setter Property="Foreground" Value="#FFFFFF" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBtnBgBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <TextBlock Text="{Binding OffPlatformCount, StringFormat='Ngoài sàn ({0:N0})'}" />
+                    </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
@@ -132,7 +146,7 @@
                               VerticalContentAlignment="Center"
                               FontSize="12" />
                 </StackPanel>
-            </Grid>
+            </WrapPanel>
         </Border>
 
         <!-- DataGrid + Empty State -->

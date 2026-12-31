@@ -89,7 +89,7 @@ public sealed class ReturnOrderRowViewModel
             ? $"{source.UserNote} • {source.Note}".Trim(' ', '•')
             : source.Note;
 
-        ItemsBlob = AlertThresholds.NormalizeForSearch(ItemsSummary);
+        ItemsBlob = ItemDisplay.FilterBlob(ItemDisplay.ParcelItems(source));
         SearchBlob = AlertThresholds.NormalizeForSearch(
             $"{source.OrderId} {source.ReturnOrderId} {source.Track} {source.ReturnTrack} {source.ForwardTrack} {source.AltTrack} " +
             $"{source.Platform} {source.Carrier} {source.Status} {source.PlatformStatus} {source.OrderType} " +

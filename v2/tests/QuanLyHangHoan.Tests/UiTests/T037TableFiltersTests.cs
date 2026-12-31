@@ -117,6 +117,87 @@ public class T037TableFiltersTests
         Assert.True(sw.ElapsedMilliseconds < 3000, $"quá chậm: {sw.ElapsedMilliseconds} ms");
     }
 
+    private static ArchivedOrdersViewModel MakeArchive()
+    {
+        var a = O("L1", "SPX", "Áo Thun", "p1", "10/11/2026 10:00", 1); a.RecvDate = "20/11/2026 10:00"; a.PlatformStatus = "Đã về shop"; a.ReturnedAt = "18/11/2026 10:00";
+        a.Items.Add(new OrderItem { Product = "Quần Kaki", Qty = 1 });
+        var b = O("L2", "GHTK", "Áo Khoác", "", "12/11/2026 10:00", 1); b.RecvDate = "21/11/2026 10:00"; b.PlatformStatus = "Đang về"; b.Platform = "TikTok";
+        var c = O("L3", "", "Váy", "", "", 1); c.RecvDate = "22/11/2026 10:00"; c.Platform = OffPlatform.Name;
+        var vm = new ArchivedOrdersViewModel(new FakeDataService(() => Now));
+        vm.LoadOrders([a, b, c]);
+        return vm;
+    }
+
+    /// <summary>31/12/2026: kho lưu trữ có đủ bộ lọc như bảng Đã nhận.</summary>
+    [Fact]
+    public void Archive_has_the_same_filters_as_the_received_table()
+    {
+        var vm = MakeArchive();
+        string Ids() => string.Join(",", vm.VisibleOrders.Select(r => r.OrderId));
+
+        vm.SetPlatformFilterCommand.Execute(OffPlatform.Name);
+        Assert.Equal("L3", Ids()); Assert.Equal(1, vm.OffPlatformCount); Assert.True(vm.IsPlatformOff);
+        vm.SetPlatformFilterCommand.Execute("all");
+
+        Assert.Equal(new[] { ReturnOrdersViewModel.AllCarriers, "GHTK", "SPX" }, vm.CarrierOptions);
+        vm.CarrierFilter = "GHTK"; Assert.Equal("L2", Ids());
+        Assert.Equal("🔎 Bộ lọc (1)", vm.FilterButtonText);
+        vm.LoadOrders(vm.Pager.All.Select(r => r.Source).ToList());   // nạp lại: lựa chọn đang lọc vẫn giữ
+        Assert.Equal("GHTK", vm.CarrierFilter);
+        vm = MakeArchive();
+        vm.PhotoOption = "Có ảnh"; Assert.Equal("L1", Ids());
+        vm.PhotoOption = "Chưa có ảnh"; Assert.Equal("L2,L3", Ids());
+        vm.PhotoOption = "Ảnh: tất cả";
+        vm.PlatformStatusFilter = "Đang về"; Assert.Equal("L2", Ids());
+        vm.PlatformStatusFilter = ReturnOrdersViewModel.EmptyPlatformStatus; Assert.Equal("L3", Ids());
+        vm.PlatformStatusFilter = ReturnOrdersViewModel.StatusArrivedYes; Assert.Equal("L1", Ids());
+        vm.PlatformStatusFilter = ReturnOrdersViewModel.AllPlatformStatuses;
+
+        vm.Filters.DateFrom = new DateTime(2026, 11, 12); vm.Filters.DateTo = new DateTime(2026, 11, 18);
+        Assert.Equal("", Ids());                                                        // mặc định: ngày nhận kho
+        vm.DateField = ReturnOrdersViewModel.DateByReturn; Assert.Equal("L2", Ids());
+        vm.DateField = ReturnOrdersViewModel.DateByArrived; Assert.Equal("L1", Ids());
+
+        vm.ResetAllFiltersCommand.Execute(null);
+        Assert.Equal("L1,L2,L3", Ids()); Assert.Equal(0, vm.FilterCount); Assert.Equal(ReturnOrdersViewModel.DateByRecv, vm.DateField);
+    }
+
+    [Fact]
+    public void Product_filter_finds_the_second_item_of_an_order()
+    {
+        var arc = MakeArchive();
+        arc.Filters.ProductFilter = "kaki";
+        Assert.Equal("L1", arc.VisibleOrders.Single().OrderId);
+        var o = O("A1", "SPX", "Áo Thun", "", "20/11/2026 10:00", 1); o.Items.Add(new OrderItem { Product = "Quần Kaki", Qty = 1 });
+        var main = new ReturnOrdersViewModel(new FakeDataService(() => Now));
+        main.LoadOrders([o], Now);
+        main.ProductFilter = "kaki";
+        Assert.Single(main.VisibleOrders);
+    }
+
+    [Fact]
+    public void Archive_filter_panel_works_through_the_real_controls()
+    {
+        WpfTestHost.Run(() =>
+        {
+            var vm = MakeArchive();
+            vm.Filters.ShowPanel = true;
+            var view = new QuanLyHangHoan.App.Views.ArchivedOrdersView { DataContext = vm };
+            var win = new System.Windows.Window { Content = view, Width = 1200, Height = 600, ShowInTaskbar = false, WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = -10000, Top = -10000 };
+            win.Show();
+            WpfTestHost.PumpDispatcher(win);
+            vm.CarrierFilter = "SPX";
+            WpfTestHost.PumpDispatcher(win);
+            if (Environment.GetEnvironmentVariable("QLHH_SHOT") is { Length: > 0 } dir) WpfTestHost.SaveWindowPng(win, System.IO.Path.Combine(dir, "luutru.png"));
+            var extra = O("L9", "GHN", "Áo", "", "", 1);
+            vm.LoadOrders([.. vm.Pager.All.Select(r => r.Source), extra]);   // danh sách ĐVVC đổi khi đang lọc: ô chọn không được mất lựa chọn
+            WpfTestHost.PumpDispatcher(win);
+            Assert.Equal("SPX", vm.CarrierFilter);
+            Assert.Equal("L1", vm.VisibleOrders.Single().OrderId);
+            win.Close();
+        });
+    }
+
     [Fact]
     public void ArchivedAndDeleted_AdvancedFilters_ProductAndDate()
     {

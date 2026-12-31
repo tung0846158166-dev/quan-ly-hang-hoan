@@ -52,7 +52,8 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         IPhotoProvider? photoProvider = null,
         IPhotoViewerService? photoViewerService = null,
         IOrderEditService? orderEditService = null,
-        IClipboardService? clipboardService = null)
+        IClipboardService? clipboardService = null,
+        IReadOnlyList<Order>? siblings = null)
     {
         _order = order ?? throw new ArgumentNullException(nameof(order));
         _photoProvider = photoProvider;
@@ -60,6 +61,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         _orderEditService = orderEditService;
         _clipboardService = clipboardService;
         InitClaim(now);
+        _siblings = siblings ?? [];
 
         PrimaryTracking = !string.IsNullOrWhiteSpace(order.ReturnTrack)
             ? order.ReturnTrack
@@ -206,6 +208,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
                 ? string.Join(", ", item.ImportPrices.Select(kv => $"{kv.Key}: {string.Format(ViCulture, "{0:N0} đ", kv.Value)}"))
                 : "—";
             var kind = !mixedItems ? ItemLineKind.Neutral : item.ReturnedQty > 0 ? ItemLineKind.Returned : ItemLineKind.NotReturned;
+            var holder = kind == ItemLineKind.NotReturned ? SiblingParcels.Holder(item, _siblings) : null;   // khách gửi 2 kiện: món này về ở kiện kia
             itemRows.Add(new OrderDetailItemRow(
                 i + 1,
                 Dash(item.Product),
@@ -216,8 +219,8 @@ public sealed partial class OrderDetailViewModel : ObservableObject
                 Dash(item.SkuId),
                 pricesText,
                 item.ReturnedQty,
-                kind == ItemLineKind.Returned ? $"Hoàn {item.ReturnedQty}" : kind == ItemLineKind.NotReturned ? "Không hoàn" : "—",
-                kind));
+                kind == ItemLineKind.Returned ? $"Hoàn {item.ReturnedQty}" : holder is not null ? "Về ở kiện " + SiblingParcels.Label(holder) : kind == ItemLineKind.NotReturned ? "Không hoàn" : "—",
+                holder is not null ? ItemLineKind.Neutral : kind));
         }
 
         Items = itemRows;
@@ -226,7 +229,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         IsPartialReturn = order.IsPartialReturn;
         var chipText = ItemDisplay.Chip(sourceItems, order.IsPartialReturn);
         ReturnSummary = mixedItems
-            ? $"{chipText.Replace(" SP", " sản phẩm")}: {string.Join(", ", sourceItems.Where(x => x.ReturnedQty > 0).Select(x => $"{x.Product} x{x.ReturnedQty}"))}"
+            ? $"{(_siblings.Count > 0 ? "Kiện này có" : chipText.Replace(" SP", " sản phẩm"))}: {string.Join(", ", sourceItems.Where(x => x.ReturnedQty > 0).Select(x => _siblings.Count > 0 ? string.Join(" ", new[] { x.Product, x.Color, x.Size, "x" + x.ReturnedQty }.Where(s => s.Length > 0)) : $"{x.Product} x{x.ReturnedQty}"))}"
             : string.Empty;
         HasReturnSummary = ReturnSummary.Length > 0;
         HasItemsGroup = itemRows.Count > 0 || IsPartialReturn;
@@ -414,6 +417,16 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         _clipboardService?.SetText(code);
         CopiedToastText = $"Đã sao chép: {code}";
     }
+
+    // Khách gửi một đơn thành nhiều kiện (31/12/2026)
+    private readonly IReadOnlyList<Order> _siblings;
+    public bool HasSiblings => _siblings.Count > 0;
+    public string SiblingSummary => SiblingParcels.Summary(_order, _siblings);
+    public IReadOnlyList<SiblingLink> SiblingLinks => _siblings.Select(s => new SiblingLink("Mở kiện " + SiblingParcels.Label(s), s)).ToList();
+    /// <summary>Mở chi tiết kiện kia.</summary>
+    public Action<Order>? OpenParcel { get; init; }
+    [RelayCommand]
+    public void OpenSibling(SiblingLink? link) { if (link is not null) OpenParcel?.Invoke(link.Parcel); }
 
     /// <summary>Mở cửa sổ chọn sản phẩm (30/12/2026); null = không sửa được ở đây.</summary>
     public Func<Task>? EditItems { get; init; }
@@ -645,6 +658,9 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         }
     }
 }
+
+/// <summary>Nút mở kiện khác của cùng đơn.</summary>
+public sealed record SiblingLink(string Label, Order Parcel);
 
 /// <summary>Một video khiếu nại trong chi tiết đơn.</summary>
 public sealed record DetailVideo(string PhotoId, string Label);

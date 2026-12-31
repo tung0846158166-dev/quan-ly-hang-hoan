@@ -219,6 +219,22 @@
                             <TextBlock Text="📦 Sản phẩm" Style="{StaticResource DetailSectionTitleStyle}" Margin="0" VerticalAlignment="Center" />
                         </DockPanel>
 
+                        <!-- Khách gửi một đơn thành nhiều kiện (31/12/2026) -->
+                        <Border x:Name="SiblingBox" Background="{DynamicResource InfoBlueBadgeBgBrush}" CornerRadius="6" Padding="10,8" Margin="0,0,0,8"
+                                Visibility="{Binding HasSiblings, Converter={StaticResource BoolToVis}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding SiblingSummary}" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource InfoBlueTextBrush}" />
+                                <ItemsControl ItemsSource="{Binding SiblingLinks}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Label}" Margin="0,6,0,0" HorizontalAlignment="Left" Cursor="Hand" Style="{StaticResource FilterPillButtonStyle}"
+                                                    Command="{Binding DataContext.OpenSiblingCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
                         <Border Background="{DynamicResource ItemReturnedBgBrush}"
                                 CornerRadius="6"
                                 Padding="10,6"

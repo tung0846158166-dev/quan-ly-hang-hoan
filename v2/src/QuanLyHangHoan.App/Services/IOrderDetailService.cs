@@ -27,7 +27,8 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
         IClipboardService? clipboardService = null,
         Func<DateTime>? clock = null,
         Func<Core.Stats.ProductCatalog>? productCatalog = null,
-        Func<Task>? onItemsSaved = null)
+        Func<Task>? onItemsSaved = null,
+        Func<Order, IReadOnlyList<Order>>? siblings = null)
     {
         _photoProvider = photoProvider;
         _photoViewerService = photoViewerService;
@@ -36,6 +37,7 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
         _clock = clock ?? (() => DateTime.Now);
         _productCatalog = productCatalog;
         _onItemsSaved = onItemsSaved;
+        _siblings = siblings;
     }
 
     public void ShowOrderDetail(Order order, DateTime? now = null)
@@ -48,8 +50,10 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
             _photoProvider,
             _photoViewerService,
             _orderEditService,
-            _clipboardService)
+            _clipboardService,
+            SiblingsOf(order))
         {
+            OpenParcel = o => ShowOrderDetail(o, now),
             EditItems = _productCatalog is null || _orderEditService is null ? null : () => EditItemsAsync(order, now),
         };
 
@@ -75,6 +79,13 @@ public sealed class WindowsOrderDetailService : IOrderDetailService
     private OrderDetailWindow? _current;
 
     /// <summary>Mở cửa sổ chọn sản phẩm; lưu xong thì mở lại chi tiết đơn với tên mới.</summary>
+    private readonly Func<Order, IReadOnlyList<Order>>? _siblings;
+    private IReadOnlyList<Order> SiblingsOf(Order order)
+    {
+        try { return _siblings?.Invoke(order) ?? []; }
+        catch (InvalidOperationException) { return []; }   // danh sách đơn đang nạp lại
+    }
+
     private async Task EditItemsAsync(Order order, DateTime? now)
     {
         if (_current is not { } detail) return;

@@ -156,7 +156,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             clipboardService,
             returnOrderProvider.GetCurrentTime,
             productCatalog: () => Core.Stats.ProductCatalog.Build(_searchActiveOrders.Concat(_searchArchivedOrders)),
-            onItemsSaved: ReloadAllDataAsync);
+            onItemsSaved: ReloadAllDataAsync,
+            siblings: o => Core.Models.SiblingParcels.Of(o, _searchActiveOrders.Concat(_searchArchivedOrders)));
         _syncController = syncController ?? new FakeSyncController();
         _syncController.Handled += OnSyncHandled;
         _folderWatchController = folderWatchController ?? new FakeFolderWatchController();

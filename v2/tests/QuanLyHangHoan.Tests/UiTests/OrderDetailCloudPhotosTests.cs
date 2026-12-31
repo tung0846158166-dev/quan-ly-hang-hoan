@@ -74,6 +74,53 @@ public sealed class OrderDetailCloudPhotosTests
         });
     }
 
+    private static Order Half(string id, string track, int back, string status, string recv = "") => new()
+    {
+        Id = id, OrderId = "580000000000000001", Track = "GIAO1", ReturnTrack = track, Platform = "TikTok", Status = status, RecvDate = recv,
+        Items = { new OrderItem { Product = "Áo thử", Color = "Đen", Size = "L", Qty = 1, ReturnedQty = back == 0 ? 1 : 0 }, new OrderItem { Product = "Áo thử", Color = "Xám", Size = "L", Qty = 1, ReturnedQty = back == 1 ? 1 : 0 } },
+    };
+
+    [Fact]
+    public void Order_sent_back_in_two_parcels_says_where_the_other_item_is()
+    {
+        var a = Half("a", "HOAN1", 1, "Hàng đã trả", "31/12/2026 15:06:44"); var b = Half("b", "HOAN2", 0, "Hàng đã trả", "31/12/2026 15:09:58");
+        var waiting = Half("b", "HOAN2", 0, "Chưa về");
+        var other = Half("c", "HOAN3", 0, "Chưa về"); other.OrderId = "580000000000000002";
+        var noCode = Half("d", "", 0, "Chưa về"); var same = Half("e", "HOAN1", 0, "Chưa về");
+        Assert.Equal(new[] { "b" }, SiblingParcels.Of(a, new[] { a, b, other, noCode, same }).Select(o => o.Id));
+        Assert.Equal("Khách gửi 2 kiện, đã nhận 1/2", SiblingParcels.Summary(a, new[] { waiting }));
+        Assert.Equal("HOAN2 · chưa nhận", SiblingParcels.Label(waiting));
+
+        Order? opened = null;
+        var vm = new OrderDetailViewModel(a, Now, siblings: new[] { b }) { OpenParcel = o => opened = o };
+        Assert.Equal("Khách gửi 2 kiện, đã nhận 2/2", vm.SiblingSummary);
+        Assert.Equal(new[] { "Về ở kiện HOAN2 · đã nhận 31/12", "Hoàn 1" }, vm.Items.Select(i => i.ReturnTag));
+        Assert.Equal("Kiện này có: Áo thử Xám L x1", vm.ReturnSummary);
+        vm.OpenSiblingCommand.Execute(vm.SiblingLinks[0]);
+        Assert.Same(b, opened);
+
+        // đơn một kiện: giữ nguyên cách ghi cũ
+        var alone = new OrderDetailViewModel(a, Now);
+        Assert.False(alone.HasSiblings);
+        Assert.Equal(new[] { "Không hoàn", "Hoàn 1" }, alone.Items.Select(i => i.ReturnTag));
+        Assert.StartsWith("Hoàn 1/2", alone.ReturnSummary);
+
+        WpfTestHost.Run(() =>
+        {
+            var svc = new WindowsOrderDetailService(clock: () => Now, siblings: o => SiblingParcels.Of(o, new[] { a, b }));
+            svc.ShowOrderDetail(a);
+            WpfTestHost.PumpDispatcher();
+            QuanLyHangHoan.App.Views.OrderDetailWindow Open() => System.Windows.Application.Current!.Windows.OfType<QuanLyHangHoan.App.Views.OrderDetailWindow>().Single();
+            Assert.True(((System.Windows.FrameworkElement)Open().FindName("SiblingBox")).IsVisible);
+            if (Environment.GetEnvironmentVariable("QLHH_SHOT") is { Length: > 0 } dir) WpfTestHost.SaveWindowPng(Open(), System.IO.Path.Combine(dir, "haikien.png"));
+            var shown = (OrderDetailViewModel)Open().DataContext;
+            shown.OpenSiblingCommand.Execute(shown.SiblingLinks[0]);
+            WpfTestHost.PumpDispatcher();
+            Assert.Equal("HOAN2", ((OrderDetailViewModel)Open().DataContext).HeaderTracking);
+            Open().Close();
+        });
+    }
+
     [Fact]
     public void No_photo_anywhere_says_so()
     {

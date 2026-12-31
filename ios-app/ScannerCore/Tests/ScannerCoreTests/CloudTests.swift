@@ -411,6 +411,23 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(CloudOps.complaintStatuses, ["Đang xử lý", "Thành công", "Thất bại"])
     }
 
+    // Chủ dự án 31/12/2026: khách gửi một đơn TikTok thành nhiều kiện
+    func testSiblingParcelsSayWhereTheOtherItemIs() {
+        func half(_ id: String, _ track: String, _ back: Int, _ status: String, _ recv: String = "", order: String = "DH1") -> CloudParcel {
+            parcel("{\"id\":\"\(id)\",\"orderId\":\"\(order)\",\"track\":\"GIAO1\",\"returnTrack\":\"\(track)\",\"platform\":\"TikTok\",\"status\":\"\(status)\",\"recvDate\":\"\(recv)\",\"items\":[{\"product\":\"Áo thử\",\"color\":\"Đen\",\"size\":\"L\",\"qty\":1,\"returnedQty\":\(back == 0 ? 1 : 0)},{\"product\":\"Áo thử\",\"color\":\"Xám\",\"size\":\"L\",\"qty\":1,\"returnedQty\":\(back == 1 ? 1 : 0)}]}")
+        }
+        let a = half("a", "HOAN1", 1, "Hàng đã trả", "31/12/2026 15:06:44"), b = half("b", "HOAN2", 0, "Hàng đã trả", "31/12/2026 15:09:58")
+        let all = [a, b, half("c", "HOAN3", 0, "Chưa về", order: "DH2"), half("d", "", 0, "Chưa về"), half("e", "HOAN1", 0, "Chưa về")]
+        XCTAssertEqual(SiblingParcels.of(a, in: all).map { $0.id }, ["b"])
+        XCTAssertEqual(SiblingParcels.summary(a, [b]), "Khách gửi 2 kiện, đã nhận 2/2")
+        XCTAssertEqual(SiblingParcels.summary(a, []), "")
+        XCTAssertEqual(SiblingParcels.label(b), "HOAN2 · đã nhận 31/12")
+        XCTAssertEqual(SiblingParcels.label(half("b", "HOAN2", 0, "Chưa về")), "HOAN2 · chưa nhận")
+        XCTAssertEqual(SiblingParcels.holder(a.items[0], [b])?.id, "b")
+        XCTAssertNil(SiblingParcels.holder(a.items[1], [b]))
+        XCTAssertNil(SiblingParcels.holder(a.items[0], []))
+    }
+
     // Chủ dự án 30/12/2026: người quét đóng gói lấy từ Salework
     func testPackerText() {
         XCTAssertEqual(parcel(#"{"id":"a","track":"T","extra":{"packedBy":"hoa","packedAt":"29/12/2026 10:30"}}"#).packedText, "hoa · 29/12/2026 10:30")

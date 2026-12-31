@@ -16,6 +16,8 @@ struct DetailView: View {
     @EnvironmentObject var photoManager: OrderPhotoManager
 
     @State private var copiedCode: String?
+    @State private var siblings: [CloudParcel] = []   // khách gửi một đơn thành nhiều kiện (31/12/2026)
+    @State private var siblingRow: OrderRow?
     @State private var showNoteSheet = false
     @State private var itemEdit: ItemEditRequest?
     @State private var shelfBusy = false
@@ -174,6 +176,8 @@ struct DetailView: View {
                     .font(.subheadline.bold())
                 }
             }
+            .task(id: live) { siblings = engine.siblingParcels(id: live.cloudId) }
+            .sheet(item: $siblingRow) { DetailView(row: $0) }
             .sheet(item: $itemEdit) { ItemEditSheet(request: $0).environmentObject(engine) }
             .sheet(isPresented: $showNoteSheet) {
                 noteEditorSheet
@@ -641,11 +645,35 @@ struct DetailView: View {
                 }
             }
 
+            if !siblings.isEmpty, let mine = engine.cloudParcel(id: live.cloudId) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(SiblingParcels.summary(mine, siblings))
+                        .font(.subheadline.bold())
+                        .foregroundColor(Theme.info)
+                    ForEach(siblings) { s in
+                        Button {
+                            Haptics.tap()
+                            siblingRow = store.rows.first { $0.cloudId == s.id } ?? CloudRowMapper.row(s, now: Date())
+                        } label: {
+                            Label("Mở kiện " + SiblingParcels.label(s), systemImage: "shippingbox")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(Theme.info)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.info.opacity(0.12))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+
             if isPartial && !lines.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "square.split.2x1.fill")
                         .font(.caption.bold())
-                    Text("Hoàn một phần: \(returnedCount)/\(lines.count) sản phẩm")
+                    Text(siblings.isEmpty ? "Hoàn một phần: \(returnedCount)/\(lines.count) sản phẩm" : "Kiện này có \(returnedCount)/\(lines.count) sản phẩm")
                         .font(.caption.bold())
                 }
                 .foregroundColor(Theme.accent)
@@ -662,7 +690,7 @@ struct DetailView: View {
             } else {
                 VStack(spacing: 8) {
                     ForEach(lines) { line in
-                        productLineRow(line, showSingleQty: lines.count == 1 ? qty : nil)
+                        productLineRow(line, showSingleQty: lines.count == 1 ? qty : nil, elsewhere: elsewhereText(line, of: lines.count))
                     }
                 }
             }
@@ -682,9 +710,17 @@ struct DetailView: View {
         .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
     }
 
-    private func productLineRow(_ line: OrderProductLine, showSingleQty: Int?) -> some View {
+    /// "Về ở kiện 854… · đã nhận 31/12" cho món nằm ở kiện khác của cùng đơn; nil khi không rõ.
+    private func elsewhereText(_ line: OrderProductLine, of count: Int) -> String? {
+        guard !siblings.isEmpty, !line.isReturned, let p = engine.cloudParcel(id: live.cloudId),
+              p.items.count == count, p.items.indices.contains(line.id),
+              let s = SiblingParcels.holder(p.items[line.id], siblings) else { return nil }
+        return "Về ở kiện " + SiblingParcels.label(s)
+    }
+
+    private func productLineRow(_ line: OrderProductLine, showSingleQty: Int?, elsewhere: String?) -> some View {
         let highlighted = line.isPartialContext && line.isReturned
-        let muted = line.isPartialContext && !line.isReturned
+        let muted = line.isPartialContext && !line.isReturned && elsewhere == nil
 
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
@@ -695,17 +731,24 @@ struct DetailView: View {
 
                 Spacer(minLength: 4)
 
-                if line.isPartialContext {
+                if line.isPartialContext && elsewhere == nil {
                     StatusPill(
                         text: line.isReturned ? "Hoàn" : "Không hoàn",
                         color: line.isReturned ? Theme.accent : .secondary
                     )
-                } else if let q = showSingleQty {
+                } else if !line.isPartialContext, let q = showSingleQty {
                     Text("×\(q)")
                         .font(.system(.subheadline, design: .rounded).bold())
                         .foregroundColor(Theme.accent)
                         .monospacedDigit()
                 }
+            }
+
+            if let elsewhere {
+                Text(elsewhere)
+                    .font(.caption.bold())
+                    .foregroundColor(Theme.info)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if !line.color.isEmpty || !line.size.isEmpty || (line.isPartialContext && showSingleQty != nil) {

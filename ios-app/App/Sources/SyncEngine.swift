@@ -1731,6 +1731,11 @@ extension SyncEngine {
     }
 
     func cloudParcel(id: String) -> CloudParcel? { cloud.store.parcel(id: id) }
+    /// Các kiện khác khách gửi trả của cùng đơn (31/12/2026).
+    func siblingParcels(id: String) -> [CloudParcel] {
+        guard let p = cloud.store.parcel(id: id), p.platform == "TikTok", !p.returnTrack.isEmpty else { return [] }
+        return SiblingParcels.of(p, in: cloud.store.all)
+    }
 
     /// Lưu chữ mới của một món; trả về câu báo lỗi (nil = đã lưu trên cloud). `index` < 0: đơn chưa có món nào thì tạo món đầu tiên.
     func saveItemText(parcelId: String, index: Int, was: ItemText, now: ItemText) async -> String? {

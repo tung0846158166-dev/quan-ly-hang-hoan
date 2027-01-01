@@ -23,6 +23,7 @@ const order = (n: number, o: object = {}) => ({
 });
 
 let shopee: any[] = [], requests: any[] = [], cancels: any[] = [];
+let byDay = false;   // true: máy chủ giả chỉ trả yêu cầu có ngày yêu cầu (created) nằm trong khoảng được hỏi
 let orders: any[] = [], mode: "ok" | "down" | "badpass" = "ok", logins = 0;
 const cron = () => worker.scheduled({ cron: "0 3,6,10,15 * * *", scheduledTime: Date.now(), noRetry() {} } as ScheduledController, E);
 
@@ -31,6 +32,7 @@ beforeEach(async () => {
   await inDo((inst, st) => {
     for (const t of ["import_issues", "import_log", "ai_digest", "return_watch", "devices", "pair_codes", "parcels", "parcel_codes", "ops_done", "audit_log", "scans", "import_state", "quota"]) st.storage.sql.exec(`DELETE FROM ${t}`);
     st.storage.sql.exec("DELETE FROM meta WHERE k <> 'rev'");
+    byDay = false;
     inst.isEvening = () => false;   // test không phụ thuộc giờ chạy
     inst.env = { ...inst.env, SALEWORK_USER: "nv1", SALEWORK_PASS: "matkhaugia", SALEWORK_COMPANY: "shopgia" };
     return st.storage.deleteAlarm();
@@ -48,7 +50,7 @@ beforeEach(async () => {
     if (url.endsWith("/api/verify")) return Response.json({ token: "tok" });
     if (url.endsWith("/api/getInitData")) return Response.json({ company_id: "c1", companyInfo: { tiktokShopId: [] } });
     if (url.endsWith("/api/checkpayment")) { const p = JSON.parse(String(init.body)).params; if (JSON.parse(String(init.body)).method === "getOrdersCancel") { expect([p.channel, p.inCancelled]).toEqual(["Shopee", "XÁC NHẬN HỦY"]); return Response.json({ orders: cancels.slice(p.start, p.start + p.pageSize) }); } if (p.channel === "Shopee") { expect(p.shopeeFulfilled).toEqual([1]); return Response.json({ orders: shopee.filter((o) => o.returned === p.returned).slice(p.start, p.start + p.pageSize) }); } return Response.json({ orders: orders.slice(p.start, p.start + p.pageSize) }); }
-    if (url.endsWith("/api/tiktok")) { const p = JSON.parse(String(init.body)).params; if (requests.length === 0) return Response.json({ error: "Server busy" }); return Response.json({ tiktokReturns: requests.filter((r) => r.ordersn.includes(p.search)) }); }
+    if (url.endsWith("/api/tiktok")) { const p = JSON.parse(String(init.body)).params; if (requests.length === 0) return Response.json({ error: "Server busy" }); return Response.json({ tiktokReturns: requests.filter((r) => r.ordersn.includes(p.search) && (!byDay || p.search || (r.created >= Date.parse(p.timestart) && r.created <= Date.parse(p.timeend)))) }); }
     return html("trang");
   });
 });
@@ -344,6 +346,22 @@ describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự �
     const r = await mark(false, { list: true });
     expect(r.list).toMatchObject([{ order: code(1), track: "841000001001" }]);
     expect((await call("POST", "/admin/salework", { refunded: true }, phone)).status).toBe(403);
+  });
+
+  it("lượt tối: yêu cầu từ 11 tới 59 ngày trước đều được soát, không sót ở chỗ giáp hai khoảng", async () => {
+    const asked = [11, 20, 28, 29, 35, 44, 45, 58];
+    orders = asked.map((_, i) => order(i + 1));
+    await cron();
+    await inDo(async (i, st) => { await st.storage.deleteAlarm(); st.storage.sql.exec("DELETE FROM meta WHERE k LIKE 'salework%due'"); });
+    requests = asked.map((d, i) => rq(i + 1, 10.5, { created: Date.now() - d * DAY }));
+    byDay = true;
+    await inDo(async (i, st) => {
+      st.storage.sql.exec("INSERT INTO meta(k, v) VALUES ('salework_refund_due', '1') ON CONFLICT(k) DO UPDATE SET v = '1'");
+      await i.alarm();
+      let n = 0; while (await st.storage.getAlarm() !== null && n++ < 5) { await st.storage.deleteAlarm(); await i.alarm(); }
+    });
+    for (let n = 1; n <= asked.length; n++) expect(await extra(n), "yêu cầu " + asked[n - 1] + " ngày trước").not.toBe("");
+    expect((await call("GET", "/salework")).data.refunded).toMatchObject({ ok: true, part: 3, marked: 8, fails: 0 });
   });
 
   it("lượt tối: tự chạy một lần sau các bước khác; lượt ngày không chạy; hỏng 2 tối liền mới báo", async () => {

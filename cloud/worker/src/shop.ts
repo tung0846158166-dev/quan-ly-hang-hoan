@@ -58,8 +58,13 @@ const fail = (status: number, code: string, message: string): never => { throw n
 
 const ITEMS_BATCH = 25;   // mỗi lượt gọi chỉ được ra ngoài 50 lần, đăng nhập đã tốn khoảng 10
 const REFUND_DONE = "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG";
-/** Hoàn tiền quá ngần ấy ngày mà kho chưa quét mới tính là nghi thất lạc; mỗi tối đọc yêu cầu của REFUND_DAYS ngày (tối đa 2.000 yêu cầu một lượt). */
-const REFUND_GRACE_DAYS = 10, REFUND_DAYS = 24;   // 01/01/2027: 2.947 kiện thật, quá 7 ngày mới nhận có 87 kiện, quá 10 ngày chỉ có 3
+/** Hoàn tiền quá ngần ấy ngày mà kho chưa quét mới tính là nghi thất lạc. */
+/**
+ * Các khoảng [từ, tới] ngày trước, tính theo lúc khách YÊU CẦU hoàn, mỗi tối đọc lần lượt, cách nhau 1 phút (mỗi lượt đọc tối đa 2.000 yêu cầu).
+ * Yêu cầu mới hơn 10 ngày thì chưa thể hoàn tiền quá 10 ngày. 01/01/2027: đọc 24 ngày gần nhất chỉ bắt được 3 trên 24 kiện của tháng 12.
+ */
+const REFUND_WINDOWS: readonly (readonly [number, number])[] = [[28, 10], [44, 29], [59, 45]];
+const REFUND_GRACE_DAYS = 10;   // 01/01/2027: 2.947 kiện thật, quá 7 ngày mới nhận có 87 kiện, quá 10 ngày chỉ có 3
 const SHOPEE_DAYS = 60, SALEWORK_TRIES = 3, SALEWORK_RETRY_MS = 5 * 60_000;
 interface SaleworkOutcome { ok: boolean; step?: string; message?: string; retry?: boolean | number; [k: string]: unknown }
 interface SaleworkState { at?: number; loginFails?: number; retry?: number; ok?: boolean; step?: string; message?: string; [k: string]: unknown }
@@ -601,25 +606,34 @@ export class ShopDO extends DurableObject<Env> {
     }
     const due = this.meta("salework_items_due") ?? "";
     if (due) { await this.saleworkItemsStep(due.slice(1)); return; }
-    if (this.meta("salework_refund_due") === "1") { this.setMeta("salework_refund_due", "0"); await this.saleworkRefundedStep(); }
+    const part = Number(this.meta("salework_refund_due")) || 0;   // 1, 2, 3: khoảng ngày kế tiếp; 0 = không có việc
+    if (part > 0) {
+      this.setMeta("salework_refund_due", "0");
+      if (await this.saleworkRefundedStep(part) && part < REFUND_WINDOWS.length) { this.setMeta("salework_refund_due", String(part + 1)); await this.ctx.storage.setAlarm(Date.now() + 60_000); }
+    }
   }
 
   private isEvening(): boolean { return Number(vnTime(Date.now()).slice(11, 13)) >= 20; }
 
   /** Mỗi tối một lần (chủ dự án duyệt 31/12/2026). Hỏng 2 tối liền mới báo. */
-  private async saleworkRefundedStep(): Promise<void> {
-    let fails = 0;
-    try { fails = Number((JSON.parse(this.meta("salework_refunded") ?? "{}") as { fails?: number }).fails) || 0; } catch { /* coi như chưa hỏng */ }
+  private async saleworkRefundedStep(part: number): Promise<boolean> {
+    let old: { fails?: number; read?: number; refunded?: number; marked?: number } = {};
+    try { old = JSON.parse(this.meta("salework_refunded") ?? "{}") as typeof old; } catch { /* coi như chưa có */ }
+    const [days, skip] = REFUND_WINDOWS[part - 1]!;
     let r: SaleworkOutcome;
-    try { r = await this.saleworkRefunded(false, REFUND_DAYS, 0); }
+    try { r = await this.saleworkRefunded(false, days, skip); }
     catch (e) { console.error("salework refunded", e); r = { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được." }; }
-    fails = r.ok ? 0 : fails + 1;
-    this.setMeta("salework_refunded", JSON.stringify({ ...r, at: Date.now(), fails }));
-    if (fails !== 2) return;
+    // đọc chưa hết khoảng ngày là bắt sót: coi như hỏng để còn báo, không lặng lẽ cho qua
+    if (r.ok && r.complete === false) r = { ...r, ok: false, step: "check", message: "Số yêu cầu hoàn nhiều hơn mức đọc được một lượt." };
+    const fails = r.ok ? (part < REFUND_WINDOWS.length ? Number(old.fails) || 0 : 0) : (Number(old.fails) || 0) + 1;
+    const sum = (k: "read" | "refunded" | "marked") => (part > 1 ? Number(old[k]) || 0 : 0) + (Number(r[k]) || 0);
+    this.setMeta("salework_refunded", JSON.stringify({ ...r, part, read: sum("read"), refunded: sum("refunded"), marked: sum("marked"), at: Date.now(), fails }));
+    if (r.ok || fails !== 2) return r.ok;
     const now = Date.now();
     this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
       `⚠ Hai tối liền cloud chưa đối chiếu được đơn TikTok đã hoàn tiền trên Salework: ${r.message ?? ""} Mục Nghi thất lạc có thể thiếu kiện. Đơn vẫn nạp bình thường.`);
     this.broadcast();
+    return false;
   }
 
   /**
@@ -920,7 +934,7 @@ export class ShopDO extends DurableObject<Env> {
         return json({ ok: true, ...rest, count: requests.length, list: requests }); }
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
-    if (b.refunded === true) return json(await this.saleworkRefunded(b.run !== true, Math.min(60, Math.max(1, Number(b.days) || REFUND_DAYS)), Math.min(59, Math.max(0, Number(b.skip) || 0)), b.list === true));
+    if (b.refunded === true) return json(await this.saleworkRefunded(b.run !== true, Math.min(60, Math.max(1, Number(b.days) || REFUND_WINDOWS[0]![0])), Math.min(59, Math.max(0, Number(b.skip ?? REFUND_WINDOWS[0]![1]) || 0)), b.list === true));
     if (b.items === true) return json(await this.saleworkItems(b.run !== true, typeof b.after === "string" ? b.after : "", Math.min(60, Math.max(0, Number(b.days) || 0)), Array.isArray(b.orders) ? new Set(b.orders.map(String)) : undefined));
     if (b.packed === true) return json(await this.saleworkPacked(Math.min(60, Math.max(1, Number(b.days) || 14)), Array.isArray(b.orders) ? b.orders.map((x) => String(x).toUpperCase()) : [], b.run === true, b.datesOnly === true));
     if (b.shopee === true || b.cancelled === true) return json(await this.saleworkShopee(b.run !== true, Math.min(90, Math.max(1, Number(b.days) || SHOPEE_DAYS)), b.list === true, b.all === true, b.cancelled === true));

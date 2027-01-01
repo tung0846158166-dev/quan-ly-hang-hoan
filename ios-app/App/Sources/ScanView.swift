@@ -137,6 +137,7 @@ struct ScanView: View {
                     .background(connectionStatus.color.opacity(0.14))
                     .clipShape(Capsule())
                 }
+                AIToolbarButton()
             }
         }
         .sheet(item: $detail) { ScanDetailView(requestId: $0.requestId) }

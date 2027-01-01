@@ -263,6 +263,7 @@ struct HomeView: View {
                     }
                     .accessibilityLabel("Thông báo (\(store.alertCount))")
                 }
+                AIToolbarButton()
             }
             .navigationDestination(isPresented: $router.showNotifications) {
                 NotificationsView()

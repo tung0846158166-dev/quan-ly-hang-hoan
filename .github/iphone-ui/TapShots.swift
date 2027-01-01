@@ -30,6 +30,13 @@ final class TapShots: XCTestCase {
         }
     }
 
+    func testAIButton() {
+        let app = open()
+        app.buttons["Hỏi trợ lý AI"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Trợ lý AI"].waitForExistence(timeout: 10))
+        shot("ai-mo-ra")
+    }
+
     func testFilterButton() {
         let app = open()
         app.buttons["Lọc đơn"].tap()

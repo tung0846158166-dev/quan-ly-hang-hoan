@@ -277,6 +277,7 @@ struct SettingsView: View {
             .background(Theme.pageBackground.ignoresSafeArea())
             .navigationTitle("Cài đặt")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { AIToolbarButton() }
             .onAppear {
                 roomText = engine.room
                 photoManager.refreshStorage()

@@ -309,7 +309,7 @@ final class AIChatViewModel: ObservableObject {
     }
 }
 
-/// Cửa sổ chat dạng popup (bảng trượt) mở từ nút ✨ nổi. Dùng chung một AIChatViewModel của cả app, nên cuộc trò chuyện còn nguyên khi đổi tab.
+/// Cửa sổ chat dạng popup (bảng trượt) mở từ nút ✨ góc phải trên. Dùng chung một AIChatViewModel của cả app, nên cuộc trò chuyện còn nguyên khi đổi tab.
 struct AIChatView: View {
     @EnvironmentObject var store: SnapshotStore
     @EnvironmentObject var vm: AIChatViewModel
@@ -527,21 +527,17 @@ struct AIKeySettingsView: View {
     }
 }
 
-/// Nút ✨ nổi ở góc phải dưới, có ở mọi tab. Chạm để mở cửa sổ chat.
-struct AIFloatingButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: 40, height: 40)
-                .background(
-                    Circle().fill(Theme.accent.opacity(0.92))   // một màu chủ đạo (trước là dải tím-hồng)
-                )
-                .shadow(color: Color.black.opacity(0.28), radius: 8, x: 0, y: 4)
+/// Nút ✨ hỏi AI ở góc phải trên của cả 5 tab (01/01/2027). Trước đây nổi ở góc phải dưới nên che số trong danh sách và đè nút "Không cần nhận".
+struct AIToolbarButton: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigationBarTrailing) {
+            Button {
+                Haptics.tap()
+                NotificationRouter.shared.showAI = true
+            } label: {
+                Image(systemName: "sparkles").foregroundColor(Theme.accent)
+            }
+            .accessibilityLabel("Hỏi trợ lý AI")
         }
-        .accessibilityLabel("Hỏi AI về đơn hàng")
     }
 }

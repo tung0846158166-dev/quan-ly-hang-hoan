@@ -315,6 +315,7 @@ struct OrdersView: View {
                         .accessibilityLabel("Cập nhật danh sách đơn")
                     }
                 }
+                AIToolbarButton()
             }
             .safeAreaInset(edge: .bottom) { if selecting { bulkBar } }
             .alert("Lý do khiếu nại \(picked.count) đơn", isPresented: $askBulkComplaint) {

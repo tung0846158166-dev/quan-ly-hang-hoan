@@ -42,7 +42,6 @@ struct ContentView: View {
     @EnvironmentObject var store: SnapshotStore
     @EnvironmentObject var router: NotificationRouter
     @StateObject private var aiVM = AIChatViewModel()
-    @State private var showAI = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -59,39 +58,28 @@ struct ContentView: View {
 
             TabView(selection: $router.tab) {
                 HomeView()
-                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Tổng quan", systemImage: "house.fill") }
                     .tag(NotificationRouter.homeTab)
                 ScanView()
-                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Quét", systemImage: "barcode.viewfinder") }
                     .badge(engine.pendingCount)
                     .tag(NotificationRouter.scanTab)
                 StockView()
-                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Kho", systemImage: "archivebox.fill") }
                     .tag(NotificationRouter.stockTab)
                 OrdersView()
-                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Đơn", systemImage: "shippingbox.fill") }
                     .badge(store.overdueCount)
                     .tag(NotificationRouter.ordersTab)
                 SettingsView()
-                    .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 52) }   // chừa chỗ cho nút AI nổi
                     .tabItem { Label("Cài đặt", systemImage: "gearshape.fill") }
                     .tag(NotificationRouter.settingsTab)
             }
             .tint(Theme.accent)
-            .overlay(alignment: .bottomTrailing) {
-                // Nút ✨ hỏi AI: có ở mọi tab, nằm trên thanh tab.
-                AIFloatingButton { Haptics.tap(); showAI = true }
-                    .padding(.trailing, 10)
-                    .padding(.bottom, 96)
-            }
         }
         .environmentObject(aiVM)
-        .onAppear { aiVM.bind(store); aiVM.bindEngine(engine); if ScreenshotMode.openAI { showAI = true } }
-        .sheet(isPresented: $showAI) {
+        .onAppear { aiVM.bind(store); aiVM.bindEngine(engine); if ScreenshotMode.openAI { router.showAI = true } }
+        .sheet(isPresented: $router.showAI) {
             // Cửa sổ chat dạng popup: kéo xuống để đóng; cuộc trò chuyện giữ nguyên khi đổi tab.
             AIChatView()
                 .environmentObject(aiVM)

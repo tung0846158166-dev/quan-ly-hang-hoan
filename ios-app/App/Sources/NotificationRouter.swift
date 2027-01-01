@@ -15,6 +15,7 @@ final class NotificationRouter: ObservableObject {
     @Published var tab = 0
     @Published var openRow: OrderRow?
     @Published var showNotifications = false
+    @Published var showAI = false
     @Published var pendingOrdersFilter: OrderFilter?
     @Published var pendingOrdersPlatform: String?
     var pendingOrdersKind: OrderKind = .returns

@@ -82,6 +82,7 @@ struct StockView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") }.disabled(loading)
                 }
+                AIToolbarButton()
             }
             .task { if !stockFull && section == .count { section = .skus }; await reload() }
             .sheet(isPresented: $showScan) {

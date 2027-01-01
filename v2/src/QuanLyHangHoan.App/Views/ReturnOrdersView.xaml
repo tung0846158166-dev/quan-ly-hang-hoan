@@ -130,6 +130,10 @@
                                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusSuspectLost}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
                                     <TextBlock><Run Text="Nghi thất lạc" /><Run Text="{Binding SuspectLostCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
                                 </Button>
+                                <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="packedcancel" ToolTip="Đơn hủy có người quét đóng gói trên Salework mà kho chưa nhận lại hàng">
+                                    <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusPackedCancel}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
+                                    <TextBlock><Run Text="Hủy sau đóng gói" /><Run Text="{Binding PackedCancelCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>
+                                </Button>
                                 <Button Command="{Binding SetStatusFilterCommand}" CommandParameter="oldcancel" ToolTip="Đơn hủy chờ quá 16 ngày, nhiều khả năng không có hàng về">
                                     <Button.Style><Style TargetType="Button" BasedOn="{StaticResource FilterSeg}"><Style.Triggers><DataTrigger Binding="{Binding IsStatusOldCancel}" Value="True"><Setter Property="Tag" Value="on" /></DataTrigger></Style.Triggers></Style></Button.Style>
                                     <TextBlock><Run Text="Đơn hủy cũ" /><Run Text="{Binding OldCancelCount, Mode=OneWay, StringFormat=' {0:N0}'}" /></TextBlock>

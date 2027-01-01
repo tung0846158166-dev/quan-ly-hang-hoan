@@ -151,6 +151,14 @@ public sealed class LongWaitAndShopeeFulfilledTests
         var vm = new ReturnOrdersViewModel(new FakeDataService(() => Now), ReturnTableScope.ShopeeCancelled, editService: new Edit(), dialogService: new Dialogs(), onDataChangedAsync: () => Task.CompletedTask, loadInitialData: false);
         vm.LoadOrders(new[] { packed, C("label", "Huỷ sau chuẩn bị · Đã huỷ", "") }, Now);
         Assert.Contains("Huỷ sau đóng gói · Đã huỷ", vm.PlatformStatusOptions);
+        var oldPacked = C("oldpacked", "Huỷ sau chuẩn bị · Đã huỷ", "goi1"); oldPacked.ReturnDate = Now.AddDays(-30).ToString("dd/MM/yyyy HH:mm");
+        var donePacked = C("done", "Huỷ sau chuẩn bị · Đã huỷ", "goi1"); donePacked.Status = "Hàng đã trả";
+        vm.LoadOrders(new[] { packed, oldPacked, donePacked, C("label", "Huỷ sau chuẩn bị · Đã huỷ", "") }, Now);
+        Assert.Equal((2, 0), (vm.PackedCancelCount, vm.OldCancelCount));   // đơn đã đóng gói không nằm trong "Đơn hủy cũ" để bị bỏ hàng loạt
+        vm.StatusFilter = ReturnOrdersViewModel.PackedCancelFilter;
+        Assert.Equal(new[] { "oldpacked", "packed" }, vm.FilteredOrders.Select(r => r.Source.Id).Order());
+        vm.StatusFilter = "all";
+        vm.LoadOrders(new[] { packed, C("label", "Huỷ sau chuẩn bị · Đã huỷ", "") }, Now);
         vm.PlatformStatusFilter = "Huỷ sau đóng gói · Đã huỷ";
         Assert.Equal(new[] { "packed" }, vm.FilteredOrders.Select(r => r.Source.Id));
         Assert.Contains(new OrderDetailViewModel(packed, Now).InfoRows, r => r.Value == "Huỷ sau đóng gói · Đã huỷ");

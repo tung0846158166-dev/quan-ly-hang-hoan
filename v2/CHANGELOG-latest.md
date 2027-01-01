@@ -1,3 +1,6 @@
+Bản 2.9.4 — Nút "Hủy sau đóng gói":
+- Hàng hoàn > Chờ nhận có nút "Hủy sau đóng gói": đơn hủy đã có người đóng gói mà kho chưa nhận lại. Các đơn này không còn nằm trong "Đơn hủy cũ".
+
 Bản 2.9.3 — Đơn hủy đã đóng gói ghi rõ là "Huỷ sau đóng gói":
 - Đơn hủy có người quét đóng gói trên Salework hiện "Huỷ sau đóng gói"; đơn mới chỉ tạo mã vận đơn vẫn là "Huỷ sau chuẩn bị". Lọc riêng được ở ô Trạng thái kiện.
 

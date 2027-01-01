@@ -725,7 +725,11 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public bool IsStatusYellow => StatusFilter == "yellow";
     public bool IsStatusRed => StatusFilter == "red";
     // Chờ quá lâu (27/12/2026): hai danh sách để kiểm tra, không tự đổi trạng thái
-    public const string SuspectLostFilter = "suspect", OldCancelFilter = "oldcancel", NeedClaimFilter = "claim";
+    public const string SuspectLostFilter = "suspect", OldCancelFilter = "oldcancel", NeedClaimFilter = "claim", PackedCancelFilter = "packedcancel";
+    /// <summary>Hủy sau đóng gói (chủ dự án 01/01/2027): đơn hủy có người quét đóng gói mà kho chưa nhận lại hàng.</summary>
+    public bool IsStatusPackedCancel => StatusFilter == PackedCancelFilter;
+    [ObservableProperty] private int _packedCancelCount;
+    private static bool IsPackedCancel(ReturnOrderRowViewModel row) => row.Source.PackedBy.Length > 0 && AlertThresholds.IsOrderPending(row.Status) && IsCancelledRow(row);
     /// <summary>Cần khiếu nại (27/12/2026): sàn báo đã về mà kho chưa quét, chưa khiếu nại; đơn sắp hết hạn lên đầu.</summary>
     public bool IsStatusNeedClaim => StatusFilter == NeedClaimFilter;
     [ObservableProperty] private int _needClaimCount;
@@ -743,7 +747,8 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         : $"{_filtered.Count:N0} đơn hủy chờ quá {LongWait.OldCancelDays} ngày. Hàng của đơn hủy gần như luôn về trong {LongWait.OldCancelDays} ngày, nên các đơn này nhiều khả năng không có hàng về. Xem lại rồi chuyển sang Không cần nhận để danh sách chờ gọn lại.";
     private static bool IsCancelledRow(ReturnOrderRowViewModel row) => AlertThresholds.IsCancelledOrder(row.Source);
     private static bool IsSuspectLost(ReturnOrderRowViewModel row) => LongWait.IsSuspectLost(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt, row.Source.RefundedAt.Length > 0);
-    private static bool IsOldCancel(ReturnOrderRowViewModel row) => LongWait.IsOldCancel(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt);
+    // đơn đã đóng gói có danh sách riêng: hàng đã rời kệ nên không được gom vào nút "Chuyển tất cả sang Không cần nhận"
+    private static bool IsOldCancel(ReturnOrderRowViewModel row) => row.Source.PackedBy.Length == 0 && LongWait.IsOldCancel(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt);
 
     public bool IsStatusLost => StatusFilter == "lost";
     public bool IsStatusUnneeded => StatusFilter == "unneeded";
@@ -906,6 +911,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         OnPropertyChanged(nameof(IsStatusSuspectLost));
         OnPropertyChanged(nameof(IsStatusNeedClaim));
         OnPropertyChanged(nameof(IsStatusOldCancel));
+        OnPropertyChanged(nameof(IsStatusPackedCancel));
         if (_suppressFilterRefresh) return;
         ApplyFiltersAndSort();
     }
@@ -1160,7 +1166,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
     private void RecalculateStatusCounts()
     {
-        int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0, suspect = 0, oldCancel = 0, needClaim = 0;
+        int pending = 0, received = 0, yellow = 0, red = 0, lost = 0, unneeded = 0, suspect = 0, oldCancel = 0, packedCancel = 0, needClaim = 0;
         // 29/11/2026: số trên các nút trạng thái theo CÙNG bộ lọc đang chọn (ngày, giờ về, tìm kiếm...), chỉ trừ chính lọc trạng thái
         var kw = AlertThresholds.NormalizeForSearch(SearchText).Trim();
         var kws = SearchTokens();
@@ -1192,6 +1198,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             {
                 pending++;
                 if (row.NeedsClaim) needClaim++;
+                if (IsPackedCancel(row)) packedCancel++;
                 if (IsSuspectLost(row)) suspect++;
                 else if (IsOldCancel(row)) oldCancel++;
                 if (row.AlertLevel == AlertLevel.Yellow) yellow++;
@@ -1208,6 +1215,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         SuspectLostCount = suspect;
         NeedClaimCount = needClaim;
         OldCancelCount = oldCancel;
+        PackedCancelCount = packedCancel;
 
         CountsUpdated?.Invoke();
     }
@@ -1781,6 +1789,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             SuspectLostFilter => IsSuspectLost(row),
             NeedClaimFilter => row.NeedsClaim,
             OldCancelFilter => IsOldCancel(row),
+            PackedCancelFilter => IsPackedCancel(row),
             "lost" => row.Status.Equals(ReceiveStatus.Lost, StringComparison.OrdinalIgnoreCase)
                    || row.Status.Equals("Hư hỏng", StringComparison.OrdinalIgnoreCase),
             "unneeded" => row.Status.Equals(ReceiveStatus.NotNeeded, StringComparison.OrdinalIgnoreCase),

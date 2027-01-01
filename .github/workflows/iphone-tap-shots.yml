@@ -1,0 +1,63 @@
+name: Chụp ảnh iPhone sau khi bấm nút (máy giả lập, dữ liệu mẫu)
+on:
+  workflow_dispatch:
+  push:
+    branches: [ v2-rewrite ]
+    paths:
+      - ".github/iphone-ui/**"
+      - ".github/workflows/iphone-tap-shots.yml"
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - name: Chạy app, bấm và chụp
+        working-directory: ios-app/App
+        run: |
+          sips -z 1024 1024 ../../app_icon.png --out Sources/Assets.xcassets/AppIcon.appiconset/icon.png
+          cat >> project.yml <<'Y'
+            TapShots:
+              type: bundle.ui-testing
+              platform: iOS
+              sources:
+                - ../../.github/iphone-ui
+              dependencies:
+                - target: QuetHangHoan
+              settings:
+                base:
+                  PRODUCT_BUNDLE_IDENTIFIER: com.quanlyhanghoan.tapshots
+                  GENERATE_INFOPLIST_FILE: YES
+                  SWIFT_VERSION: "5.9"
+          schemes:
+            TapShots:
+              build:
+                targets:
+                  QuetHangHoan: all
+                  TapShots: [test]
+              test:
+                targets: [TapShots]
+          Y
+          xcodegen generate
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]; c=c or [x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; print(c[-1]['udid'])")
+          xcrun simctl boot "$DEV"; xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl status_bar "$DEV" override --time "9:41" --batteryState charged --batteryLevel 100 || true
+          set +e
+          xcodebuild test -project QuetHangHoan.xcodeproj -scheme TapShots -destination "id=$DEV" -derivedDataPath build/dd CODE_SIGN_IDENTITY="-" > tap.log 2>&1
+          status=$?
+          grep -E "error:|failed" tap.log | sort -u | head -30 | while IFS= read -r l; do echo "::error::$(echo "$l" | cut -c1-400)"; done
+          ls -la /tmp/tapshots
+          exit $status
+      - name: Đăng ảnh (pre-release, không phải bản cài)
+        if: always()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v2-tap-${{ github.run_number }}
+          name: "Ảnh iPhone sau khi bấm nút (dữ liệu mẫu) #${{ github.run_number }}"
+          body: "Ảnh chụp tự động để chủ dự án xem giao diện. Không phải bản cài."
+          prerelease: true
+          make_latest: "false"
+          files: /tmp/tapshots/*.png

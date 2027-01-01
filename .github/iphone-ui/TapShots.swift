@@ -30,6 +30,18 @@ final class TapShots: XCTestCase {
         }
     }
 
+    func testCancelDateFilter() {
+        let app = open()
+        button(app, "Khác").tap()
+        button(app, "Hủy sau đóng gói").tap()
+        app.buttons["ngay-huy"].firstMatch.tap()
+        sleep(1)
+        shot("ngay-huy-1-menu")
+        app.buttons["Tự chọn ngày"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Từ ngày"].waitForExistence(timeout: 10))
+        shot("ngay-huy-2-tu-chon")
+    }
+
     func testAIButton() {
         let app = open()
         app.buttons["Hỏi trợ lý AI"].firstMatch.tap()

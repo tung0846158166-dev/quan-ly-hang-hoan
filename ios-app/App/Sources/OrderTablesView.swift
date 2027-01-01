@@ -17,30 +17,8 @@ struct CancelledTableView: View {
     @State private var detail: OrderRow?
     @State private var all: [OrderRow] = []
     /// 26/12/2026: lọc theo ngày hủy (giống danh sách Đơn hàng chính).
-    private enum DayRange: String, CaseIterable { case all = "Mọi ngày", today = "Hôm nay", yesterday = "Hôm qua", d7 = "7 ngày", d30 = "30 ngày", month = "Tháng này" }
-    @State private var range: DayRange = .all
-
-    /// Đơn hủy trong khoảng ngày đã chọn (đơn không đọc được ngày chỉ hiện ở "Mọi ngày").
-    private var ranged: [OrderRow] {
-        guard range != .all else { return all }
-        let cal = CloudRowMapper.vietnamCalendar
-        let today = cal.startOfDay(for: Date())
-        func back(_ d: Int) -> Date { cal.date(byAdding: .day, value: -d, to: today) ?? today }
-        let (a, b): (Date, Date)
-        switch range {
-        case .all: return all
-        case .today: (a, b) = (today, today)
-        case .yesterday: (a, b) = (back(1), back(1))
-        case .d7: (a, b) = (back(6), today)
-        case .d30: (a, b) = (back(29), today)
-        case .month: (a, b) = (cal.date(from: cal.dateComponents([.year, .month], from: today)) ?? today, today)
-        }
-        return all.filter { r in
-            guard let d = OrderStats.parseDate(r.rd, calendar: cal) else { return false }
-            let day = cal.startOfDay(for: d)
-            return day >= a && day <= b
-        }
-    }
+    @State private var range = DayFilter()
+    private var ranged: [OrderRow] { range.apply(all, now: Date()) }
 
     private var list: [OrderRow] {
         if onlyOld { return oldRows }
@@ -67,15 +45,7 @@ struct CancelledTableView: View {
             .padding(.horizontal, 14)
             .padding(.top, 6)
 
-            HStack {
-                Image(systemName: "calendar").foregroundStyle(.secondary)
-                Picker("Ngày hủy", selection: $range) {
-                    ForEach(DayRange.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.menu)
-                Spacer()
-            }
-            .padding(.horizontal, 14)
+            DayFilterBar(filter: $range)
 
             if onlyOld || !oldRows.isEmpty {
                 Button { Haptics.tap(); onlyOld.toggle(); picked = [] } label: {
@@ -273,7 +243,9 @@ struct CancelAfterPrepView: View {
     @State private var detail: OrderRow?
     @State private var loaded: [OrderRow] = []
     @State private var withLabelOnly = false       // true: thêm đơn mới tạo mã vận đơn, không thấy người đóng gói
-    private var all: [OrderRow] { withLabelOnly ? loaded : loaded.filter { $0.isCancelAfterPacking } }
+    @State private var range = DayFilter()
+    private var ranged: [OrderRow] { range.apply(loaded, now: Date()) }
+    private var all: [OrderRow] { withLabelOnly ? ranged : ranged.filter { $0.isCancelAfterPacking } }
 
     private var list: [OrderRow] {
         switch show {
@@ -294,8 +266,10 @@ struct CancelAfterPrepView: View {
             .padding(.horizontal, 14)
             .padding(.top, 6)
 
+            DayFilterBar(filter: $range)
+
             Toggle(isOn: $withLabelOnly) {
-                Text("Thêm đơn chưa thấy người đóng gói (\(loaded.filter { !$0.isCancelAfterPacking && (show == .all || (show == .pending ? $0.pd : $0.rv)) }.count))")
+                Text("Thêm đơn chưa thấy người đóng gói (\(ranged.filter { !$0.isCancelAfterPacking && (show == .all || (show == .pending ? $0.pd : $0.rv)) }.count))")
                     .font(.subheadline)
             }
             .padding(.horizontal, 14)
@@ -304,7 +278,7 @@ struct CancelAfterPrepView: View {
 
             List {
                 if list.isEmpty {
-                    Text(store.rows.contains { !$0.ps.isEmpty } ? "Không có đơn Hủy sau đóng gói" : "Máy tính chưa gửi cột Trạng thái sàn — cập nhật máy tính lên bản mới rồi kéo xuống để tải lại")
+                    Text(range.choice != .all ? "Không có đơn trong khoảng ngày này" : store.rows.contains { !$0.ps.isEmpty } ? "Không có đơn Hủy sau đóng gói" : "Máy tính chưa gửi cột Trạng thái sàn — cập nhật máy tính lên bản mới rồi kéo xuống để tải lại")
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -354,6 +328,7 @@ struct CancelAfterPrepView: View {
         }
         .sheet(item: $detail) { DetailView(row: $0) }
         .onChange(of: show) { _ in picked = [] }
+        .onChange(of: range) { _ in picked = [] }
         .onChange(of: withLabelOnly) { _ in picked = [] }
         .task(id: dataToken) {
             let rowsSnapshot = store.rows
@@ -678,6 +653,34 @@ struct ReturnWatchView: View {
                 .foregroundStyle(.secondary)
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Thanh chọn ngày hủy, dùng chung cho "Đơn hủy" và "Hủy sau đóng gói".
+struct DayFilterBar: View {
+    @Binding var filter: DayFilter
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Image(systemName: "calendar").foregroundStyle(.secondary)
+                Text("Ngày hủy").font(.subheadline)
+                Spacer()
+                Picker("Ngày hủy", selection: $filter.choice) {
+                    ForEach(DayFilter.Choice.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("ngay-huy")
+            }
+            if filter.choice == .custom {
+                DatePicker("Từ ngày", selection: $filter.from, in: ...Date(), displayedComponents: .date)
+                DatePicker("Đến ngày", selection: $filter.to, in: ...Date(), displayedComponents: .date)
+            }
+        }
+        .font(.subheadline)
+        .environment(\.locale, Locale(identifier: "vi_VN"))
+        .environment(\.timeZone, CloudRowMapper.vietnamCalendar.timeZone)
+        .padding(.horizontal, 14)
     }
 }
 

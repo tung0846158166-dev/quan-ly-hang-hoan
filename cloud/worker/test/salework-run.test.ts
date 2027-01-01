@@ -295,7 +295,7 @@ describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự �
     orders = [1, 2, 3, 4, 5, 6].map((n) => order(n));
     await cron();
     await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001002" }] }, phone);
-    requests = [rq(1, 10), rq(2, 10), rq(3, 2), rq(4, 10, { status: "ĐANG XỬ LÝ" }), rq(5, 10, { return_tracking_id: "841000009999" }), rq(6, 10, { update_time: null })];
+    requests = [rq(1, 12), rq(2, 12), rq(3, 9), rq(4, 12, { status: "ĐANG XỬ LÝ" }), rq(5, 12, { return_tracking_id: "841000009999" }), rq(6, 12, { update_time: null })];
     const before = (await parcels()).find((p) => p.orderId === code(1));
     expect(await mark(false)).toMatchObject({ ok: true, dry: true, refunded: 4, marked: 1 });
     expect(await extra(1)).toBe("");
@@ -316,7 +316,7 @@ describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự �
 
   it("danh sách chạy khô có mã đơn, mã vận đơn, giờ hoàn tiền; điện thoại không được gọi", async () => {
     await cron();
-    requests = [rq(1, 10)];
+    requests = [rq(1, 12)];
     const r = await mark(false, { list: true });
     expect(r.list).toMatchObject([{ order: code(1), track: "841000001001" }]);
     expect((await call("POST", "/admin/salework", { refunded: true }, phone)).status).toBe(403);
@@ -325,7 +325,7 @@ describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự �
   it("lượt tối: tự chạy một lần sau các bước khác; lượt ngày không chạy; hỏng 2 tối liền mới báo", async () => {
     const drain = () => inDo(async (i, st) => { let n = 0; while (await st.storage.getAlarm() !== null && n++ < 12) { await st.storage.deleteAlarm(); await i.alarm(); } });
     const evening = (on: boolean) => inDo((i) => { i.isEvening = () => on; });
-    requests = [rq(1, 10)];
+    requests = [rq(1, 12)];
     await evening(false); await cron(); await drain();
     expect(await extra(1)).toBe("");
     await evening(true); await cron(); await drain();

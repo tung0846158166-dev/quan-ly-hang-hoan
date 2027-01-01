@@ -59,7 +59,7 @@ const fail = (status: number, code: string, message: string): never => { throw n
 const ITEMS_BATCH = 25;   // mỗi lượt gọi chỉ được ra ngoài 50 lần, đăng nhập đã tốn khoảng 10
 const REFUND_DONE = "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG";
 /** Hoàn tiền quá ngần ấy ngày mà kho chưa quét mới tính là nghi thất lạc; mỗi tối đọc yêu cầu của REFUND_DAYS ngày (tối đa 2.000 yêu cầu một lượt). */
-const REFUND_GRACE_DAYS = 7, REFUND_DAYS = 24;
+const REFUND_GRACE_DAYS = 10, REFUND_DAYS = 24;   // 01/01/2027: 2.947 kiện thật, quá 7 ngày mới nhận có 87 kiện, quá 10 ngày chỉ có 3
 const SHOPEE_DAYS = 60, SALEWORK_TRIES = 3, SALEWORK_RETRY_MS = 5 * 60_000;
 interface SaleworkOutcome { ok: boolean; step?: string; message?: string; retry?: boolean | number; [k: string]: unknown }
 interface SaleworkState { at?: number; loginFails?: number; retry?: number; ok?: boolean; step?: string; message?: string; [k: string]: unknown }

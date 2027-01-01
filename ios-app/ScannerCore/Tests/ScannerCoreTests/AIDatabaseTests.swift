@@ -114,10 +114,12 @@ final class AIDatabaseTests: XCTestCase {
 
     func testWideRowsCarryNamesAndSkipBlanks() {
         let row = (ask(tools(), "SELECT * FROM kien WHERE id='1'")["dong"] as? [[String: Any]])?.first
-        XCTAssertEqual(row?["nguoi_dong_goi"] as? String, "goi1")
+        XCTAssertEqual(row?["người đóng gói"] as? String, "goi1")
+        XCTAssertEqual(row?["hủy sau đóng gói"] as? String, "có")
         XCTAssertNotNil(row)
-        XCTAssertNil(row?["san_hoan_tien_luc"])
-        XCTAssertEqual(row?["cac_mon"] as? String, "Áo Polo STRIPES, màu Đen, size L, mua 1, hoàn 1")
+        XCTAssertNil(row?["lúc sàn hoàn tiền"])
+        XCTAssertNil(row?["lưu trữ"])
+        XCTAssertEqual(row?["sản phẩm trong kiện"] as? String, "Áo Polo STRIPES, màu Đen, size L, mua 1, hoàn 1")
     }
 
     func testThirteenThousandParcelsLoadFast() {

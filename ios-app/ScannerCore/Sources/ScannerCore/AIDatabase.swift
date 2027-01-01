@@ -160,8 +160,13 @@ public final class AIDatabase {
             let few = rows.count <= 3
             res["dong"] = rows.map { row in
                 var o: [String: Any] = [:]
-                for (i, v) in row.enumerated() where !(v is NSNull) && (v as? String) != "" { o[head[i]] = v }
-                if few, let id = o["id"] as? String { o["cac_mon"] = itemsOf(id) }   // xem chi tiết một mã: kèm luôn sản phẩm, đỡ một lượt hỏi AI
+                for (i, v) in row.enumerated() where !(v is NSNull) && (v as? String) != "" {
+                    let key = head[i], label = AIShared.labels[key] ?? key
+                    if Self.numeric.contains(key), key != "tien", key != "so_luong" {   // cột 0/1: chỉ ghi khi có
+                        if (v as? Int) == 1 { o[label] = "có" }
+                    } else { o[label] = v }
+                }
+                if few, let id = o["id"] as? String { o["sản phẩm trong kiện"] = itemsOf(id) }   // xem chi tiết một mã: kèm luôn sản phẩm, đỡ một lượt hỏi AI
                 return o
             } as [[String: Any]]
         }

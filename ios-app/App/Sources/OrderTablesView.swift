@@ -263,7 +263,7 @@ struct CancelledTableView: View {
     }
 }
 
-/// Bảng "Hủy sau chuẩn bị": đơn ở bảng chính có cột Trạng thái sàn ghi "Huỷ sau chuẩn bị".
+/// Bảng "Hủy sau đóng gói" (chủ dự án 01/01/2027): mặc định chỉ đơn có người quét đóng gói; bật thêm để xem cả đơn sàn ghi "Huỷ sau chuẩn bị" (mới tạo mã vận đơn).
 struct CancelAfterPrepView: View {
     @EnvironmentObject var engine: SyncEngine
     @EnvironmentObject var store: SnapshotStore
@@ -272,8 +272,8 @@ struct CancelAfterPrepView: View {
     @State private var picked: Set<String> = []
     @State private var detail: OrderRow?
     @State private var loaded: [OrderRow] = []
-    @State private var packedOnly = false          // 01/01/2027: chỉ đơn có người quét đóng gói (hàng chắc chắn đã rời kệ)
-    private var all: [OrderRow] { packedOnly ? loaded.filter { $0.isCancelAfterPacking } : loaded }
+    @State private var withLabelOnly = false       // true: thêm đơn mới tạo mã vận đơn, không thấy người đóng gói
+    private var all: [OrderRow] { withLabelOnly ? loaded : loaded.filter { $0.isCancelAfterPacking } }
 
     private var list: [OrderRow] {
         switch show {
@@ -294,8 +294,8 @@ struct CancelAfterPrepView: View {
             .padding(.horizontal, 14)
             .padding(.top, 6)
 
-            Toggle(isOn: $packedOnly) {
-                Text("Chỉ đơn đã đóng gói (\(loaded.filter { $0.isCancelAfterPacking && (show == .all || (show == .pending ? $0.pd : $0.rv)) }.count))")
+            Toggle(isOn: $withLabelOnly) {
+                Text("Thêm đơn chưa thấy người đóng gói (\(loaded.filter { !$0.isCancelAfterPacking && (show == .all || (show == .pending ? $0.pd : $0.rv)) }.count))")
                     .font(.subheadline)
             }
             .padding(.horizontal, 14)
@@ -304,7 +304,7 @@ struct CancelAfterPrepView: View {
 
             List {
                 if list.isEmpty {
-                    Text(store.rows.contains { !$0.ps.isEmpty } ? (packedOnly ? "Không có đơn Hủy sau đóng gói" : "Không có đơn Hủy sau chuẩn bị") : "Máy tính chưa gửi cột Trạng thái sàn — cập nhật máy tính lên bản mới rồi kéo xuống để tải lại")
+                    Text(store.rows.contains { !$0.ps.isEmpty } ? "Không có đơn Hủy sau đóng gói" : "Máy tính chưa gửi cột Trạng thái sàn — cập nhật máy tính lên bản mới rồi kéo xuống để tải lại")
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -320,7 +320,7 @@ struct CancelAfterPrepView: View {
             .scrollContentBackground(.hidden)
         }
         .background(Theme.pageBackground.ignoresSafeArea())
-        .navigationTitle("Hủy sau chuẩn bị (\(all.count))")
+        .navigationTitle("Hủy sau đóng gói (\(all.count))")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -354,7 +354,7 @@ struct CancelAfterPrepView: View {
         }
         .sheet(item: $detail) { DetailView(row: $0) }
         .onChange(of: show) { _ in picked = [] }
-        .onChange(of: packedOnly) { _ in picked = [] }
+        .onChange(of: withLabelOnly) { _ in picked = [] }
         .task(id: dataToken) {
             let rowsSnapshot = store.rows
             let filtered = await Task.detached(priority: .userInitiated) {

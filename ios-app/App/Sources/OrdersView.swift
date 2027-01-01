@@ -222,7 +222,7 @@ struct OrdersView: View {
             if !p.isEmpty && p != "Khác" { platSet.insert(p) }
             if r.inReturnWatch && r.returnWatchStage < 4 { rwActive += 1 }
             if r.k == "c" && r.pd { cxlPending += 1 }   // 27/12/2026: "Không cần nhận" không còn là việc phải làm
-            if r.pd && r.isCancelAfterPrep { prepPending += 1 }   // 09/12/2026: đơn này thuộc loại Đơn hủy, trước lọc nhầm đơn hoàn -> bảng trống
+            if r.pd && r.isCancelAfterPacking { prepPending += 1 }   // 09/12/2026: đơn này thuộc loại Đơn hủy, trước lọc nhầm đơn hoàn -> bảng trống
         }
         let prodCount = ProductMetrics.compute(rows: rows).products.count
         return SummaryOutput(
@@ -508,7 +508,7 @@ struct OrdersView: View {
             // 3 bảng ít dùng gom vào một nút để hàng trên gọn (24/12/2026)
             Menu {
                 Button { moreTable = .shelf } label: { Label("Chờ vào kệ", systemImage: "tray.and.arrow.down.fill") }
-                Button { moreTable = .afterPrep } label: { Label(afterPrepPending > 0 ? "Sau chuẩn bị (\(afterPrepPending))" : "Sau chuẩn bị", systemImage: "shippingbox.fill") }
+                Button { moreTable = .afterPrep } label: { Label(afterPrepPending > 0 ? "Hủy sau đóng gói (\(afterPrepPending))" : "Hủy sau đóng gói", systemImage: "shippingbox.fill") }
                 Button { moreTable = .defects } label: { Label("Có vấn đề", systemImage: "exclamationmark.triangle.fill") }
                 Button { moreTable = .products } label: { Label("Sản phẩm", systemImage: "tshirt.fill") }
             } label: {

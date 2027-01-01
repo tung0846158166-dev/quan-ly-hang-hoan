@@ -58,6 +58,6 @@ final class ReturnProgressTests: XCTestCase {
 
     func testDraftTellsWhatReallyHappened() {
         XCTAssertTrue(ComplaintDraft.text(row("a", late)).contains("khách đã gửi trả hàng lúc 18/12/2026 09:00 nhưng tới nay shop chưa nhận được kiện này"))
-        XCTAssertTrue(ComplaintDraft.text(row("b", delivered)).contains("TikTok báo kiện hoàn đã về shop lúc 27/12/2026 18:00 nhưng shop chưa nhận được"))
+        XCTAssertTrue(ComplaintDraft.text(row("b", delivered)).contains("TikTok Shop báo kiện hoàn đã về shop lúc 27/12/2026 18:00 nhưng shop chưa nhận được"))
     }
 }

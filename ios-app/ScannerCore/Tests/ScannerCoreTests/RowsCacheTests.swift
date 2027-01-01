@@ -9,10 +9,11 @@ final class RowsCacheTests: XCTestCase {
         r.ty = "Đơn hủy"; r.pre = true; r.pd = false; r.rv = true; r.wl = true; r.wr = "lý do"; r.nt = "ghi chú"; r.rcd = "02/02/2026"; r.lv = 0
         r.ci = "id1"; r.pid = "id1"; r.ps = "Đã hủy"; r.x = "A B"; r.rw = 5; r.rws = 2; r.ar = 7; r.rn = "Áo"; r.pr = 9; r.cr = "SPX"
         r.kn = "Đang xử lý"; r.kna = "a"; r.knn = "b"; r.knd = "d"; r.df = "Rách"; r.dfa = "e"; r.ri = "1,0"; r.sb = "Gửi 2 kiện, nhận 1/2"; r.rf = "f"
+        r.ra = 11; r.rs = 12; r.rr = 13; r.cf = 14; r.ct = 15; r.cw = "late"
         let plain = OrderRow(k: "m", c: "TEST2", o: "", p: "", n: "", co: "", sz: "", q: 1, rd: "", due: 0, st: "")
         XCTAssertEqual(RowsCache.decode(RowsCache.encode([r, plain]), now: now), [r, plain])
         // thêm trường vào OrderRow thì phải thêm vào RowsCache (và tăng phiên bản)
-        XCTAssertEqual(Mirror(reflecting: r).children.count, 39)
+        XCTAssertEqual(Mirror(reflecting: r).children.count, 45)
     }
 
     func testAlertRecomputedAndCorruptRejected() throws {

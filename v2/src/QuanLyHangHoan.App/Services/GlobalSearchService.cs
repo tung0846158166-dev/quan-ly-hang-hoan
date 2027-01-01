@@ -232,7 +232,7 @@ public static class GlobalSearchService
 
         return AlertThresholds.NormalizeForSearch(
             $"{o.OrderId} {o.ReturnOrderId} {o.Track} {o.ReturnTrack} {o.AltTrack} {o.ForwardTrack} {extraCodes} " +
-            $"{o.Platform} {o.OrderType} {o.Carrier} {o.Status} {o.PlatformStatus} " +
+            $"{o.Platform} {o.OrderType} {o.Carrier} {o.Status} {o.PlatformStatus} {(o.PackedBy.Length > 0 ? o.PlatformStatusText : "")} " +
             $"{itemsSummary} {itemDetails} {o.Note} {o.UserNote} {o.BuyerNote} {o.WatchlistReason}");
     }
 

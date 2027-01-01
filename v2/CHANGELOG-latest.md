@@ -1,4 +1,7 @@
-Bản 2.9.2 — Nghi thất lạc có thêm kiện TikTok đã hoàn tiền:
+Bản 2.9.3 — Đơn hủy đã đóng gói ghi rõ là "Huỷ sau đóng gói":
+- Đơn hủy có người quét đóng gói trên Salework hiện "Huỷ sau đóng gói"; đơn mới chỉ tạo mã vận đơn vẫn là "Huỷ sau chuẩn bị". Lọc riêng được ở ô Trạng thái kiện.
+
+Có từ bản 2.9.2:
 - Sàn đã hoàn tiền cho khách từ lâu mà kho chưa quét nhận thì kiện tự vào mục Nghi thất lạc; chi tiết đơn ghi rõ giờ hoàn tiền.
 - App chỉ nhắc để kiểm tra, không tự đổi trạng thái đơn. Hàng về thật thì quét nhận như bình thường.
 

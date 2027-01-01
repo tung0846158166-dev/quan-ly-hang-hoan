@@ -34,7 +34,7 @@ public sealed class ComplaintRowViewModel
     public string OrderId => Source.OrderId;
     public string DisplayTracking { get; }
     public string Status => Source.Status;
-    public string PlatformStatus => Source.PlatformStatus;
+    public string PlatformStatus => Source.PlatformStatusText;
     public string PriceFormatted => Source.Price > 0 ? Source.Price.ToString("N0", Vi) + " đ" : "";
     public string ItemsSummary { get; }
     public string ComplaintStatus => Source.ComplaintStatus;

@@ -93,7 +93,7 @@ public enum CloudRowMapper {
 
         if !p.orderType.isEmpty { row.ty = p.orderType }
         if !p.recvDate.isEmpty { row.rcd = clip(p.recvDate, 24) }
-        if !p.platformStatus.isEmpty { row.ps = clip(p.platformStatus, 60) }
+        if !p.platformStatus.isEmpty { row.ps = clip(p.platformStatusText, 60) }
         if p.price > 0 { row.pr = Int(p.price.rounded()) }
         if !p.carrier.isEmpty { row.cr = clip(p.carrier, 30) }
 

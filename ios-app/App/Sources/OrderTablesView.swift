@@ -271,7 +271,9 @@ struct CancelAfterPrepView: View {
     @State private var show: Show = .pending
     @State private var picked: Set<String> = []
     @State private var detail: OrderRow?
-    @State private var all: [OrderRow] = []
+    @State private var loaded: [OrderRow] = []
+    @State private var packedOnly = false          // 01/01/2027: chỉ đơn có người quét đóng gói (hàng chắc chắn đã rời kệ)
+    private var all: [OrderRow] { packedOnly ? loaded.filter { $0.isCancelAfterPacking } : loaded }
 
     private var list: [OrderRow] {
         switch show {
@@ -292,11 +294,17 @@ struct CancelAfterPrepView: View {
             .padding(.horizontal, 14)
             .padding(.top, 6)
 
+            Toggle(isOn: $packedOnly) {
+                Text("Chỉ đơn đã đóng gói (\(loaded.filter { $0.isCancelAfterPacking && (show == .all || (show == .pending ? $0.pd : $0.rv)) }.count))")
+                    .font(.subheadline)
+            }
+            .padding(.horizontal, 14)
+
             if let b = engine.banner { BannerStrip(banner: b).padding(.horizontal, 14) }
 
             List {
                 if list.isEmpty {
-                    Text(store.rows.contains { !$0.ps.isEmpty } ? "Không có đơn Hủy sau chuẩn bị" : "Máy tính chưa gửi cột Trạng thái sàn — cập nhật máy tính lên bản mới rồi kéo xuống để tải lại")
+                    Text(store.rows.contains { !$0.ps.isEmpty } ? (packedOnly ? "Không có đơn Hủy sau đóng gói" : "Không có đơn Hủy sau chuẩn bị") : "Máy tính chưa gửi cột Trạng thái sàn — cập nhật máy tính lên bản mới rồi kéo xuống để tải lại")
                         .foregroundStyle(.secondary)
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
@@ -346,13 +354,14 @@ struct CancelAfterPrepView: View {
         }
         .sheet(item: $detail) { DetailView(row: $0) }
         .onChange(of: show) { _ in picked = [] }
+        .onChange(of: packedOnly) { _ in picked = [] }
         .task(id: dataToken) {
             let rowsSnapshot = store.rows
             let filtered = await Task.detached(priority: .userInitiated) {
                 rowsSnapshot.filter { $0.isCancelAfterPrep }
             }.value
             guard !Task.isCancelled else { return }
-            all = filtered
+            loaded = filtered
         }
         .refreshable {
             guard !store.isDemoMode else { return }

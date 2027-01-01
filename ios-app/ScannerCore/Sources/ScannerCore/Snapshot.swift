@@ -92,12 +92,16 @@ public enum ReceivedTimeDisplay: Equatable {
 }
 
 extension OrderRow {
-    /// Đơn "Huỷ sau chuẩn bị": shop đã đóng gói rồi đơn mới bị huỷ (theo cột Trạng thái sàn).
+    /// Đơn "Huỷ sau chuẩn bị" (đã tạo mã vận đơn) hoặc "Huỷ sau đóng gói" (theo cột Trạng thái sàn).
     public var isCancelAfterPrep: Bool {
         if ps.isEmpty { return false }
         // dùng bản bỏ dấu có nhớ kết quả: hàm này chạy cho từng đơn khi mở tab Đơn (~12.000 dòng)
-        return ProductMetrics.removeTones(ps).contains("huy sau chuan bi")
+        let t = ProductMetrics.removeTones(ps)
+        return t.contains("huy sau chuan bi") || t.contains("huy sau dong goi")
     }
+
+    /// Đơn hủy mà Salework có ghi người quét đóng gói (01/01/2027): hàng chắc chắn đã rời kệ.
+    public var isCancelAfterPacking: Bool { !ps.isEmpty && ProductMetrics.removeTones(ps).contains("huy sau dong goi") }
 
     /// Định dạng ngày (và giờ nếu cần) đồng nhất kiểu Việt Nam `dd/MM/yyyy` hoặc `dd/MM/yyyy HH:mm`.
     public static func formatDisplayDate(_ date: Date, includeTime: Bool, calendar: Calendar = .current) -> String {

@@ -131,6 +131,31 @@ public sealed class LongWaitAndShopeeFulfilledTests
         Assert.Equal("", new Order { ExtraJson = QuanLyHangHoan.Data.Cloud.ParcelMapper.ExtraFrom(new System.Text.Json.Nodes.JsonObject(), paid.ExtraJson) }.RefundedAt);
     }
 
+    // Chủ dự án 01/01/2027: đơn hủy có người đóng gói phải ghi là hủy sau đóng gói
+    [Fact]
+    public void Cancelled_orders_with_a_packer_read_as_cancelled_after_packing()
+    {
+        Order C(string id, string platformStatus, string packer)
+        {
+            var o = O(id, "Đơn hủy", 1);
+            o.PlatformStatus = platformStatus;
+            if (packer.Length > 0) o.ExtraJson = "{\"packedBy\":\"" + packer + "\",\"packedAt\":\"26/12/2026 10:30\"}";
+            return o;
+        }
+        var packed = C("packed", "Huỷ sau chuẩn bị · Đã huỷ", "goi1");
+        Assert.Equal("Huỷ sau đóng gói · Đã huỷ", packed.PlatformStatusText);
+        Assert.Equal("Huỷ sau chuẩn bị · Đã huỷ", packed.PlatformStatus);
+        Assert.Equal("Huỷ sau chuẩn bị · Đã huỷ", C("x", "Huỷ sau chuẩn bị · Đã huỷ", "").PlatformStatusText);
+        Assert.Equal("Đã hủy", C("y", "Đã hủy", "goi1").PlatformStatusText);
+
+        var vm = new ReturnOrdersViewModel(new FakeDataService(() => Now), ReturnTableScope.ShopeeCancelled, editService: new Edit(), dialogService: new Dialogs(), onDataChangedAsync: () => Task.CompletedTask, loadInitialData: false);
+        vm.LoadOrders(new[] { packed, C("label", "Huỷ sau chuẩn bị · Đã huỷ", "") }, Now);
+        Assert.Contains("Huỷ sau đóng gói · Đã huỷ", vm.PlatformStatusOptions);
+        vm.PlatformStatusFilter = "Huỷ sau đóng gói · Đã huỷ";
+        Assert.Equal(new[] { "packed" }, vm.FilteredOrders.Select(r => r.Source.Id));
+        Assert.Contains(new OrderDetailViewModel(packed, Now).InfoRows, r => r.Value == "Huỷ sau đóng gói · Đã huỷ");
+    }
+
     [Fact]
     public async Task Tidying_old_cancels_asks_first_and_touches_only_the_listed_orders()
     {

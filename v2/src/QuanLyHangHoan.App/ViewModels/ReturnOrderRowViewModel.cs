@@ -92,7 +92,7 @@ public sealed class ReturnOrderRowViewModel
         ItemsBlob = ItemDisplay.FilterBlob(ItemDisplay.ParcelItems(source));
         SearchBlob = AlertThresholds.NormalizeForSearch(
             $"{source.OrderId} {source.ReturnOrderId} {source.Track} {source.ReturnTrack} {source.ForwardTrack} {source.AltTrack} " +
-            $"{source.Platform} {source.Carrier} {source.Status} {source.PlatformStatus} {source.OrderType} " +
+            $"{source.Platform} {source.Carrier} {source.Status} {source.PlatformStatus} {(source.PackedBy.Length > 0 ? source.PlatformStatusText : "")} {source.OrderType} " +
             $"{ItemsSummary} {source.Note} {source.BuyerNote} {source.UserNote}");
     }
 
@@ -103,7 +103,7 @@ public sealed class ReturnOrderRowViewModel
     public string ReturnOrderId => Source.ReturnOrderId;
     public string Platform => Source.Platform;
     public string OrderType => Source.OrderType;
-    public string PlatformStatus => Source.PlatformStatus;
+    public string PlatformStatus => Source.PlatformStatusText;
     public string Status => Source.Status;
     public string Carrier => Source.Carrier;
     public string ShipDate => Source.ShipDate;

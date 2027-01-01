@@ -148,6 +148,20 @@ public sealed class Order
             return _refund;
         }
     }
+    /// <summary>
+    /// Trạng thái sàn để HIỂN THỊ (01/01/2027): sàn ghi "Huỷ sau chuẩn bị" cho mọi đơn đã tạo mã vận đơn; đơn nào có người quét đóng gói thì ghi rõ "Huỷ sau đóng gói".
+    /// Dữ liệu gốc <see cref="PlatformStatus"/> giữ nguyên.
+    /// </summary>
+    public string PlatformStatusText
+    {
+        get
+        {
+            var s = PlatformStatus ?? "";
+            if (s.IndexOf("sau chuẩn bị", StringComparison.OrdinalIgnoreCase) is var i && i < 0 || PackedBy.Length == 0) return s;
+            return string.Concat(s.AsSpan(0, i), "sau đóng gói", s.AsSpan(i + "sau chuẩn bị".Length));
+        }
+    }
+
     private string? _refundSrc; private string _refund = "";
 
     private string? _packSrc; private (string By, string At) _pack = ("", "");

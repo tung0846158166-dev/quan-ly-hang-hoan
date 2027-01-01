@@ -81,7 +81,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         // 1. Tổng quan
         Platform = Dash(order.Platform);
         OrderType = Dash(order.OrderType);
-        PlatformStatus = Dash(order.PlatformStatus);
+        PlatformStatus = Dash(order.PlatformStatusText);
         Status = Dash(order.Status);
         PreOrder = Dash(order.PreOrder);
         PriceFormatted = order.Price > 0 ? string.Format(ViCulture, "{0:N0} đ", order.Price) : "—";

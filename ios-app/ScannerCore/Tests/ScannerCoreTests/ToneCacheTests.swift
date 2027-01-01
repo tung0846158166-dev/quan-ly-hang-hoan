@@ -29,5 +29,8 @@ final class ToneCacheTests: XCTestCase {
         XCTAssertTrue(row("huy sau chuan bi").isCancelAfterPrep)
         XCTAssertFalse(row("Huỷ trước chuẩn bị").isCancelAfterPrep)
         XCTAssertFalse(row("").isCancelAfterPrep)
+        XCTAssertTrue(row("Huỷ sau đóng gói · Đã huỷ").isCancelAfterPrep)
+        XCTAssertTrue(row("Huỷ sau đóng gói · Đã huỷ").isCancelAfterPacking)
+        XCTAssertFalse(row("Huỷ sau chuẩn bị · Đã huỷ").isCancelAfterPacking)
     }
 }

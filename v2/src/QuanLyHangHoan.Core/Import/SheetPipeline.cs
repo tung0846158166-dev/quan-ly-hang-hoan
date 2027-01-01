@@ -59,7 +59,8 @@ public static class SheetPipeline
 
     private static string K(string? s) => LegacyText.Key(s);
 
-    public static DateTime? ParseFullDate(string? val)
+    /// <param name="year">Năm dùng cho ngày KHÔNG ghi năm ("5/11"); null = năm của đồng hồ máy. 01/01/2027: trước đây luôn lấy đồng hồ máy nên kết quả đổi theo ngày chạy.</param>
+    public static DateTime? ParseFullDate(string? val, int? year = null)
     {
         var s = (val ?? "").Trim();
         if (s.Length == 0 || Regex.IsMatch(s, @"^dd[\/\-\.]mm", RegexOptions.IgnoreCase)) return null;
@@ -67,7 +68,8 @@ public static class SheetPipeline
         if (m.Success) { var d = Make(int.Parse(m.Groups[3].Value) is var y && y < 100 ? y + 2000 : int.Parse(m.Groups[3].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[1].Value), m); if (d is not null) return d; }
         m = Regex.Match(s, @"^(\d{4})[\/\-\.](\d{1,2})[\/\-\.](\d{1,2})(?:\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?");
         if (m.Success) { var d = Make(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), m); if (d is not null) return d; }
-        return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f) ? f : null;
+        return DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.None, out var f)
+            ? (year is { } y0 && !Regex.IsMatch(s, @"\d{4}") && f.Year == DateTime.Now.Year ? f.AddYears(y0 - f.Year) : f) : null;
 
         static DateTime? Make(int y, int mo, int d, Match mm)
         {
@@ -102,7 +104,7 @@ public static class SheetPipeline
     }
 
     /// <summary>keepLatestRequestPerOrder: mỗi đơn giữ 1 yêu cầu (còn hiệu lực rồi mới nhất).</summary>
-    public static (List<Dictionary<string, string>> Rows, int Removed) KeepLatestRequestPerOrder(List<Dictionary<string, string>> rows)
+    public static (List<Dictionary<string, string>> Rows, int Removed) KeepLatestRequestPerOrder(List<Dictionary<string, string>> rows, int? year = null)
     {
         if (rows.Count < 2) return (rows, 0);
         var keys = rows[0].Keys.ToList();
@@ -111,7 +113,7 @@ public static class SheetPipeline
         var dateK = Pick("ngay", "ngayyeucau", "thoigianyeucau"); var statusK = Pick("trangthai", "trangthaive");
         if (orderK is null || claimK is null) return (rows, 0);
         string V(Dictionary<string, string> r, string? k) => k is not null && r.TryGetValue(k, out var v) ? v ?? "" : "";
-        double Ts(string v) { var d = ParseFullDate(v); return d is null ? 0 : Ms(d.Value); }
+        double Ts(string v) { var d = ParseFullDate(v, year); return d is null ? 0 : Ms(d.Value); }
         bool Inactive(Dictionary<string, string> r) => Regex.IsMatch(LegacyText.RemoveTones(V(r, statusK)).ToLowerInvariant(), "khach huy|da dong");
         var best = new Dictionary<string, (string C, int Active, double T)>();
         foreach (var r in rows)
@@ -174,7 +176,7 @@ public static class SheetPipeline
         configured is null ? DefaultSkipTypes.ToList()
             : Regex.Split(configured, @"[;\n]").Select(t => LegacyText.RemoveTones(t.Trim()).ToLowerInvariant()).Where(t => t.Length > 0).ToList();
 
-    public static (List<SheetParcel> Parcels, int Skipped) RowsToParcels(List<Dictionary<string, string>> rows, string kind, IReadOnlyList<string>? skipTypes = null)
+    public static (List<SheetParcel> Parcels, int Skipped) RowsToParcels(List<Dictionary<string, string>> rows, string kind, IReadOnlyList<string>? skipTypes = null, int? year = null)
     {
         skipTypes ??= DefaultSkipTypes;
         string G(Dictionary<string, string> r, params string[] names)
@@ -190,7 +192,7 @@ public static class SheetPipeline
             if (kind == "huy" && skipTypes.Any(t => loaiN.Contains(t))) { skipped++; continue; }
             if (!map.TryGetValue(orderId, out var p))
             {
-                var ud = ParseFullDate(G(r, "capnhat"));
+                var ud = ParseFullDate(G(r, "capnhat"), year);
                 p = new SheetParcel
                 {
                     OrderId = orderId, Src = kind, ClaimId = G(r, "ma", "matrahang"), Track = G(r, "mavandon"),   // 12/12/2026: cả tab Trả hàng (cột "Mã vận đơn" có thể ẩn), khớp Apps Script
@@ -257,19 +259,19 @@ public static class SheetPipeline
         if (dm.Success) cut = new DateTime(int.Parse(dm.Groups[3].Value), int.Parse(dm.Groups[2].Value), int.Parse(dm.Groups[1].Value));
         else { var nm = Regex.Match(v, @"^\s*(\d+)"); if (nm.Success && int.Parse(nm.Groups[1].Value) > 0) cut = now.AddDays(-int.Parse(nm.Groups[1].Value)); }
         if (cut is null) return (parcels, 0);
-        var kept = parcels.Where(p => { var d = ParseFullDate(p.ReturnDate); return d is null || d.Value >= cut; }).ToList();
+        var kept = parcels.Where(p => { var d = ParseFullDate(p.ReturnDate, now.Year); return d is null || d.Value >= cut; }).ToList();
         return (kept, parcels.Count - kept.Count);
     }
 
     /// <summary>shopeeClaimDeadline: hạn 24 giờ kể từ lúc hàng về shop ("" nếu không có).</summary>
-    public static string ClaimDeadline(string? deliveredAt)
+    public static string ClaimDeadline(string? deliveredAt, int? year = null)
     {
-        var d = ParseFullDate(deliveredAt);
+        var d = ParseFullDate(deliveredAt, year);
         return d is null ? "" : d.Value.AddHours(24).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
     }
 
     /// <summary>sheetParcelsToRows: đổi sang tên cột như file Excel Shopee.</summary>
-    public static List<Dictionary<string, string>> ToRows(IEnumerable<SheetParcel> parcels)
+    public static List<Dictionary<string, string>> ToRows(IEnumerable<SheetParcel> parcels, int? year = null)
     {
         var rows = new List<Dictionary<string, string>>();
         foreach (var m in parcels)
@@ -278,7 +280,7 @@ public static class SheetPipeline
             {
                 ["Mã đơn hàng"] = m.OrderId, ["Mã vận đơn"] = m.Track, ["Mã số khiếu nại"] = m.ClaimId, ["Lý do trả hàng/hoàn tiền"] = m.Reason,
                 ["Ghi chú của Người mua khi trả hàng"] = m.BuyerNote, ["Thời gian yêu cầu"] = m.ReturnDate, ["Thời gian giao hàng thành công"] = m.DeliveredAt,
-                ["Người bán cần phản hồi trước"] = ClaimDeadline(m.DeliveredAt) is { Length: > 0 } dl ? dl : m.Deadline, ["Tổng số tiền hoàn trả"] = m.Refund,
+                ["Người bán cần phản hồi trước"] = ClaimDeadline(m.DeliveredAt, year) is { Length: > 0 } dl ? dl : m.Deadline, ["Tổng số tiền hoàn trả"] = m.Refund,
             };
             var status = m.ParcelStatus.Length > 0 ? m.ParcelStatus : m.RequestStatus;
             if (m.Type == "bom") { baseRow["Lý do hủy"] = "Giao hàng thất bại"; baseRow["Trạng thái Trả hàng/Hoàn tiền"] = status; }
@@ -309,10 +311,10 @@ public static class SheetPipeline
         {
             if (tab.Count == 0) { res.SkippedTabs.Add("tab"); continue; }
             if (TabKind(tab) == "vandon") { foreach (var kv in TrackMap(tab)) trackMap[kv.Key] = kv.Value; res.TrackLookupTabs++; continue; }   // chỉ để tra mã, không nạp thành đơn
-            var (kept, removed) = KeepLatestRequestPerOrder(tab);
+            var (kept, removed) = KeepLatestRequestPerOrder(tab, now.Year);
             res.OldRequestsDropped += removed;
             var kind = TabKind(kept);
-            if (kind.Length > 0) { var (ps, sk) = RowsToParcels(kept, kind, SkipTypes(skipTypesConfig)); res.SkippedCancelTypes += sk; lists.Add(ps); }
+            if (kind.Length > 0) { var (ps, sk) = RowsToParcels(kept, kind, SkipTypes(skipTypesConfig), now.Year); res.SkippedCancelTypes += sk; lists.Add(ps); }
             else other.AddRange(kept);
         }
         if (lists.Count > 0)
@@ -322,7 +324,7 @@ public static class SheetPipeline
             var (parcels, dropped) = FilterByDays(merged, maxDays, now);
             res.TooOld = dropped;
             res.Parcels.AddRange(parcels);
-            res.Rows.AddRange(ToRows(parcels));
+            res.Rows.AddRange(ToRows(parcels, now.Year));
         }
         res.OtherRows.AddRange(other);
         res.Rows.AddRange(other);

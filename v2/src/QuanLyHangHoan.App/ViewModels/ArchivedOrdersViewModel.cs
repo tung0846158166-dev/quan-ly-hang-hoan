@@ -209,7 +209,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
         if (CarrierOn && !r.Carrier.Trim().Equals(CarrierFilter, StringComparison.OrdinalIgnoreCase)) return false;
         if (PhotoOn && r.HasPhoto != (PhotoOption == "Có ảnh")) return false;
         if (!PlatformStatusOn) return true;
-        var ps = r.Source.PlatformStatus.Trim();
+        var ps = r.Source.PlatformStatusText.Trim();
         return PlatformStatusFilter switch
         {
             ReturnOrdersViewModel.StatusArrivedYes => r.ArrivedAtDate is not null,
@@ -224,7 +224,7 @@ public sealed partial class ArchivedOrdersViewModel : ObservableObject, IPageVis
         static List<string> Distinct(IEnumerable<string> v) => v.Select(x => x.Trim()).Where(x => x.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
         List<string> carriers = [ReturnOrdersViewModel.AllCarriers, .. Distinct(_allRows.Select(r => r.Carrier))];
-        List<string> statuses = [ReturnOrdersViewModel.AllPlatformStatuses, ReturnOrdersViewModel.StatusArrivedYes, ReturnOrdersViewModel.StatusArrivedNo, .. Distinct(_allRows.Select(r => r.Source.PlatformStatus))];
+        List<string> statuses = [ReturnOrdersViewModel.AllPlatformStatuses, ReturnOrdersViewModel.StatusArrivedYes, ReturnOrdersViewModel.StatusArrivedNo, .. Distinct(_allRows.Select(r => r.Source.PlatformStatusText))];
         if (_allRows.Any(r => string.IsNullOrWhiteSpace(r.Source.PlatformStatus))) statuses.Add(ReturnOrdersViewModel.EmptyPlatformStatus);
         _suppressRefresh = true;
         try

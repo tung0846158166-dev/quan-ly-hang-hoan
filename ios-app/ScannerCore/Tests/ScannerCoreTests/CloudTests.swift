@@ -441,6 +441,14 @@ final class CloudTests: XCTestCase {
         XCTAssertEqual(parcel(#"{"id":"a","track":"T","extra":{"packedAt":"29/12/2026 10:30"}}"#).packedText, "")
     }
 
+    // Chủ dự án 01/01/2027: đơn hủy có người đóng gói phải ghi là hủy sau đóng gói
+    func testCancelledAfterPackingLabel() {
+        let packed = parcel(#"{"id":"a","track":"T","orderType":"Đơn hủy","platformStatus":"Huỷ sau chuẩn bị · Đã huỷ","extra":{"packedBy":"goi1"}}"#)
+        XCTAssertEqual(CloudRowMapper.row(packed, now: Date())?.ps, "Huỷ sau đóng gói · Đã huỷ")
+        let label = parcel(#"{"id":"b","track":"T2","orderType":"Đơn hủy","platformStatus":"Huỷ sau chuẩn bị · Đã huỷ"}"#)
+        XCTAssertEqual(CloudRowMapper.row(label, now: Date())?.ps, "Huỷ sau chuẩn bị · Đã huỷ")
+    }
+
     // Chủ dự án 08/12/2026: hàng bẩn / rách (cả đơn) từ cloud -> dòng; lệnh đánh dấu; mã ảnh khiếu nại "kn-"
     func testDefectFieldsAndComplaintPhotoId() throws {
         let now = Date()

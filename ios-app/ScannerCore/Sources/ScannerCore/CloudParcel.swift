@@ -127,6 +127,10 @@ private extension KeyedDecodingContainer {
 /// Người quét đóng gói trên Salework, cloud ghi vào `extra` (chủ dự án yêu cầu 30/12/2026).
 public extension CloudParcel {
     var packedBy: String { (extra["packedBy"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Trạng thái sàn để hiển thị (01/01/2027, cùng quy tắc máy tính): có người quét đóng gói thì "sau chuẩn bị" ghi rõ là "sau đóng gói".
+    var platformStatusText: String {
+        packedBy.isEmpty ? platformStatus : platformStatus.replacingOccurrences(of: "sau chuẩn bị", with: "sau đóng gói", options: .caseInsensitive)
+    }
     var packedAt: String { (extra["packedAt"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
     /// "tên · giờ"; rỗng khi không có tên.
     var packedText: String { packedBy.isEmpty ? "" : (packedAt.isEmpty ? packedBy : "\(packedBy) · \(packedAt)") }

@@ -36,7 +36,7 @@ public static class OrderExporter
         var items = o.Items;
         return new List<object?>
         {
-            stt, o.Platform, o.OrderType, o.OrderId, o.Track, o.ReturnTrack, o.ReturnOrderId, o.PlatformStatus, o.Status,
+            stt, o.Platform, o.OrderType, o.OrderId, o.Track, o.ReturnTrack, o.ReturnOrderId, o.PlatformStatusText, o.Status,
             o.ShipDate, o.ReturnDate, o.ReturnedAt, o.RecvDate, o.Carrier,
             string.Join(" | ", items.Select(i => i.Product)), string.Join(" | ", items.Select(i => string.Join(", ", new[] { i.Color, i.Size }.Where(x => !string.IsNullOrEmpty(x))))),
             items.Count == 0 ? 0 : items.Sum(i => i.Qty), o.Price,

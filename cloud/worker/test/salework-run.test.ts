@@ -284,6 +284,30 @@ describe("đơn TikTok mua nhiều món, khách trả một phần", () => {
   });
 });
 
+describe("khôi phục lượt nhận ở app cũ (chủ dự án duyệt 01/01/2027)", () => {
+  it("chạy thử không ghi; chỉ sửa kiện còn chờ, đúng mã, chưa ai sửa; giữ giờ nhận gốc; chạy lại không đổi gì", async () => {
+    orders = [1, 2, 3, 4, 5].map((n) => order(n));
+    await cron();
+    const ps = await parcels(), of = (n: number) => ps.find((p) => p.orderId === code(n));
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001002" }] }, phone);
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "setStatus", id: of(3).id, status: "Bị mất" }, { opId: crypto.randomUUID(), type: "setStatus", id: of(3).id, status: "Chưa trả" }] });
+    const recv = "25/11/2026 16:12:35", it1 = (n: number, o: object = {}) => ({ id: of(n).id, order: code(n), track: `84100000${1000 + n}`, recv, ...o });
+    const items = [it1(1), it1(2), it1(3), it1(4, { track: "841000009999" }), it1(5, { recv: "25/11" }), { ...it1(1), id: "khongco" }];
+    const skipped = { "không còn chờ": 1, "đã có người sửa": 1, "mã không khớp": 1, "giờ nhận sai": 1, "không thấy": 1 };
+    const before = await parcels();
+    expect((await call("POST", "/admin/legacy-received", { items })).data).toMatchObject({ run: false, count: 1, skipped });
+    expect(await parcels()).toEqual(before);
+    expect((await call("POST", "/admin/legacy-received", { items, run: true }, phone)).status).toBe(403);
+    expect((await call("POST", "/admin/legacy-received", { items, run: true })).data).toMatchObject({ run: true, count: 1, skipped });
+    const after = await parcels();
+    expect(after.find((p) => p.orderId === code(1))).toMatchObject({ id: of(1).id, status: "Hàng đã trả", recvDate: recv });
+    for (const n of [2, 3, 4, 5]) expect(after.find((p) => p.orderId === code(n))).toEqual(before.find((p) => p.orderId === code(n)));
+    expect((await call("POST", "/admin/legacy-received", { items, run: true })).data.count).toBe(0);
+    await cron();
+    expect((await parcels()).find((p) => p.orderId === code(1))).toMatchObject({ status: "Hàng đã trả", recvDate: recv });
+  });
+});
+
 describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự án duyệt 31/12/2026)", () => {
   const DAY = 86_400_000, DONE = "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG";
   const rq = (n: number, daysAgo: number, o: object = {}) => ({ ordersn: code(n), returnsn: "R" + n, status: DONE, return_tracking_id: `84100000${1000 + n}`,

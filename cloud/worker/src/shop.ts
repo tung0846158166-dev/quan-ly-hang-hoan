@@ -221,6 +221,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), packed: JSON.parse(this.meta("salework_packed") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null"), refunded: JSON.parse(this.meta("salework_refunded") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
+    if (m === "POST" && path === "/admin/legacy-received") { this.requireOwner(dev); return this.restoreLegacyReceived(await this.body(req), dev.deviceId); }
     if (m === "POST" && path === "/admin/return-cancelled") { this.requireOwner(dev); const b = await this.body(req); return this.closeCancelledReturns(b.run === true, Math.max(0, Number(b.olderDays ?? 30) || 0), dev.deviceId); }
     if (m === "POST" && path === "/admin/dedupe-codeless") return this.dedupeCodeless(await this.body(req), dev);
     if (m === "POST" && path === "/admin/fix-tiktok-platform") return this.fixTiktokPlatform(await this.body(req), dev);
@@ -1646,6 +1647,37 @@ export class ShopDO extends DurableObject<Env> {
       }
     }
     return { closed, marked, found: foundN, received, missing };
+  }
+
+  /**
+   * Kiện đã quét nhận ở APP CŨ sau lúc chuyển dữ liệu (12:33 23/11/2026 tới 16:12 25/11/2026) nên cloud vẫn ghi chờ (chủ dự án duyệt 01/01/2027).
+   * Chỉ sửa kiện CÒN CHỜ, đúng cả id + mã đơn + mã vận đơn, chưa ai tự đổi trạng thái; ghi đúng giờ nhận gốc. Trạng thái cũ nằm trong nhật ký.
+   */
+  private restoreLegacyReceived(b: Record<string, unknown>, by: string): Response {
+    const items = Array.isArray(b.items) ? b.items as Record<string, unknown>[] : [], run = b.run === true;
+    if (items.length === 0 || items.length > 500) return fail(422, "invalid", "Cần từ 1 tới 500 kiện.");
+    const skipped: Record<string, number> = {}; let count = 0;
+    const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
+    this.ctx.storage.transactionSync(() => {
+      for (const it of items) {
+        const recv = String(it.recv ?? ""), m = /^(\d{2})\/(\d{2})\/(\d{4}) \d{2}:\d{2}:\d{2}$/.exec(recv);
+        if (!m || Date.UTC(+m[3]!, +m[2]! - 1, +m[1]!) > Date.now()) { skip("giờ nhận sai"); continue; }
+        const row = this.db.first<Row>("SELECT data FROM parcels WHERE id = ? AND is_deleted = 0", String(it.id ?? ""));
+        if (!row) { skip("không thấy"); continue; }
+        const p = JSON.parse(row.data as string) as Parcel, track = normalizeForLookup(String(it.track ?? ""));
+        if (!track || p.orderId !== it.order || ![p.returnTrack, p.track, p.altTrack].some((t) => normalizeForLookup(t) === track)) { skip("mã không khớp"); continue; }
+        if (p.recvDate || !isPending(p)) { skip("không còn chờ"); continue; }
+        if (this.userSetStatus(p.id)) { skip("đã có người sửa"); continue; }
+        count++;
+        if (!run) continue;
+        const before = { status: p.status, recvDate: p.recvDate };
+        p.status = ReceiveStatus.received; p.recvDate = recv;
+        this.writeParcel(p);
+        this.audit(by, "legacyReceived", p.id, before, { status: p.status, recvDate: recv });
+      }
+    });
+    if (run && count > 0) this.broadcast();
+    return json({ ok: true, run, count, skipped });
   }
 
   /** Đơn cũ đang chờ nhận dù yêu cầu trả đã bị huỷ: chuyển "Không cần nhận" một lần, chỉ đơn yêu cầu trả đã QUÁ olderDays ngày (không đọc được ngày thì để nguyên). Mặc định chỉ đếm; run = true mới ghi. */

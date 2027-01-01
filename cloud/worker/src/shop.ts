@@ -2,7 +2,7 @@ import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
 import { answerText, buildStats, digestMessages, isPending, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
-import { checkSaleworkOrders, fetchCancelledPacked, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, SaleworkError, unitsOf, type CancelledOrder, type SaleworkResult } from "./salework";
+import { checkSaleworkOrders, fetchCancelledPacked, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, returnProgress, SaleworkError, unitsOf, type CancelledOrder, type SaleworkResult, type TiktokRequest } from "./salework";
 import { isLiveRequest, returnedQty } from "./returnedqty";
 import { inheritOrderCells, mapCancelledPacked, mapSaleworkRows, toSheetRows, vnMinute } from "./saleworkmap";
 import { DurableObject } from "cloudflare:workers";
@@ -10,7 +10,7 @@ import { decide, ReceiveStatus } from "../../core/src/scan";
 import { resolve } from "../../core/src/tracking";
 import { Db, SCHEMA, type Row } from "./db";
 import { StockError, StockLedger } from "./stock";
-import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, DEFECTS, parseParcel, sha256Hex, type Parcel } from "./parcel";
+import { canonical, codesOf, COMPLAINT_STATUS, copyComplaint, DEFECTS, parseParcel, RETURN_KEYS, sha256Hex, type Parcel } from "./parcel";
 import { returnWatchEligible } from "./returnwatch";
 import { applyImport, dedupeItems as mergeDuplicateItems, isShopeeFulfilled, type MOrder, type OtherEntry } from "../../core/src/merge";
 import { lookupKeys, orderToParcel, parcelToOrder, parseIncoming, vnToday } from "./sheetimport";
@@ -64,6 +64,9 @@ const REFUND_DONE = "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG";
  * Yêu cầu mới hơn 10 ngày thì chưa thể hoàn tiền quá 10 ngày. 01/01/2027: đọc 24 ngày gần nhất chỉ bắt được 3 trên 24 kiện của tháng 12.
  */
 const REFUND_WINDOWS: readonly (readonly [number, number])[] = [[28, 10], [44, 29], [59, 45]];
+/** Đường đi của kiện khách trả: mỗi lượt đọc yêu cầu 14 ngày gần nhất; lượt tối đọc thêm khoảng trước đó (khách có 10 ngày để gửi + sàn đợi 14 ngày). */
+const TRACK_WINDOWS: readonly (readonly [number, number])[] = [[14, 0], [28, 15]];
+const REQUEST_ACCEPTED = "CHẤP NHẬN HOÀN", REQUEST_CANCELLED = "HUỶ YÊU CẦU HOÀN";
 const REFUND_GRACE_DAYS = 10;   // 01/01/2027: 2.947 kiện thật, quá 7 ngày mới nhận có 87 kiện, quá 10 ngày chỉ có 3
 const SHOPEE_DAYS = 60, SALEWORK_TRIES = 3, SALEWORK_RETRY_MS = 5 * 60_000;
 interface SaleworkOutcome { ok: boolean; step?: string; message?: string; retry?: boolean | number; [k: string]: unknown }
@@ -223,7 +226,7 @@ export class ShopDO extends DurableObject<Env> {
     if (m === "POST" && path === "/import/mapped") return this.importMapped(await this.body(req), dev);
     if (m === "GET" && path === "/ai/digests") return this.listDigests(url);
     if (m === "POST" && path === "/admin/ai-digest") { this.requireOwner(dev); return json(await this.runDigest()); }
-    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), packed: JSON.parse(this.meta("salework_packed") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null"), refunded: JSON.parse(this.meta("salework_refunded") ?? "null") });
+    if (m === "GET" && path === "/salework") return json({ ...this.saleworkState(), shopee: JSON.parse(this.meta("salework_shopee") ?? "null"), packed: JSON.parse(this.meta("salework_packed") ?? "null"), cancelled: JSON.parse(this.meta("salework_cancelled") ?? "null"), items: JSON.parse(this.meta("salework_items") ?? "null"), refunded: JSON.parse(this.meta("salework_refunded") ?? "null"), track: JSON.parse(this.meta("salework_track") ?? "null") });
     if (m === "POST" && path === "/admin/salework") { this.requireOwner(dev); return this.saleworkManual(await this.body(req)); }
     if (m === "POST" && path === "/admin/purge-fresh-sheet") return this.purgeFreshSheet(await this.body(req), dev);
     if (m === "POST" && path === "/admin/legacy-received") { this.requireOwner(dev); return this.restoreLegacyReceived(await this.body(req), dev.deviceId); }
@@ -606,6 +609,16 @@ export class ShopDO extends DurableObject<Env> {
     }
     const due = this.meta("salework_items_due") ?? "";
     if (due) { await this.saleworkItemsStep(due.slice(1)); return; }
+    const track = Number(this.meta("salework_track_due")) || 0;
+    if (track > 0) {
+      this.setMeta("salework_track_due", "0");
+      await this.saleworkTrackStep(track);
+      if (this.isEvening()) {
+        if (track < TRACK_WINDOWS.length) this.setMeta("salework_track_due", String(track + 1)); else this.setMeta("salework_refund_due", "1");
+        await this.ctx.storage.setAlarm(Date.now() + 60_000);
+      }
+      return;
+    }
     const part = Number(this.meta("salework_refund_due")) || 0;   // 1, 2, 3: khoảng ngày kế tiếp; 0 = không có việc
     if (part > 0) {
       this.setMeta("salework_refund_due", "0");
@@ -614,6 +627,82 @@ export class ShopDO extends DurableObject<Env> {
   }
 
   private isEvening(): boolean { return Number(vnTime(Date.now()).slice(11, 13)) >= 20; }
+
+  /** Sau mỗi lượt lấy đơn (chủ dự án duyệt 01/01/2027). Hỏng 2 lượt liền mới báo. */
+  private async saleworkTrackStep(part: number): Promise<void> {
+    let old: { fails?: number } = {};
+    try { old = JSON.parse(this.meta("salework_track") ?? "{}") as typeof old; } catch { /* coi như chưa có */ }
+    const [days, skip] = TRACK_WINDOWS[part - 1]!;
+    let r: SaleworkOutcome;
+    try { r = await this.saleworkTrack(false, days, skip); }
+    catch (e) { console.error("salework track", e); r = { ok: false, step: "import", message: "Dữ liệu Salework có chỗ không đọc được." }; }
+    if (r.ok && r.complete === false) r = { ...r, ok: false, step: "check", message: "Số yêu cầu hoàn nhiều hơn mức đọc được một lượt." };
+    const fails = r.ok ? 0 : (Number(old.fails) || 0) + 1;
+    this.setMeta("salework_track", JSON.stringify({ ...r, part, at: Date.now(), fails }));
+    if (fails !== 2 || Number((JSON.parse(this.meta("salework_items") ?? "{}") as { fails?: number }).fails) > 0) return;   // bước trước cũng hỏng thì đã báo rồi, không báo hai lần
+    const now = Date.now();
+    this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
+      `⚠ Hai lượt liền cloud chưa cập nhật được khách TikTok đã gửi trả hàng chưa: ${r.message ?? ""} Hạn khiếu nại đơn TikTok có thể thiếu đơn mới. Đơn vẫn nạp bình thường.`);
+    this.broadcast();
+  }
+
+  /**
+   * Ghi vào kiện TikTok CÒN CHỜ: lúc sàn chấp nhận trả, lúc khách gửi, lúc hoàn tiền, khiếu nại được từ / tới ngày nào (để hai app nhắc).
+   * Có mã vận đơn hoàn thì khớp đúng mã; khách chưa gửi thì khớp theo mã đơn và CHỈ khi đơn có đúng một kiện chưa có mã + một yêu cầu. Khách huỷ yêu cầu thì bỏ các mốc.
+   * Không đổi trạng thái, không đụng kiện đã nhận; chỉ ghi khi có đổi.
+   */
+  private async saleworkTrack(dry: boolean, days: number, skip: number, wantList = false): Promise<SaleworkOutcome> {
+    if (this.saleworkBusy) return { ok: false, step: "busy", message: "Đang có một lượt lấy đơn chạy dở." };
+    this.saleworkBusy = true;
+    const t0 = Date.now();
+    try {
+      const { SALEWORK_USER: user = "", SALEWORK_PASS: pass = "", SALEWORK_COMPANY: company = "" } = this.env;
+      const got = await fetchTiktokRequests((u, i) => fetch(u, i), { company, user, pass }, t0, days, false, skip);
+      const at = (ms: number) => (ms > 0 ? vnMinute(new Date(ms).toISOString()) : "");
+      // nhiều yêu cầu chung một mã vận đơn (gửi chung kiện, hoặc huỷ rồi xin lại): lấy MỘT, còn hiệu lực trước, mới nhất trước; không thì mỗi lượt ghi qua ghi lại
+      const best = new Map<string, TiktokRequest>(), rank = (r: TiktokRequest) => (r.status === REQUEST_CANCELLED ? 0 : 1e15) + r.updated;
+      for (const r of got.requests) if (r.track) { const k = normalizeForLookup(r.track), b = best.get(k); if (!b || rank(r) > rank(b)) best.set(k, r); }
+      const unsent = new Map<string, number>();
+      for (const r of got.requests) if (!r.track && r.status === REQUEST_ACCEPTED) unsent.set(r.order, (unsent.get(r.order) ?? 0) + 1);
+      const list: { order: string; track: string; shipped: string; from: string; to: string; why: string }[] = [];
+      let accepted = 0, shipped = 0, cancelled = 0, open = 0, marked = 0;
+      const find = (code: string) => this.db.all<Row>("SELECT DISTINCT p.data FROM parcel_codes c JOIN parcels p ON p.id = c.parcel_id WHERE c.code = ? AND p.is_deleted = 0 AND p.is_archived = 0", normalizeForLookup(code))
+        .map((x) => JSON.parse(x.data as string) as Parcel).filter((p) => p.platform === "TikTok" && p.orderType !== "Đơn hủy" && !p.recvDate && isPending(p));
+      try {
+        this.ctx.storage.transactionSync(() => {
+          for (const r of [...best.values(), ...got.requests.filter((x) => !x.track)]) {
+            const gone = r.status === REQUEST_CANCELLED, g = returnProgress(r.steps);
+            let found: Parcel[];
+            if (r.track) found = find(r.track).filter((p) => normalizeForLookup(p.returnTrack) === normalizeForLookup(r.track));
+            else {
+              if (gone ? unsent.has(r.order) : unsent.get(r.order) !== 1 || !g.accepted) continue;
+              found = find(r.order).filter((p) => p.orderId === r.order && !p.returnTrack);
+              if (found.length !== 1) continue;
+            }
+            const v = gone ? null : { rtAccepted: at(g.accepted), rtShipped: at(g.shipped), rtRefunded: at(g.refunded), claimFrom: at(g.claimFrom), claimTo: at(g.claimTo), claimWhy: g.why };
+            for (const p of found) {
+              const extra = { ...p.extra };
+              for (const k of RETURN_KEYS) if (v?.[k]) extra[k] = v[k]; else delete extra[k];
+              if (gone) { if (p.extra.rtAccepted || p.extra.rtShipped) cancelled++; }
+              else if (g.shipped) shipped++; else accepted++;
+              if (v && g.claimFrom && g.claimFrom <= t0 && t0 < g.claimTo) { open++; if (wantList) list.push({ order: p.orderId, track: p.returnTrack, shipped: v.rtShipped, from: v.claimFrom, to: v.claimTo, why: v.claimWhy }); }
+              if (RETURN_KEYS.every((k) => (p.extra[k] ?? "") === (extra[k] ?? ""))) continue;
+              p.extra = extra;
+              this.writeParcel(p, "");
+              marked++;
+            }
+          }
+          if (dry) throw new DryRun();
+        });
+      } catch (e) { if (!(e instanceof DryRun)) throw e; }
+      if (!dry && marked > 0) this.broadcast();
+      return { ok: true, dry, ms: Date.now() - t0, read: got.requests.length, pages: got.pages, complete: got.complete, accepted, shipped, cancelled, open, marked, ...(wantList ? { list } : {}) };
+    } catch (e) {
+      if (e instanceof SaleworkError) return { ok: false, step: e.step, message: e.message, refused: e.refused };
+      if (isWriteQuotaError(e)) { this.hardStopDay = this.dayKey(); return { ok: false, step: "quota", message: QUOTA_LOCKED }; }
+      throw e;
+    } finally { this.saleworkBusy = false; }
+  }
 
   /** Mỗi tối một lần (chủ dự án duyệt 31/12/2026). Hỏng 2 tối liền mới báo. */
   private async saleworkRefundedStep(part: number): Promise<boolean> {
@@ -687,8 +776,8 @@ export class ShopDO extends DurableObject<Env> {
     const fails = r.ok ? 0 : (Number(old.fails) || 0) + 1, sum = (k: "checked" | "fixed") => (after ? Number(old[k]) || 0 : 0) + (Number(r[k]) || 0);
     this.setMeta("salework_items", JSON.stringify({ ...r, checked: sum("checked"), fixed: sum("fixed"), at: Date.now(), fails }));
     if (r.ok && r.next) { this.setMeta("salework_items_due", "0" + String(r.next)); await this.ctx.storage.setAlarm(Date.now() + 60_000); }
-    // hết các đợt của lượt tối: đối chiếu kiện đã hoàn tiền
-    else if (this.isEvening()) { this.setMeta("salework_refund_due", "1"); await this.ctx.storage.setAlarm(Date.now() + 60_000); }
+    // hết các đợt: cập nhật đường đi của kiện khách trả; lượt tối rồi mới đối chiếu kiện đã hoàn tiền
+    else { this.setMeta("salework_track_due", "1"); await this.ctx.storage.setAlarm(Date.now() + 60_000); }
     if (fails !== 2) return;
     const now = Date.now();
     this.db.run("INSERT INTO ai_digest(at, slot, text, by_ai, stats) VALUES (?,?,?,0,'{}')", now, vnTime(now).slice(11, 16),
@@ -934,6 +1023,7 @@ export class ShopDO extends DurableObject<Env> {
         return json({ ok: true, ...rest, count: requests.length, list: requests }); }
       catch (e) { if (e instanceof SaleworkError) return json({ ok: false, step: e.step, message: e.message }); throw e; }
     }
+    if (b.track === true) return json(await this.saleworkTrack(b.run !== true, Math.min(60, Math.max(1, Number(b.days) || TRACK_WINDOWS[0]![0])), Math.min(59, Math.max(0, Number(b.skip) || 0)), b.list === true));
     if (b.refunded === true) return json(await this.saleworkRefunded(b.run !== true, Math.min(60, Math.max(1, Number(b.days) || REFUND_WINDOWS[0]![0])), Math.min(59, Math.max(0, Number(b.skip ?? REFUND_WINDOWS[0]![1]) || 0)), b.list === true));
     if (b.items === true) return json(await this.saleworkItems(b.run !== true, typeof b.after === "string" ? b.after : "", Math.min(60, Math.max(0, Number(b.days) || 0)), Array.isArray(b.orders) ? new Set(b.orders.map(String)) : undefined));
     if (b.packed === true) return json(await this.saleworkPacked(Math.min(60, Math.max(1, Number(b.days) || 14)), Array.isArray(b.orders) ? b.orders.map((x) => String(x).toUpperCase()) : [], b.run === true, b.datesOnly === true));

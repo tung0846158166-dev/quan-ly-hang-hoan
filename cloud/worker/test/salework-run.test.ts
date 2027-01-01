@@ -382,6 +382,77 @@ describe("TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự �
   });
 });
 
+describe("đường đi của kiện TikTok khách trả + hạn khiếu nại (chủ dự án duyệt 01/01/2027)", () => {
+  const DAY = 86_400_000, ago = (d: number) => Math.floor((Date.now() - d * DAY) / 1000);
+  const step = (event: string, d: number) => ({ event, create_time: ago(d), description: "x", role: "BUYER", note: "NGUOI MUA GIA nhắn", images: ["http://anh"] });
+  const rq = (n: number, status: string, steps: object[], o: object = {}) => ({ ordersn: code(n), returnsn: "R" + n, status, return_tracking_id: `84100000${1000 + n}`, update_time: ago(0), return_item_list: [], reverse_record_list: steps, ...o });
+  const A = "SELLER_AGGREE_RETURN", S = "BUYER_SHIPPED", R = "REFUND_SUCCESS", D = "SELLER_REJECT_RECEIVE_DELIVERED_TIMEOUT", U = "SELLER_REJECT_RECEIVE_TIMEOUT";
+  const SENDING = "ĐANG GỬI TRẢ HÀNG", OK = "CHẤP NHẬN HOÀN", DONE = "TRẢ HÀNG HOÀN TIỀN THÀNH CÔNG", OFF = "HUỶ YÊU CẦU HOÀN";
+  const extra = async (n: number) => (await parcels()).find((p) => p.orderId === code(n)).extra ?? {};
+  const run = async (real = true, more: object = {}) => (await call("POST", "/admin/salework", { track: true, run: real, ...more })).data;
+  const days = (e: any, k: string) => { const [, d, m, y, h, i] = /(\d+)\/(\d+)\/(\d+) (\d+):(\d+)/.exec(e[k])!; return Math.round((Date.UTC(+y!, +m! - 1, +d!, +h! - 7, +i!) - Date.now()) / DAY * 10) / 10; };
+
+  it("phân đúng ba loại hạn, bỏ kiện đã nhận; không đổi trạng thái; chạy khô không ghi; chạy lại không ghi thêm; nạp lại không mất", async () => {
+    orders = [1, 2, 3, 4, 5].map((n) => order(n));
+    await cron();
+    await call("POST", "/ops", { ops: [{ opId: crypto.randomUUID(), type: "scan", code: "841000001005" }] }, phone);
+    requests = [rq(1, DONE, [step(A, 7), step(S, 6), step(R, 6)]), rq(2, SENDING, [step(A, 7), step(S, 6)]), rq(3, DONE, [step(A, 9), step(S, 8), step(R, 8), step(D, 3)]),
+      rq(4, DONE, [step(A, 17), step(S, 16), step(U, 2), step(R, 2)]), rq(5, SENDING, [step(A, 7), step(S, 6)])];
+    const before = await parcels();
+    expect(await run(false, { list: true })).toMatchObject({ ok: true, dry: true, shipped: 4, open: 3, marked: 4 });
+    expect(await parcels()).toEqual(before);
+    expect(await run()).toMatchObject({ marked: 4 });
+    const [e1, e2, e3, e4] = [await extra(1), await extra(2), await extra(3), await extra(4)];
+    expect([days(e1, "claimFrom"), days(e1, "claimTo"), e1.claimWhy]).toEqual([-1, 6, "late"]);       // hoàn tiền nhanh: ngày 6 tới 12
+    expect([days(e2, "claimFrom"), days(e2, "claimTo"), e2.claimWhy, e2.rtRefunded]).toEqual([8, 15, "late", undefined]);   // cần shop duyệt: ngày 15 tới 21
+    expect([days(e3, "claimFrom"), days(e3, "claimTo"), e3.claimWhy]).toEqual([-5, 2, "delivered"]);   // sàn báo đã giao: 7 ngày từ lúc giao
+    expect([days(e4, "claimFrom"), days(e4, "claimTo"), e4.claimWhy]).toEqual([-2, 5, "late"]);
+    expect((await extra(5)).rtShipped).toBeUndefined();
+    const after = await parcels();
+    for (const n of [1, 2, 3, 4]) expect(after.find((p) => p.orderId === code(n))).toMatchObject({ status: before.find((p) => p.orderId === code(n)).status, returnedAt: "", recvDate: "" });
+    expect(await run()).toMatchObject({ marked: 0 });
+    await cron();
+    expect(await extra(1)).toEqual(e1);
+    expect(JSON.stringify(await parcels())).not.toContain("NGUOI MUA");
+  });
+
+  it("khách chưa gửi: khớp theo mã đơn khi chỉ có một kiện; gửi rồi thì ghi tiếp; khách huỷ thì bỏ các mốc", async () => {
+    const none = { delivery: { id: "840000001001", tracking_return: "", logistic: "J&T" } };
+    orders = [order(1, none), order(2)];
+    await cron();
+    requests = [rq(1, OK, [step(A, 2)], { return_tracking_id: "" }), rq(2, OK, [step(A, 2)], { return_tracking_id: "" })];
+    expect(await run()).toMatchObject({ accepted: 1, marked: 1 });
+    expect(Object.keys(await extra(1))).toContain("rtAccepted");
+    expect((await extra(1)).claimTo).toBeUndefined();
+    orders = [order(1), order(2)];
+    await cron();
+    requests = [rq(1, SENDING, [step(A, 2), step(S, 1)])];
+    await run();
+    expect(days(await extra(1), "rtShipped")).toBe(-1);
+    requests = [rq(1, OFF, [step(A, 2), step(S, 1)])];
+    expect(await run()).toMatchObject({ cancelled: 1, marked: 1 });
+    expect((await extra(1)).rtAccepted).toBeUndefined();
+    // huỷ rồi xin lại cùng mã: theo yêu cầu còn hiệu lực, chạy lại không ghi qua ghi lại
+    requests = [rq(1, SENDING, [step(A, 2), step(S, 1)], { update_time: ago(1) }), rq(1, OFF, [step(A, 4)], { returnsn: "R0" })];
+    expect(await run()).toMatchObject({ marked: 1 });
+    expect(await run()).toMatchObject({ marked: 0 });
+  });
+
+  it("tự chạy sau mỗi lượt lấy đơn; hỏng 2 lượt liền mới báo một lần; điện thoại không được gọi", async () => {
+    const drain = () => inDo(async (i, st) => { let n = 0; while (await st.storage.getAlarm() !== null && n++ < 12) { await st.storage.deleteAlarm(); await i.alarm(); } });
+    requests = [rq(1, SENDING, [step(A, 3), step(S, 2)])];
+    await cron(); await drain();
+    expect((await extra(1)).rtShipped).toBeTruthy();
+    expect((await call("GET", "/salework")).data.track).toMatchObject({ ok: true, part: 1, fails: 0 });
+    requests = [];
+    await cron(); await drain();
+    expect((await digests()).filter((d) => d.text.includes("Hạn khiếu nại"))).toHaveLength(0);
+    await cron(); await drain(); await cron(); await drain();
+    expect((await digests()).filter((d) => d.text.includes("Hạn khiếu nại"))).toHaveLength(1);
+    expect((await call("POST", "/admin/salework", { track: true }, phone)).status).toBe(403);
+  });
+});
+
 describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
   const sp = (id: string, o: object = {}) => ({ code: id, channel: "Shopee", returned: "ĐANG CHỜ HOÀN", fulfillment_flag: "fulfilled_by_shopee", customer: { name: "NGUOI MUA GIA" }, ...o });
   const parcel = (id: string, orderId: string, o: object = {}) => ({ id, orderId, track: "SPXVN" + id, platform: "Shopee", orderType: "Trả hàng", status: "Chưa trả", price: 1,
@@ -436,6 +507,7 @@ describe("đơn Shopee do Shopee giao (lọc trên Salework)", () => {
     expect(await status()).toMatchObject({ ...before, a: "Không cần nhận" });
     expect((await call("GET", "/salework")).data).toMatchObject({ ok: true, cancelled: { ok: true, closed: 1, fails: 0 } });
     expect(await fire()).toBe(true);    // phần tra món trả của đơn TikTok
+    expect(await fire()).toBe(true);    // đường đi của kiện khách trả
     expect(await fire()).toBe(false);   // xong thì không hẹn thêm
     cancels = [sp("2612280000BBBB", { fulfillment_flag: undefined })];
     await cron(); await fire();

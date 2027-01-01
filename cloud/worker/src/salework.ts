@@ -211,7 +211,7 @@ export async function fetchWaitingReturns(fetcher: Fetch, creds: SaleworkCreds, 
   return { orders, ...r, requests };
 }
 
-export interface TiktokRequest { order: string; request: string; status: string; track: string; updated: number; items: { name: string; model: string; sku: string; qty: number }[] }
+export interface TiktokRequest { order: string; request: string; status: string; track: string; updated: number; steps: { event: string; at: number }[]; items: { name: string; model: string; sku: string; qty: number }[] }
 /** Giờ của Salework: số giây, số mili giây hoặc chuỗi ISO -> mili giây; không đọc được = 0. */
 export function saleworkTime(v: unknown): number {
   const n = typeof v === "number" || (typeof v === "string" && /^\d{10,13}$/.test(v)) ? Number(v) : typeof v === "string" ? Date.parse(v) : NaN;
@@ -220,8 +220,26 @@ export function saleworkTime(v: unknown): number {
 function pickRequest(raw: unknown): TiktokRequest {
   const o = obj(raw);
   return { order: str(o.ordersn), request: str(o.returnsn), status: str(o.status), track: str(o.return_tracking_id), updated: saleworkTime(o.update_time),
+    steps: list(o.reverse_record_list).map((r) => ({ event: str(r.event), at: saleworkTime(r.create_time) })),   // chỉ mã bước + giờ, KHÔNG lấy lời nhắn hay ảnh của khách
     items: list(o.return_item_list).map((i) => ({ name: str(i.item_name), model: str(i.model_name), sku: str(i.sku_id), qty: num(i.amount) })) };
 }
+export interface ReturnProgress { accepted: number; shipped: number; refunded: number; claimFrom: number; claimTo: number; why: "" | "delivered" | "late" }
+/**
+ * Đọc lịch sử từng bước của một yêu cầu trả hàng TikTok ra các mốc giờ và hạn khiếu nại (quy định TikTok Shop VN cập nhật 30/12/2026, khớp 2.703 yêu cầu thật 01/01/2027):
+ * - sàn báo ĐÃ GIAO mà kho không có hàng: khiếu nại 7 ngày từ lúc giao. Sàn không ghi giờ giao, nhưng tự duyệt đúng 2 ngày sau khi giao nên lùi lại 2 ngày.
+ * - "hoàn tiền nhanh" (hoàn tiền ngay lúc khách gửi), quá 5 ngày chưa giao: khiếu nại ngày 6 tới hết ngày 12.
+ * - đơn cần shop duyệt, quá 14 ngày chưa giao (sàn tự hoàn tiền đúng giờ đó): khiếu nại ngày 15 tới hết ngày 21.
+ */
+export function returnProgress(steps: TiktokRequest["steps"]): ReturnProgress {
+  const DAY = 86_400_000, last = (...events: string[]) => steps.reduce((t, s) => (events.includes(s.event) && s.at > t ? s.at : t), 0);
+  const accepted = last("SELLER_AGGREE_RETURN", "SELLER_REJECT_APPLICATION_TIMEOUT_RETURN"), shipped = last("BUYER_SHIPPED"), refunded = last("REFUND_SUCCESS");
+  const reviewed = last("SELLER_REJECT_RECEIVE_DELIVERED_TIMEOUT"), r = { accepted, shipped, refunded };
+  if (!shipped) return { ...r, claimFrom: 0, claimTo: 0, why: "" };
+  if (reviewed) return { ...r, claimFrom: reviewed - 2 * DAY, claimTo: reviewed + 5 * DAY, why: "delivered" };
+  const quick = refunded > 0 && refunded - shipped < 5 * DAY, wait = quick ? 5 : 14;
+  return { ...r, claimFrom: shipped + wait * DAY, claimTo: shipped + (wait + 7) * DAY, why: "late" };
+}
+
 /** Tra yêu cầu hoàn của ĐÚNG một đơn TikTok (ô tìm kiếm của trang). Chỉ nhận dòng đúng mã đơn. */
 async function findRequests(s: Session, now: number, code: string): Promise<TiktokRequest[]> {
   const params = { start: 0, pageSize: PAGE, timestart: new Date(now - 90 * 86_400_000).toISOString(), timeend: new Date(now + 86_400_000).toISOString(),

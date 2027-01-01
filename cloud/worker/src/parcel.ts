@@ -13,7 +13,8 @@ export const PARCEL_KEYS = new Set([
   // do máy chủ/nguồn thêm, bỏ qua khi lưu
   "rev", "updatedAt", "hash",
 ]);
-export const EXTRA_KEYS = new Set([
+export const RETURN_KEYS = ["rtAccepted", "rtShipped", "rtRefunded", "claimFrom", "claimTo", "claimWhy"] as const;
+export const EXTRA_KEYS = new Set<string>([
   "returnReason", "returnStatus", "returnShippingStatus", "returnSuccessTime", "cancelType",
   "forwardCarrier", "returnCarrier", "priceNeedsReview", "priceHasValue",
   // xóa vĩnh viễn từ mục Đã xóa (28/11/2026): giờ xóa; kiện không còn hiện ở đâu, mã không còn khớp
@@ -24,6 +25,8 @@ export const EXTRA_KEYS = new Set([
   "packedBy", "packedAt",
   // TikTok đã hoàn tiền cho khách mà kho chưa nhận (chủ dự án duyệt 31/12/2026): giờ hoàn tiền; chỉ cloud ghi, nhập lại không xóa
   "refundedAt",
+  // đường đi của kiện TikTok khách trả (chủ dự án duyệt 01/01/2027): lúc chấp nhận, lúc khách gửi, lúc hoàn tiền, khiếu nại được từ / tới, vì sao; chỉ cloud ghi
+  ...RETURN_KEYS,
 ]);
 const ITEM_KEYS = new Set(["product", "color", "size", "qty", "returnedQty", "sku", "skuId"]);
 
@@ -53,7 +56,7 @@ export function copyComplaint(from: Parcel | null | undefined, to: Parcel): void
     if (v) to[k] = v; else delete to[k];
   }
   // hàng bẩn / rách (08/12/2026): người dùng đánh dấu, nhập lại không bao giờ đổi/xóa
-  for (const k of ["defect", "defectAt", "packedBy", "packedAt", "refundedAt"]) {
+  for (const k of ["defect", "defectAt", "packedBy", "packedAt", "refundedAt", ...RETURN_KEYS]) {
     const v = from?.extra?.[k];
     if (v) to.extra = { ...to.extra, [k]: v };
     else if (to.extra && k in to.extra) { const e = { ...to.extra }; delete e[k]; to.extra = e; }

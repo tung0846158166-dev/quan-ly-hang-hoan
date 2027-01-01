@@ -117,7 +117,7 @@ describe("lấy đơn chờ hoàn từ Salework", () => {
     const r = await fetchTiktokRequests(s.fetcher, creds, NOW, 60);
     expect(r).toMatchObject({ pages: 2, complete: true });
     expect(r.requests).toHaveLength(130);
-    expect(r.requests[0]).toEqual({ order: order(0).code, request: "400", status: "3", track: "", updated: 0, items: [{ name: "Áo giả", model: "Đen, L", sku: "77", qty: 1 }] });
+    expect(r.requests[0]).toEqual({ order: order(0).code, request: "400", status: "3", track: "", updated: 0, steps: [], items: [{ name: "Áo giả", model: "Đen, L", sku: "77", qty: 1 }] });
     expect(r.keys).toContain("return_item_list");
     expect(JSON.stringify(r)).not.toMatch(/NGUOI MUA|GHI CHU/);
     const asked = s.calls.filter((c) => c.url.endsWith("/api/tiktok")).map((c) => JSON.parse(c.body));

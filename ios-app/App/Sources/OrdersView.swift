@@ -2,39 +2,12 @@ import SwiftUI
 import UIKit
 import ScannerCore
 
-enum OrderFilter: String, CaseIterable {
-    case main = "Tất cả"
-    case pending = "Chưa nhận"
-    case overdue = "Quá hạn"
-    case soon = "Sắp hạn"
-    case partialReturn = "Hoàn 1 phần"
-    case watch = "Theo dõi"
-    case complaint = "Khiếu nại"
-    case complaintOpen = "KN đang xử lý"
-    case complaintWon = "KN thành công"
-    case complaintLost = "KN thất bại"
-    case arrived = "Đã về shop"
-    case notArrived = "Chưa về shop"
-    case arrivedPending = "Về shop chưa nhận"
-    case suspectLost = "Nghi thất lạc"
-    case needClaim = "Cần khiếu nại"
-    case received = "Đã nhận"
-    case cancelled = "Đơn hủy"
-    case archived = "Lưu trữ"
-    case pre = "Đặt trước"
-    case all = "Toàn bộ"
-
+extension OrderFilter {
     var accentColor: Color {
         switch self {
-        case .overdue, .suspectLost, .needClaim: return Theme.danger
-        case .soon, .watch: return Theme.warning
-        case .complaint, .complaintOpen: return Theme.warning
-        case .complaintWon: return Theme.success
-        case .complaintLost: return Theme.danger
-        case .arrived: return Theme.teal
-        case .notArrived: return Theme.info
-        case .received: return Theme.success
-        case .partialReturn: return Theme.purple
+        case .overdue, .suspectLost, .needClaim, .complaintLost: return Theme.danger
+        case .soon, .watch, .complaint, .complaintOpen: return Theme.warning
+        case .received, .complaintWon: return Theme.success
         default: return Theme.accent
         }
     }
@@ -45,9 +18,13 @@ struct OrdersView: View {
     @EnvironmentObject var store: SnapshotStore
     @EnvironmentObject var router: NotificationRouter
     @State private var query = ""
-    @State private var filter: OrderFilter = .main
+    @State private var filter: OrderFilter = .any
     @State private var selected: OrderRow?
     @State private var platform = ""
+    @State private var kind: OrderKind = .returns
+    @State private var showFilter = ScreenshotMode.openFilter
+    @State private var searchAll = false           // đang tìm theo tên, bấm "Xem hết" để bỏ qua bộ lọc
+    @State private var outside = 0                 // số đơn khớp chữ tìm nhưng bị bộ lọc che
     @State private var showScanner = false
     @State private var shown: [OrderRow] = []
     /// 26/12/2026: chỉ dựng 200 đơn đầu, cuộn tới cuối thì hiện thêm. Trước đây đưa cả ~12.000 đơn vào List một lần: lần dựng đầu tiên SwiftUI
@@ -72,17 +49,15 @@ struct OrdersView: View {
     @State private var productCount = 0
     @State private var listNowMs = Int(Date().timeIntervalSince1970 * 1000)
     // lọc ngày (28/11/2026, giống máy tính): loại ngày + khoảng ngày
-    @State private var dateField: DateField = .returnDate
+    @State private var dateField: OrderDateField = .returnDate
     @State private var dateRange: DateRangeChoice = .all
     @State private var customFrom = Calendar.current.date(byAdding: .day, value: -6, to: Date()) ?? Date()
     @State private var customTo = Date()
-    @State private var showDateSheet = false
     /// Dấu "đã tính xong cho dữ liệu này" – class nên đổi giá trị KHÔNG làm vẽ lại màn hình.
     private final class ComputeStamp { var summary = ""; var replaced = ""; var filter = ""; var filterAt = Date.distantPast }
     @State private var stamp = ComputeStamp()
 
-    enum DateField: String, CaseIterable { case returnDate = "Ngày hoàn / hủy", arrived = "Giờ hàng về shop", received = "Ngày nhận kho" }
-    enum DateRangeChoice: String, CaseIterable { case all = "Mọi ngày", today = "Hôm nay", yesterday = "Hôm qua", d7 = "7 ngày", d30 = "30 ngày", month = "Tháng này", custom = "Chọn ngày…" }
+    enum DateRangeChoice: String, CaseIterable { case all = "Mọi ngày", today = "Hôm nay", yesterday = "Hôm qua", d7 = "7 ngày", d30 = "30 ngày", month = "Tháng này", custom = "Chọn ngày" }
 
     /// Khoảng ngày [from, to] (đầu ngày) theo lựa chọn; nil = không lọc ngày.
     private static func bounds(_ c: DateRangeChoice, from: Date, to: Date) -> (Date, Date)? {
@@ -102,24 +77,6 @@ struct OrdersView: View {
         }
     }
 
-    /// Ngày của đơn theo loại ngày đang lọc (đầu ngày, giờ Việt Nam); nil = đơn không có ngày đó.
-    private static func day(of r: OrderRow, _ f: DateField) -> Date? {
-        let cal = CloudRowMapper.vietnamCalendar
-        let d: Date?
-        switch f {
-        case .returnDate: d = OrderStats.parseDate(r.rd, calendar: cal)
-        case .arrived: d = r.ar > 0 ? Date(timeIntervalSince1970: Double(r.ar) / 1000) : nil
-        case .received: d = r.rv ? OrderStats.parseDate(r.rcd, calendar: cal) : nil
-        }
-        return d.map { cal.startOfDay(for: $0) }
-    }
-
-    private struct FilterOutput {
-        var shown: [OrderRow]
-        var counts: [OrderFilter: Int]
-        var nowMs: Int
-    }
-
     private struct SummaryOutput {
         var platforms: [String]
         var returnWatchActive: Int
@@ -127,87 +84,6 @@ struct OrdersView: View {
         var afterPrepPending: Int
         var offPlatformPending: Int
         var productCount: Int
-    }
-
-    private static func matches(_ r: OrderRow, _ q: String, _ qc: String) -> Bool {
-        if q.isEmpty { return true }
-        for f in [r.c, r.o, r.x, r.n, r.co, r.sz, r.wr, r.nt] {
-            if f.localizedCaseInsensitiveContains(q) { return true }
-            if !qc.isEmpty && f.localizedCaseInsensitiveContains(qc) { return true }
-        }
-        return false
-    }
-
-    private static func belongs(_ r: OrderRow, _ f: OrderFilter, now: Int) -> Bool {
-        switch f {
-        case .all: return true
-        case .main: return r.k == "m"
-        case .pending: return r.pd && r.k == "m"
-        case .overdue: return r.pd && r.k == "m" && r.alertLevel(now: now) == .overdue
-        case .soon: return r.pd && r.k == "m" && r.alertLevel(now: now) == .soon
-        case .partialReturn: return DashboardMetrics.isPartialReturn(r)
-        case .watch: return r.isWatchedActive
-        case .complaint: return r.isComplaint
-        case .complaintOpen: return r.kn == "Đang xử lý"
-        case .complaintWon: return r.kn == "Thành công"
-        case .complaintLost: return r.kn == "Thất bại"
-        case .arrived: return r.k == "m" && r.ar > 0
-        case .notArrived: return r.k == "m" && r.pd && r.ar == 0
-        case .arrivedPending: return r.k == "m" && r.pd && r.ar > 0
-        case .suspectLost: return LongWait.isSuspectLost(r, now: now)
-        case .needClaim: return ClaimWindow.needs(r, now: now)
-        case .received: return r.rv && r.k == "m"
-        case .cancelled: return r.isCancelled
-        case .pre: return r.pre
-        case .archived: return r.isArchived
-        }
-    }
-
-    private static func computeFilter(rows: [OrderRow], query: String, platform: String, filter: OrderFilter,
-                                      dateField: DateField = .returnDate, range: (Date, Date)? = nil) -> FilterOutput {
-        let now = Int(Date().timeIntervalSince1970 * 1000)
-        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let qc = q.isEmpty ? "" : TrackingCode.clean(q)
-        let targetPlat = platform.isEmpty ? "" : DashboardMetrics.normalizedPlatform(platform)
-        var counts: [OrderFilter: Int] = [:]
-        var shown: [OrderRow] = []
-        shown.reserveCapacity(min(rows.count, 512))
-        for r in rows {
-            if !targetPlat.isEmpty && DashboardMetrics.normalizedPlatform(r.p) != targetPlat { continue }
-            if !matches(r, q, qc) { continue }
-            if let rg = range {
-                guard let d = day(of: r, dateField), d >= rg.0, d <= rg.1 else { continue }
-            }
-            let isMain = r.k == "m"
-            let alert: DeadlineLevel = (isMain && r.pd) ? r.alertLevel(now: now) : .unknown
-            counts[.all, default: 0] += 1
-            if isMain {
-                counts[.main, default: 0] += 1
-                if r.pd {
-                    counts[.pending, default: 0] += 1
-                    if alert == .overdue { counts[.overdue, default: 0] += 1 }
-                    else if alert == .soon { counts[.soon, default: 0] += 1 }
-                }
-                if r.rv { counts[.received, default: 0] += 1 }
-            }
-            if DashboardMetrics.isPartialReturn(r) { counts[.partialReturn, default: 0] += 1 }
-            if r.isWatchedActive { counts[.watch, default: 0] += 1 }
-            if r.isCancelled { counts[.cancelled, default: 0] += 1 }
-            if r.isArchived { counts[.archived, default: 0] += 1 }
-            if r.isComplaint {
-                counts[.complaint, default: 0] += 1
-                switch r.kn { case "Đang xử lý": counts[.complaintOpen, default: 0] += 1; case "Thành công": counts[.complaintWon, default: 0] += 1; case "Thất bại": counts[.complaintLost, default: 0] += 1; default: break }
-            }
-            if isMain && r.ar > 0 { counts[.arrived, default: 0] += 1 }
-            if isMain && r.pd && r.ar == 0 { counts[.notArrived, default: 0] += 1 }
-            if isMain && r.pd && r.ar > 0 { counts[.arrivedPending, default: 0] += 1 }
-            if LongWait.isSuspectLost(r, now: now) { counts[.suspectLost, default: 0] += 1 }
-            if ClaimWindow.needs(r, now: now) { counts[.needClaim, default: 0] += 1 }
-            if r.pre { counts[.pre, default: 0] += 1 }
-            if belongs(r, filter, now: now) { shown.append(r) }
-        }
-        if filter == .needClaim { shown = ClaimWindow.sorted(shown, now: now) }   // sắp hết hạn lên đầu
-        return FilterOutput(shown: shown, counts: counts, nowMs: now)
     }
 
     private static func computeSummaries(rows: [OrderRow]) -> SummaryOutput {
@@ -240,18 +116,20 @@ struct OrdersView: View {
     }
 
     private var filterToken: String {
-        "\(dataToken)|\(filter.rawValue)|\(platform)|\(query)|\(engine.items.count)|\(dateField.rawValue)|\(dateRange.rawValue)|\(customFrom.timeIntervalSince1970)|\(customTo.timeIntervalSince1970)"
+        "\(dataToken)|\(filter.rawValue)|\(kind.rawValue)|\(searchAll)|\(platform)|\(query)|\(engine.items.count)|\(dateField.rawValue)|\(dateRange.rawValue)|\(customFrom.timeIntervalSince1970)|\(customTo.timeIntervalSince1970)"
     }
 
     private func applyPendingNavigation() {
-        if let f = router.pendingOrdersFilter {
-            filter = f
-            router.pendingOrdersFilter = nil
-        }
-        if let p = router.pendingOrdersPlatform {
-            platform = p
-            router.pendingOrdersPlatform = nil
-        }
+        guard let f = router.pendingOrdersFilter else { return }
+        // từ Tổng quan / thông báo sang: bỏ bộ lọc cũ để số đơn đúng bằng số vừa bấm
+        clearFilters()
+        query = ""
+        filter = f
+        kind = router.pendingOrdersKind
+        platform = router.pendingOrdersPlatform ?? ""
+        router.pendingOrdersFilter = nil
+        router.pendingOrdersPlatform = nil
+        router.pendingOrdersKind = .returns
     }
 
     var body: some View {
@@ -259,9 +137,12 @@ struct OrdersView: View {
             VStack(spacing: 4) {
                 shortcutRow
                 if store.hasData {
-                    filterBar
-                    if hasExtraFilter {
-                        activePlatformStrip
+                    if ignoresFilters {
+                        searchEverywhereStrip
+                    } else {
+                        filterBar
+                        if hasExtraFilter { activePlatformStrip }
+                        if outside > 0 { outsideStrip }
                     }
                 }
 
@@ -324,6 +205,9 @@ struct OrdersView: View {
                             Text("Không có đơn phù hợp")
                                 .font(Theme.Typography.secondary)
                                 .foregroundStyle(.secondary)
+                            if hasExtraFilter && !ignoresFilters {
+                                Button("Xóa lọc") { Haptics.tap(); clearFilters() }.buttonStyle(.bordered)
+                            }
                         }
                     }
                 }
@@ -334,13 +218,13 @@ struct OrdersView: View {
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { applyPendingNavigation() }
             // đổi bộ lọc / tìm kiếm thì quay về trang đầu (dữ liệu tự làm mới thì KHÔNG đặt lại, để khỏi nhảy vị trí cuộn)
-            .onChange(of: query) { _ in visibleCount = OrdersView.pageSize }
+            .onChange(of: query) { _ in visibleCount = OrdersView.pageSize; searchAll = false }
+            .onChange(of: kind) { _ in visibleCount = OrdersView.pageSize }
             .onChange(of: filter) { _ in visibleCount = OrdersView.pageSize }
             .onChange(of: platform) { _ in visibleCount = OrdersView.pageSize }
             .onChange(of: dateField) { _ in visibleCount = OrdersView.pageSize }
             .onChange(of: dateRange) { _ in visibleCount = OrdersView.pageSize }
             .onChange(of: router.pendingOrdersFilter) { _ in applyPendingNavigation() }
-            .onChange(of: router.pendingOrdersPlatform) { _ in applyPendingNavigation() }
             // Chỉ tính lại số liệu chip lối tắt + danh sách sàn + số mặt hàng khi dữ liệu đơn đổi (không tính lại khi gõ tìm kiếm).
             .task(id: dataToken) {
                 // Mỗi lần chuyển tab về, SwiftUI chạy lại .task dù dữ liệu không đổi -> trước đây tính lại cả 5.000+ đơn và gán lại
@@ -386,14 +270,11 @@ struct OrdersView: View {
                 }
                 let rowsSnapshot = store.rows
                 let currentShown = shown
-                let plat = platform
-                let activeFilter = filter
-                let field = dateField
-                let rng = Self.bounds(dateRange, from: customFrom, to: customTo)
+                let search = currentSearch
                 let scannedNow = engine.scannedReturnCodes
                 // So sánh danh sách cũ/mới ngay trên luồng nền: giống hệt thì không gán lại (gán lại 1.000+ dòng làm List dựng lại, gây đơ).
-                let out = await Task.detached(priority: .userInitiated) { () -> (FilterOutput, Bool) in
-                    let r = Self.computeFilter(rows: rowsSnapshot, query: q, platform: plat, filter: activeFilter, dateField: field, range: rng)
+                let out = await Task.detached(priority: .userInitiated) { () -> (OrderSearch.Output, Bool) in
+                    let r = search.run(rowsSnapshot, now: Int(Date().timeIntervalSince1970 * 1000))
                     return (r, r.shown == currentShown)
                 }.value
                 guard !Task.isCancelled else { return }
@@ -402,6 +283,7 @@ struct OrdersView: View {
                 stamp.filterAt = Date()
                 if !out.1 { shown = result.shown }
                 if counts != result.counts { counts = result.counts }
+                if outside != result.outside { outside = result.outside }
                 if !out.1 { listNowMs = result.nowMs }
                 if scanned != scannedNow { scanned = scannedNow }
                 firstListReady = firstListReady || !rowsSnapshot.isEmpty
@@ -452,32 +334,18 @@ struct OrdersView: View {
             }
             .sheet(item: $selected) { DetailView(row: $0) }
             .onAppear { if ScreenshotMode.openDetail, selected == nil { selected = store.rows.first(where: { !$0.n.isEmpty && $0.k == "m" }) ?? store.rows.first } }
-            .sheet(isPresented: $showDateSheet) {
-                NavigationStack {
-                    Form {
-                        Picker("Loại ngày", selection: $dateField) {
-                            ForEach(DateField.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }
-                        DatePicker("Từ ngày", selection: $customFrom, displayedComponents: .date)
-                        DatePicker("Đến ngày", selection: $customTo, displayedComponents: .date)
-                    }
-                    .navigationTitle("Chọn khoảng ngày")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) { Button("Lọc") { dateRange = .custom; showDateSheet = false } }
-                        ToolbarItem(placement: .cancellationAction) { Button("Đóng") { showDateSheet = false } }
-                    }
-                }
-                .presentationDetents([.medium])
+            .sheet(isPresented: $showFilter) {
+                OrderFilterSheet(status: $filter, kind: $kind, platform: $platform, dateField: $dateField, dateRange: $dateRange,
+                                 customFrom: $customFrom, customTo: $customTo, platforms: platforms, counts: counts, total: shown.count, clear: clearFilters)
             }
             .sheet(isPresented: $showScanner) {
                 ScanSearchSheet { cleanedCode in
                     query = cleanedCode
-                    filter = .all
-                    let rowsSnapshot = store.rows
-                    let res = Self.computeFilter(rows: rowsSnapshot, query: cleanedCode, platform: platform, filter: .all)
+                    var search = OrderSearch()
+                    search.text = cleanedCode
+                    search.everywhere = true
+                    let res = search.run(store.rows, now: Int(Date().timeIntervalSince1970 * 1000))
                     shown = res.shown
-                    counts = res.counts
                     listNowMs = res.nowMs
                     if res.shown.count == 1, let only = res.shown.first {
                         selected = only
@@ -564,9 +432,41 @@ struct OrdersView: View {
         .accessibilityLabel(count.map { "\(title), \($0) cần xử lý" } ?? title)
     }
 
-    // MARK: - Lọc: 4 lựa chọn chính dạng thanh chia đều + nút "Lọc" gom phần còn lại và lọc sàn
-    private static let primaryFilters: [OrderFilter] = [.main, .pending, .overdue, .received]
-    private static let moreFilters: [OrderFilter] = [.needClaim, .arrivedPending, .suspectLost, .arrived, .notArrived, .soon, .watch, .complaintOpen, .complaintWon, .complaintLost, .complaint, .partialReturn, .pre, .cancelled, .archived, .all]
+    // MARK: - Lọc (01/01/2027 làm lại): 3 lựa chọn chính + nút "Lọc" mở trang riêng chia theo câu hỏi
+    private static let primaryFilters: [OrderFilter] = [.any, .pending, .received]
+
+    private var currentSearch: OrderSearch {
+        var s = OrderSearch()
+        s.text = query; s.platform = platform; s.status = filter; s.kind = kind; s.dateField = dateField
+        s.range = Self.bounds(dateRange, from: customFrom, to: customTo); s.everywhere = searchAll
+        return s
+    }
+    private var ignoresFilters: Bool { currentSearch.ignoresFilters }
+
+    private func clearFilters() {
+        filter = .any; kind = .returns; platform = ""; dateRange = .all; dateField = .returnDate
+    }
+
+    private var searchEverywhereStrip: some View {
+        Text("Tìm trong mọi đơn, cả đơn hủy và lưu trữ: \(shown.count) đơn")
+            .font(Theme.Typography.secondaryBold)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.screenPadding)
+            .padding(.vertical, 6)
+    }
+
+    private var outsideStrip: some View {
+        Button { Haptics.tap(); searchAll = true } label: {
+            Text("Còn \(outside) đơn khớp nằm ngoài bộ lọc. Xem hết")
+                .font(Theme.Typography.secondaryBold)
+                .foregroundColor(Theme.accent)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, Theme.screenPadding)
+    }
 
     private var filterBar: some View {
         HStack(spacing: 6) {
@@ -578,14 +478,14 @@ struct OrdersView: View {
                         filter = f
                     } label: {
                         VStack(spacing: 0) {
-                            Text(f == .main ? "Tất cả" : f.rawValue)
+                            Text(f == .any ? kind.rawValue : f.rawValue)
                                 .font(on ? Theme.Typography.captionBold : Theme.Typography.caption.weight(.medium))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                             Text("\(counts[f] ?? 0)")
                                 .font(.system(.caption2, design: .rounded).bold())
                                 .monospacedDigit()
-                                .foregroundColor(on ? .white.opacity(0.9) : (f == .overdue && (counts[f] ?? 0) > 0 ? Theme.danger : .secondary))
+                                .foregroundColor(on ? .white.opacity(0.9) : .secondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 40)
                         .background(on ? f.accentColor : Color.clear)
@@ -601,12 +501,13 @@ struct OrdersView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.primary.opacity(0.07), lineWidth: 0.7))
 
-            moreFilterMenu
+            filterButton
         }
         .padding(.horizontal, Theme.screenPadding)
     }
 
-    private var hasExtraFilter: Bool { Self.moreFilters.contains(filter) || !platform.isEmpty || dateRange != .all }
+    private var hasExtraFilter: Bool { isExtraStatus || kind != .returns || !platform.isEmpty || dateRange != .all }
+    private var isExtraStatus: Bool { !Self.primaryFilters.contains(filter) }
 
     private var rangeLabel: String {
         guard let rg = Self.bounds(dateRange, from: customFrom, to: customTo) else { return "Mọi ngày" }
@@ -615,42 +516,10 @@ struct OrdersView: View {
         return a == b ? f.string(from: a) : "\(f.string(from: a)) – \(f.string(from: b))"
     }
 
-    private var moreFilterMenu: some View {
-        Menu {
-            Section("Lọc thêm") {
-                ForEach(Self.moreFilters, id: \.self) { f in
-                    Button {
-                        filter = f
-                    } label: {
-                        if filter == f { Label("\(f.rawValue) (\(counts[f] ?? 0))", systemImage: "checkmark") }
-                        else { Text("\(f.rawValue) (\(counts[f] ?? 0))") }
-                    }
-                }
-            }
-            Section("Lọc ngày theo") {
-                Picker("Loại ngày", selection: $dateField) {
-                    ForEach(DateField.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                ForEach(DateRangeChoice.allCases, id: \.self) { c in
-                    Button {
-                        if c == .custom { showDateSheet = true } else { dateRange = c }
-                    } label: {
-                        if dateRange == c { Label(c == .custom ? rangeLabel : c.rawValue, systemImage: "checkmark") } else { Text(c.rawValue) }
-                    }
-                }
-            }
-            if !platforms.isEmpty {
-                Section("Sàn") {
-                    Button { platform = "" } label: {
-                        if platform.isEmpty { Label("Tất cả sàn", systemImage: "checkmark") } else { Text("Tất cả sàn") }
-                    }
-                    ForEach(platforms, id: \.self) { p in
-                        Button { platform = p } label: {
-                            if platform == p { Label(p, systemImage: "checkmark") } else { Text(p) }
-                        }
-                    }
-                }
-            }
+    private var filterButton: some View {
+        Button {
+            Haptics.tap()
+            showFilter = true
         } label: {
             VStack(spacing: 0) {
                 Image(systemName: hasExtraFilter ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
@@ -663,17 +532,22 @@ struct OrdersView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.primary.opacity(0.07), lineWidth: 0.7))
         }
-        .accessibilityLabel("Lọc thêm và lọc theo sàn")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Lọc đơn")
     }
 
     /// Dòng nhỏ báo đang lọc thêm (bấm ✕ để bỏ) — chỉ hiện khi có lọc phụ hoặc lọc sàn.
     private var activePlatformStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 6) {
             Text("Đang lọc:")
                 .font(Theme.Typography.caption)
                 .foregroundStyle(.secondary)
-            if Self.moreFilters.contains(filter) {
-                removableChip(text: "\(filter.rawValue) (\(counts[filter] ?? 0))", color: filter.accentColor) { filter = .main }
+            if kind != .returns {
+                removableChip(text: kind.rawValue, color: Theme.purple) { kind = .returns }
+            }
+            if isExtraStatus {
+                removableChip(text: "\(filter.rawValue) (\(counts[filter] ?? 0))", color: filter.accentColor) { filter = .any }
             }
             if !platform.isEmpty {
                 removableChip(text: platform, color: Theme.platformColor(platform)) { platform = "" }
@@ -681,9 +555,12 @@ struct OrdersView: View {
             if dateRange != .all {
                 removableChip(text: "\(dateField == .returnDate ? "Hoàn" : dateField == .arrived ? "Về shop" : "Nhận kho"): \(rangeLabel)", color: Theme.accent) { dateRange = .all }
             }
-            Spacer(minLength: 0)
+            if [isExtraStatus, kind != .returns, !platform.isEmpty, dateRange != .all].filter({ $0 }).count > 1 {
+                Button("Xóa lọc") { Haptics.tap(); clearFilters() }.font(Theme.Typography.captionBold)
+            }
         }
         .padding(.horizontal, Theme.screenPadding)
+        }
     }
 
     private func removableChip(text: String, color: Color, remove: @escaping () -> Void) -> some View {
@@ -705,36 +582,6 @@ struct OrdersView: View {
     }
 
     // MARK: - Hàng đơn gọn 3 dòng
-    // MARK: - Việc hôm nay (09/12/2026): chỉ hiện những lọc đang có đơn cần làm, bấm là lọc ngay
-    private static let todayFilters: [OrderFilter] = [.needClaim, .overdue, .soon, .arrivedPending, .suspectLost, .complaintOpen, .watch]
-
-    @ViewBuilder private var todayRow: some View {
-        let items = Self.todayFilters.filter { (counts[$0] ?? 0) > 0 }
-        if !items.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    Text("Cần làm:").font(Theme.Typography.caption).foregroundStyle(.secondary)
-                    ForEach(items, id: \.self) { f in
-                        let on = filter == f
-                        Button {
-                            Haptics.tap()
-                            filter = on ? .main : f
-                        } label: {
-                            Text("\(f.rawValue) \(counts[f] ?? 0)")
-                                .font(Theme.Typography.captionBold)
-                                .padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(on ? f.accentColor : f.accentColor.opacity(0.13))
-                                .foregroundColor(on ? .white : f.accentColor)
-                                .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, Theme.screenPadding)
-            }
-        }
-    }
-
     // MARK: - Chọn nhiều đơn (09/12/2026): nhận / khiếu nại / bẩn / rách hàng loạt
     private var pickedRows: [OrderRow] { shown.filter { picked.contains($0.id) } }
     private func endSelecting() { selecting = false; picked = []; bulkReason = "" }

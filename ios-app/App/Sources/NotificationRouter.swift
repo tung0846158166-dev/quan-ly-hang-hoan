@@ -17,14 +17,16 @@ final class NotificationRouter: ObservableObject {
     @Published var showNotifications = false
     @Published var pendingOrdersFilter: OrderFilter?
     @Published var pendingOrdersPlatform: String?
+    var pendingOrdersKind: OrderKind = .returns
     private var pendingRowId: String?
 
     var store: SnapshotStore? { didSet { resolvePending() } }
 
     /// Mở tab Đơn với bộ lọc và/hoặc sàn chỉ định từ màn Tổng quan.
-    func openOrders(filter: OrderFilter, platform: String? = nil) {
-        pendingOrdersFilter = filter
+    func openOrders(filter: OrderFilter, platform: String? = nil, kind: OrderKind = .returns) {
         pendingOrdersPlatform = platform
+        pendingOrdersKind = kind
+        pendingOrdersFilter = filter
         tab = Self.ordersTab
     }
 

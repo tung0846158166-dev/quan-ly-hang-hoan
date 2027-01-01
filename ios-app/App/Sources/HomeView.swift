@@ -823,7 +823,7 @@ struct HomeView: View {
                 if summary.partialReturnCount > 0 {
                     Button {
                         Haptics.tap()
-                        router.openOrders(filter: .partialReturn)
+                        router.openOrders(filter: .any, kind: .partial)
                     } label: {
                         StatusPill(text: "Hoàn 1 phần: \(summary.partialReturnCount)", color: Theme.purple)
                     }

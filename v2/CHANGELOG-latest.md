@@ -1,10 +1,10 @@
-Bản 2.10.0 — Trợ lý AI hỏi gì cũng trả lời:
+Bản 2.11.0 — Nhắc khiếu nại đơn TikTok khách trả chưa về:
+- Chi tiết đơn ghi rõ: sàn chấp nhận trả ngày nào, khách đã gửi chưa, đang ngày thứ mấy, từ ngày nào tới ngày nào khiếu nại được.
+- Hạn tính riêng từng đơn theo quy định TikTok: hoàn tiền nhanh thì từ ngày 6, đơn cần shop duyệt thì từ ngày 15, sàn báo đã giao mà kho không có thì 7 ngày.
+- Trang chủ có dòng "Đơn TikTok chưa về, cần khiếu nại"; lọc "Cần khiếu nại" gồm cả các đơn này, gấp nhất ở trên. Từ 8 giờ sáng có một thông báo gộp mỗi ngày.
+- Lần mở đầu tiên app tải lại dữ liệu từ cloud một lần để có các mốc này.
+
+Có từ bản 2.10.0 — Trợ lý AI hỏi gì cũng trả lời:
 - Hỏi được mọi số liệu đang có: người đóng gói, khiếu nại, hàng bẩn/rách, lý do, màu, size, giờ nhận, hãng vận chuyển, cả đơn đã lưu trữ; so sánh giữa các tháng, tìm đơn theo nhiều điều kiện cùng lúc.
 - Hỏi cách dùng app thì chỉ đúng nút, đúng màn hình hiện nay. Nhờ soạn tin nhắn, tính toán cũng được.
 - AI chỉ đọc một bản sao, không sửa được đơn; không gửi tên, số điện thoại, địa chỉ khách.
-
-Có từ bản 2.9.4 — Nút "Hủy sau đóng gói":
-- Hàng hoàn > Chờ nhận có nút "Hủy sau đóng gói": đơn hủy đã có người đóng gói mà kho chưa nhận lại. Các đơn này không còn nằm trong "Đơn hủy cũ".
-
-Có từ bản 2.9.3 — Đơn hủy đã đóng gói ghi rõ là "Huỷ sau đóng gói":
-- Đơn hủy có người quét đóng gói trên Salework hiện "Huỷ sau đóng gói"; đơn mới chỉ tạo mã vận đơn vẫn là "Huỷ sau chuẩn bị". Lọc riêng được ở ô Trạng thái kiện.

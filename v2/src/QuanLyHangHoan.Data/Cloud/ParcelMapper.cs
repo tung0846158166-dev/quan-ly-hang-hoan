@@ -91,6 +91,9 @@ public static class ParcelMapper
     private static readonly string[] RawKeys = { "returnReason", "returnStatus", "returnShippingStatus", "returnSuccessTime", "cancelType" };
     private static readonly string[] TopKeys = { "forwardCarrier", "returnCarrier" };
 
+    /// <summary>Khóa do cloud làm chủ (có thì ghi, không có thì bỏ). THÊM khóa ở đây thì phải tăng <see cref="CloudReplica.FieldsVersion"/>, nếu không máy đã đồng bộ sẽ không bao giờ có dữ liệu mới.</summary>
+    internal static readonly string[] CloudOwnedKeys = { "defect", "defectAt", "packedBy", "packedAt", "refundedAt", "rtAccepted", "rtShipped", "rtRefunded", "claimFrom", "claimTo", "claimWhy" };
+
     /// <summary>
     /// Ghép các khóa "extra" của cloud vào extra_json cục bộ: khóa trong danh sách trắng được CẬP NHẬT, mọi khóa khác của dữ liệu cũ
     /// (rawDetails khác, giá...) giữ nguyên.
@@ -110,7 +113,7 @@ public static class ParcelMapper
         if (extra["priceHasValue"] is JsonValue ph && ph.TryGetValue<bool>(out var phb)) obj["priceHasValue"] = phb;
         // hàng bẩn / rách (08/12/2026): cloud là nguồn gốc, có thì ghi, không có thì bỏ
         // người đóng gói + giờ đóng gói (30/12/2026): cloud lấy từ Salework
-        foreach (var k in new[] { "defect", "defectAt", "packedBy", "packedAt", "refundedAt", "rtAccepted", "rtShipped", "rtRefunded", "claimFrom", "claimTo", "claimWhy" })
+        foreach (var k in CloudOwnedKeys)
             if (extra[k] is JsonValue dv && dv.ToString().Length > 0) obj[k] = dv.ToString(); else obj.Remove(k);
         // xóa vĩnh viễn (28/11/2026): đơn không còn hiện ở đâu
         if (extra["purged"] is JsonValue pg && pg.ToString().Length > 0) obj["purged"] = pg.ToString(); else obj.Remove("purged");

@@ -123,6 +123,10 @@ public sealed class ReturnProgressTests
         Assert.Equal("1 đơn chưa về, đang khiếu nại được", Sent().Last());
     }
 
+    /// <summary>Thêm khóa mà quên tăng phiên bản: máy đã đồng bộ không bao giờ thấy dữ liệu mới. Đổi danh sách khóa thì sửa CẢ HAI số.</summary>
+    [Fact]
+    public void Adding_a_cloud_key_must_force_a_full_reload() => Assert.Equal((11, 10), (ParcelMapper.CloudOwnedKeys.Length, CloudReplica.FieldsVersion));
+
     [Fact]
     public void Cloud_milestones_reach_this_pc_and_redraw_the_row()
     {

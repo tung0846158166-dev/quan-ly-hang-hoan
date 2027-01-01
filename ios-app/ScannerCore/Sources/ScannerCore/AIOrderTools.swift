@@ -120,7 +120,7 @@ public final class AIOrderTools {
     }
 
     private static let shortDescriptions: [String: String] = [
-        "tra_cuu": "Chạy MỘT câu SELECT SQLite trên dữ liệu đơn (bảng kien, mon, nhat_ky, da_xoa). Dùng cho mọi số liệu và danh sách.",
+        "tra_cuu": "Chạy câu SELECT SQLite (nhiều câu thì cách nhau bằng ;) trên dữ liệu đơn (bảng kien, mon, nhat_ky, da_xoa). Dùng cho mọi số liệu và danh sách.",
         "overview": "Tổng quan: đơn đang chờ + tiền, cảnh báo vàng/đỏ, nhận hôm nay/hôm qua, đang theo dõi.",
         "count_orders": "Đếm kiện + tổng tiền + số lượng theo bộ lọc. 'Đơn về hôm nay' = status Đã nhận, date_field recv, from=to=today.",
         "aggregate": "Gom nhóm: số kiện/tiền/số lượng theo sàn, vận chuyển, sản phẩm, ngày, tuần, tháng, cảnh báo... Cho 'tổng tiền', 'nhiều nhất', 'theo ...'.",

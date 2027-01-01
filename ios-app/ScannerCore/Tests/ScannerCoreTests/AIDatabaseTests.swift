@@ -85,6 +85,16 @@ final class AIDatabaseTests: XCTestCase {
         XCTAssertEqual((ask(t, "SELECT COUNT(*) FROM kien")["dong"] as? [[Int]])?.first?.first, 4)
     }
 
+    func testSeveralSelectsInOneCallAreAnsweredInOrder() {
+        let r = ask(tools(), "SELECT COUNT(*) FROM kien; SELECT 'a;b' x; SELECT COUNT(*) FROM da_xoa;")["ket_qua"] as? [[String: Any]] ?? []
+        XCTAssertEqual(r.map { "\(($0["dong"] as? [[Any]])?.first?.first ?? "")" }, ["4", "a;b", "1"])
+    }
+
+    func testColumnTotalsAreComputed() {
+        XCTAssertEqual(ask(tools(), "SELECT nhom, COUNT(*) c FROM kien GROUP BY 1")["cong_cot"] as? [String: Int], ["c": 4])
+        XCTAssertNil(ask(tools(), "SELECT id, tien FROM kien LIMIT 2")["cong_cot"])   // danh sách bị cắt: không cộng nửa vời
+    }
+
     func testRunawayQueryIsStopped() {
         let r = ask(tools(), "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT SUM(x) FROM c")
         XCTAssertTrue(((r["error"] as? String) ?? "").contains("quá lâu"))

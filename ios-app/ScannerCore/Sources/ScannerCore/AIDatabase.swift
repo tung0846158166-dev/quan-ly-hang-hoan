@@ -7,6 +7,7 @@ import SQLite3
 public final class AIDatabase {
     public static let maxRows = 40
     private static let maxCell = 160
+    private static let maxStatements = 5
     /// Từ bao nhiêu cột thì trả từng giá trị kèm tên.
     private static let wideColumns = 9
     private static let maxTicks = 3_000
@@ -118,9 +119,33 @@ public final class AIDatabase {
 
     /// Chạy một câu SELECT. Trả JSON {cot, dong, tong_dong} hoặc {error}, kèm id các kiện có trong kết quả.
     public func query(_ sql: String?) -> (json: String, ids: [String]) {
-        var q = (sql ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        while q.hasSuffix(";") { q = String(q.dropLast()).trimmingCharacters(in: .whitespacesAndNewlines) }
-        if let why = Self.reject(q) { return (Self.error(why), []) }
+        // mô hình hay gửi vài câu SELECT một lượt: chạy lần lượt cho đỡ một vòng hỏi; có câu nào không phải SELECT thì từ chối hết
+        let parts = Self.split(sql ?? "")
+        if parts.isEmpty { return (Self.error("Thiếu câu SQL."), []) }
+        if parts.count > Self.maxStatements { return (Self.error("Mỗi lượt tối đa \(Self.maxStatements) câu SELECT."), []) }
+        for p in parts { if let why = Self.reject(p) { return (Self.error(why), []) } }
+        if parts.count == 1 { return runOne(parts[0]) }
+        var all: [String] = [], ids: [String] = []
+        for p in parts {
+            let r = runOne(p)
+            all.append(r.json)
+            for id in r.ids where !ids.contains(id) { ids.append(id) }
+        }
+        return ("{\"ket_qua\":[" + all.joined(separator: ",") + "]}", ids)
+    }
+
+    /// Tách các câu bằng dấu ; nằm ngoài dấu nháy.
+    static func split(_ sql: String) -> [String] {
+        var parts: [String] = [], cur = "", quoted = false
+        for ch in sql {
+            if ch == "'" { quoted.toggle() }
+            if ch == ";" && !quoted { parts.append(cur); cur = "" } else { cur.append(ch) }
+        }
+        parts.append(cur)
+        return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
+    private func runOne(_ q: String) -> (json: String, ids: [String]) {
         ticks = 0
         sqlite3_progress_handler(db, 100_000, { p in
             let me = Unmanaged<AIDatabase>.fromOpaque(p!).takeUnretainedValue()
@@ -155,6 +180,15 @@ public final class AIDatabase {
         if total > 1, let r = q.range(of: #"\s+limit\s+\d+$"#, options: [.regularExpression, .caseInsensitive]),
            Int(q[r].filter { $0.isNumber }) == total, let all = count("SELECT COUNT(*) FROM (\(q[..<r.lowerBound]))") { total = all }
         var res: [String: Any] = ["cot": head, "dong": rows, "tong_dong": total]
+        // tổng từng cột số nguyên, tính sẵn vì mô hình cộng nhẩm hay sai
+        if rows.count > 1, total == rows.count, n < Self.wideColumns {
+            var sums: [String: Int] = [:]
+            for i in 0..<n {
+                let nums = rows.compactMap { $0[i] as? Int }
+                if nums.count == rows.count { sums[head[i]] = nums.reduce(0, +) }
+            }
+            if !sums.isEmpty { res["cong_cot"] = sums }
+        }
         if n >= Self.wideColumns {   // hàng dài nhiều cột: mô hình đọc lệch cột rồi nói sai (01/01/2027), nên ghi kèm tên từng giá trị và bỏ mục trống
             res["cot"] = ["mỗi dòng ghi kèm tên; mục không có tên = trống"]
             let few = rows.count <= 3
@@ -209,11 +243,9 @@ public final class AIDatabase {
     }
 
     static func reject(_ q: String) -> String? {
-        if q.isEmpty { return "Thiếu câu SQL." }
         let bare = q.replacingOccurrences(of: "'(?:[^']|'')*'", with: "''", options: .regularExpression)
         func has(_ p: String) -> Bool { bare.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
-        if !has(#"^(select|with)\b"#) { return "Chỉ được dùng một câu SELECT (chỉ đọc)." }
-        if bare.contains(";") { return "Chỉ được gửi MỘT câu SELECT." }
+        if !has(#"^(select|with)\b"#) { return "Chỉ được dùng câu SELECT (chỉ đọc)." }
         return has(#"\b(insert|update|delete|drop|alter|create|attach|detach|pragma|vacuum)\b"#) ? "Chỉ được đọc, không được sửa dữ liệu." : nil
     }
 

@@ -147,8 +147,8 @@ public sealed class AlertNotificationMonitor : IDisposable
             .Select(o => ClaimWindow.DueOf(AlertThresholds.IsOrderPending(o.Status), AlertThresholds.IsCancelledOrder(o), OffPlatform.Is(o), o.ComplaintStatus.Length > 0, null, o.Progress, now))
             .Where(d => d > now).ToList();
         if (dues.Count == 0) return;
-        var today = dues.Count(d => d < now.Date.AddDays(1));
-        _notificationService.ShowAlert("Khiếu nại TikTok", $"{dues.Count} đơn chưa về, đang khiếu nại được" + (today > 0 ? $", {today} đơn hết hạn HÔM NAY" : ""), hasRed: true);
+        var today = dues.Count(d => d!.Value.Date.AddDays(-1) <= now.Date)   /* = LastDay đã tới */;
+        _notificationService.ShowAlert("Khiếu nại TikTok", $"{dues.Count} đơn chưa về, đang khiếu nại được" + (today > 0 ? $", {today} đơn nên gửi NGAY HÔM NAY" : ""), hasRed: true);
         _stateStore.MarkNotified([key]);
     }
 

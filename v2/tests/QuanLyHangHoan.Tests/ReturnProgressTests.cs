@@ -13,8 +13,10 @@ public sealed class ReturnProgressTests
 {
     private static readonly DateTime Now = new(2027, 1, 1, 10, 0, 0);
     private static readonly string[] Late = { "rtAccepted", "17/12/2026 09:00", "rtShipped", "18/12/2026 09:00", "claimFrom", "01/01/2027 09:00", "claimTo", "08/01/2027 09:00", "claimWhy", "late" };
-    private static readonly string[] Delivered = { "rtAccepted", "20/12/2026 08:00", "rtShipped", "22/12/2026 08:00", "claimFrom", "27/12/2026 18:00", "claimTo", "01/01/2027 18:00", "claimWhy", "delivered" };
+    private static readonly string[] Delivered = { "rtAccepted", "20/12/2026 08:00", "rtShipped", "22/12/2026 08:00", "rtRefunded", "22/12/2026 08:00", "claimFrom", "27/12/2026 18:00", "claimTo", "01/01/2027 18:00", "claimWhy", "delivered" };
     private static readonly string[] Coming = { "rtAccepted", "28/12/2026 08:00", "rtShipped", "29/12/2026 08:00", "rtRefunded", "29/12/2026 08:00", "claimFrom", "03/01/2027 08:00", "claimTo", "10/01/2027 08:00", "claimWhy", "late" };
+
+    private static readonly string[] Reviewed = { "rtAccepted", "20/12/2026 08:00", "rtShipped", "22/12/2026 08:00", "rtRefunded", "29/12/2026 08:00", "claimWhy", "reviewed" };
 
     private static Order O(string id, string[] extra, string status = "Chưa trả", string complaint = "", string returnedAt = "", string recv = "")
     {
@@ -38,11 +40,16 @@ public sealed class ReturnProgressTests
         Assert.Equal("Khách gửi 29/12, đang về (ngày 4). Tới 03/01 chưa về thì khiếu nại được.", Say(O("3", Coming)));
         Assert.Equal("Khách gửi 23/12, 9 ngày chưa về, lâu hơn bình thường. Từ 06/01 thì khiếu nại được.",
             Say(O("4", new[] { "rtShipped", "23/12/2026 08:00", "claimFrom", "06/01/2027 08:00", "claimTo", "13/01/2027 08:00", "claimWhy", "late" })));
-        Assert.Equal("Khách gửi 18/12, quá 14 ngày chưa giao tới shop. Khiếu nại \"không nhận được hàng trả\" trước 09:00 08/01 (còn 6 ngày 23 giờ).", Say(O("5", Late)));
-        Assert.Equal("Sàn báo đã giao 27/12 mà kho chưa quét nhận. Tìm trong kho trước, không thấy thì khiếu nại \"không nhận được hàng trả\" trước 18:00 01/01 (còn 8 giờ).", Say(O("6", Delivered)));
-        Assert.Equal("Sàn báo đã giao 27/12 mà kho chưa quét nhận. Đã hết hạn khiếu nại từ 01/01.", Say(O("7", Delivered), Now.AddDays(1)));
-        Assert.Equal("Hàng đã về: mở kiện kiểm tra, còn 1 ngày 1 giờ để từ chối.", Say(O("8", Delivered, status: "Hàng đã trả", recv: "31/12/2026 11:00:00")));
-        Assert.Equal("Hàng đã về: mở kiện kiểm tra, còn 6 ngày 1 giờ để khiếu nại.", Say(O("9", Coming, status: "Hàng đã trả", recv: "31/12/2026 11:00:00")));
+        Assert.Equal("Sàn duyệt trả 17/12, khách gửi 18/12, quá 14 ngày chưa giao tới shop. Khiếu nại \"không nhận được hàng trả\" trước hết ngày 07/01 (hạn dự kiến, hạn đúng xem trên Seller Center).", Say(O("5", Late)));
+        Assert.Equal("Sàn duyệt trả 14/12, khách gửi 14/12, quá 14 ngày chưa giao tới shop nên sàn hoàn tiền 28/12. Khiếu nại \"không nhận được hàng trả\" trước hết ngày 03/01 (hạn dự kiến, hạn đúng xem trên Seller Center).",
+            Say(O("5b", new[] { "rtAccepted", "14/12/2026 22:42", "rtShipped", "14/12/2026 22:44", "rtRefunded", "28/12/2026 22:44", "claimFrom", "28/12/2026 22:44", "claimTo", "04/01/2027 22:44", "claimWhy", "late" })));
+        Assert.Equal("Sàn duyệt trả 28/12, khách gửi 29/12 và được hoàn tiền trước, quá 5 ngày chưa giao tới shop. Khiếu nại \"không nhận được hàng trả\" trước hết ngày 09/01 (hạn dự kiến, hạn đúng xem trên Seller Center).", Say(O("5c", Coming), Now.AddDays(3)));
+        Assert.Contains("NGAY HÔM NAY", Say(O("5d", Late), new DateTime(2027, 1, 8, 8, 0, 0)));
+        Assert.StartsWith("Sàn báo đã giao mà kho chưa quét nhận. Loại đơn này shop chỉ có 2 ngày để từ chối", Say(O("5e", Reviewed)));
+        Assert.Equal("Sàn báo đã giao khoảng 27/12 mà kho chưa quét nhận. Tìm trong kho trước, không thấy thì khiếu nại \"không nhận được hàng trả\" NGAY HÔM NAY (hạn dự kiến, hạn đúng xem trên Seller Center).", Say(O("6", Delivered)));
+        Assert.Equal("Sàn báo đã giao khoảng 27/12 mà kho chưa quét nhận. Hạn khiếu nại dự kiến đã qua 01/01; vào Seller Center xem còn nút Khiếu nại không.", Say(O("7", Delivered), Now.AddDays(1)));
+        Assert.Equal("Hàng đã về: mở kiện kiểm tra ngay, loại đơn này sàn chỉ cho 2 ngày từ lúc giao để từ chối.", Say(O("8", Late, status: "Hàng đã trả", recv: "31/12/2026 11:00:00")));
+        Assert.Equal("Hàng đã về: mở kiện kiểm tra, có vấn đề thì khiếu nại trước hết ngày 06/01 (hạn dự kiến, hạn đúng xem trên Seller Center).", Say(O("9", Coming, status: "Hàng đã trả", recv: "31/12/2026 11:00:00")));
         Assert.Equal("", Say(O("10", Array.Empty<string>())));
     }
 
@@ -51,11 +58,12 @@ public sealed class ReturnProgressTests
     {
         var late = new OrderDetailViewModel(O("a", Late), Now);
         Assert.True(late.ProgressUrgent);
-        Assert.Equal("08/01/2027 09:00", late.Deadline);
-        Assert.Equal("Hạn khiếu nại: Còn 6 ngày 23 giờ", late.ClaimLeftText);
+        Assert.Equal("07/01/2027 (dự kiến)", late.Deadline);
+        Assert.Equal("Hạn khiếu nại: Đến 07/01 (dự kiến). Hạn đúng xem trên Seller Center.", late.ClaimLeftText);
         Assert.Contains("khách đã gửi trả hàng lúc 18/12/2026 09:00 nhưng tới nay shop chưa nhận được kiện này", late.ClaimText);
         Assert.Contains("TikTok báo kiện hoàn đã về shop lúc 27/12/2026 18:00 nhưng shop chưa nhận được", new OrderDetailViewModel(O("b", Delivered), Now).ClaimText);
         Assert.False(new OrderDetailViewModel(O("c", Coming), Now).HasClaimText);
+        Assert.Equal("", new OrderDetailViewModel(O("d", Reviewed), Now).ClaimLeftText);   // không bịa hạn
     }
 
     [Fact]
@@ -67,7 +75,8 @@ public sealed class ReturnProgressTests
         Assert.Equal((2, 2), (vm.NeedClaimCount, vm.ClaimTikTokTotal));
         vm.StatusFilter = ReturnOrdersViewModel.NeedClaimFilter;   // không chọn chặng: kiện chưa có giờ về vẫn phải có mặt
         Assert.Equal(new[] { "giao", "late" }, vm.FilteredOrders.Select(r => r.Source.Id));
-        Assert.Equal("Còn 8 giờ", vm.FilteredOrders[0].ClaimText);
+        Assert.Equal("Làm ngay hôm nay", vm.FilteredOrders[0].ClaimText);
+        Assert.Equal("Đến 07/01 (dự kiến)", vm.FilteredOrders[1].ClaimText);
     }
 
     [Theory]
@@ -93,12 +102,12 @@ public sealed class ReturnProgressTests
     public void Home_and_the_filter_button_count_the_same_parcels()
     {
         var vm = new ReturnOrdersViewModel(new FakeDataService(() => Now), ReturnTableScope.Returns, loadInitialData: false);
-        vm.LoadOrders(new[] { O("late", Late), O("giao", Delivered), O("ve", Coming) }, Now);
+        vm.LoadOrders(new[] { O("late", Late), O("giao", Delivered), O("ve", Coming), O("tu-duyet", Reviewed) }, Now);
         vm.Stage = ReturnOrdersViewModel.StageWaiting;
-        Assert.Equal((2, 2), (vm.NeedClaimCount, vm.SuspectLostCount));
+        Assert.Equal((2, 3), (vm.NeedClaimCount, vm.SuspectLostCount));
         Assert.Empty(vm.FilteredOrders);                       // chưa chọn lọc: tab Chờ nhận vẫn chỉ gồm kiện sàn báo đã về
         vm.StatusFilter = ReturnOrdersViewModel.SuspectLostFilter;
-        Assert.Equal(2, vm.FilteredOrders.Count);
+        Assert.Equal(3, vm.FilteredOrders.Count);   // đơn sàn đã tự duyệt: vẫn phải tìm
         vm.StatusFilter = ReturnOrdersViewModel.NeedClaimFilter;
         Assert.Equal((2, 0), (vm.NeedClaimCount, vm.PendingCount));
         var home = new HomeViewModel(new FakeDataService(() => Now));
@@ -118,7 +127,7 @@ public sealed class ReturnProgressTests
         Assert.Empty(Sent());
         monitor.EvaluateAndNotify(orders, Now);
         monitor.EvaluateAndNotify(orders, Now.AddHours(3));
-        Assert.Equal(new[] { "2 đơn chưa về, đang khiếu nại được, 1 đơn hết hạn HÔM NAY" }, Sent());
+        Assert.Equal(new[] { "2 đơn chưa về, đang khiếu nại được, 1 đơn nên gửi NGAY HÔM NAY" }, Sent());
         monitor.EvaluateAndNotify(orders, Now.AddDays(1));
         Assert.Equal("1 đơn chưa về, đang khiếu nại được", Sent().Last());
     }

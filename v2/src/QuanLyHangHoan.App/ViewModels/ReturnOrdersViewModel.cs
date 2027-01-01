@@ -743,7 +743,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     [ObservableProperty] private int _oldCancelCount;
     public bool ShowLongWaitStrip => IsStatusSuspectLost || IsStatusOldCancel || IsStatusNeedClaim;
     public string LongWaitText => IsStatusNeedClaim
-        ? $"Shopee cho {ClaimWindow.Length.TotalDays:0} ngày từ lúc hàng về; TikTok tính hạn riêng từng đơn theo lúc khách gửi hoặc sàn báo đã giao. {_filtered.Count(r => r.ClaimOpen):N0} đơn còn hạn (gấp nhất ở trên), {_filtered.Count(r => !r.ClaimOpen):N0} đơn đã hết hạn. Tìm trong kho trước; không thấy thì bấm Khiếu nại rồi chép nội dung gửi sàn."
+        ? $"Shopee cho {ClaimWindow.Length.TotalDays:0} ngày từ lúc hàng về; TikTok tính riêng từng đơn, hạn trong app là dự kiến (đã lấy sớm 1 ngày), hạn đúng xem trên Seller Center. {_filtered.Count(r => r.ClaimOpen):N0} đơn còn hạn (gấp nhất ở trên), {_filtered.Count(r => !r.ClaimOpen):N0} đơn đã hết hạn. Tìm trong kho trước; không thấy thì bấm Khiếu nại rồi chép nội dung gửi sàn."
         : IsStatusSuspectLost
         ? $"{_filtered.Count:N0} kiện hoàn sàn báo đã về trên {LongWait.SuspectLostDays} ngày hoặc đã hoàn tiền cho khách, mà kho chưa quét nhận{(_filtered.Count(r => r.Source.RefundedAt.Length > 0) is > 0 and var paid ? $" ({paid:N0} kiện đã hoàn tiền)" : "")}. Tìm lại trong kho; không thấy thì chọn đơn rồi bấm Khiếu nại, hoặc Xuất danh sách gửi đơn vị vận chuyển."
         : $"{_filtered.Count:N0} đơn hủy chờ quá {LongWait.OldCancelDays} ngày. Hàng của đơn hủy gần như luôn về trong {LongWait.OldCancelDays} ngày, nên các đơn này nhiều khả năng không có hàng về. Xem lại rồi chuyển sang Không cần nhận để danh sách chờ gọn lại.";

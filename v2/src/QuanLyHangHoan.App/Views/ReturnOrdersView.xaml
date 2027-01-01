@@ -489,7 +489,7 @@
                         </DataGridTextColumn>
 
                         <!-- Hạn khiếu nại: chỉ hiện ở lọc "Cần khiếu nại" -->
-                        <DataGridTextColumn x:Name="ClaimColumn" Header="Hạn khiếu nại" Binding="{Binding ClaimText}" Width="124" SortMemberPath="ClaimDue" Visibility="Collapsed">
+                        <DataGridTextColumn x:Name="ClaimColumn" Header="Hạn khiếu nại" Binding="{Binding ClaimText}" Width="150" SortMemberPath="ClaimDue" Visibility="Collapsed">
                             <DataGridTextColumn.ElementStyle><Style TargetType="TextBlock"><Setter Property="VerticalAlignment" Value="Center" /><Setter Property="FontWeight" Value="Bold" /><Setter Property="Foreground" Value="{DynamicResource InkMutedBrush}" />
                                 <Style.Triggers><DataTrigger Binding="{Binding ClaimOpen}" Value="True"><Setter Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" /></DataTrigger></Style.Triggers></Style></DataGridTextColumn.ElementStyle>
                         </DataGridTextColumn>

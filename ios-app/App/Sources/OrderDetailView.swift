@@ -1585,7 +1585,7 @@ struct DetailView: View {
                 Text(engine.cloudActive ? "Chưa khiếu nại. Bấm \"Khiếu nại\" để bắt đầu (trạng thái Đang xử lý)." : "Khiếu nại cần kết nối cloud.")
                     .font(.footnote).foregroundStyle(.secondary)
                 if ClaimWindow.needs(live, now: nowMs) {
-                    Text("Hạn khiếu nại\(live.ct > 0 ? "" : " (2 ngày từ lúc hàng về)"): \(ClaimWindow.leftText(live, now: nowMs))")
+                    Text("Hạn khiếu nại\(live.ct > 0 ? "" : " (2 ngày từ lúc hàng về)"): \(ClaimWindow.leftText(live, now: nowMs))\(live.ct > 0 ? ". Hạn đúng xem trên Seller Center." : "")")
                         .font(.footnote.bold()).foregroundColor(ClaimWindow.isOpen(live, now: nowMs) ? Theme.danger : .secondary)
                 }
             }

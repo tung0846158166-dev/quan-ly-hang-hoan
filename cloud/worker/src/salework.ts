@@ -223,10 +223,12 @@ function pickRequest(raw: unknown): TiktokRequest {
     steps: list(o.reverse_record_list).map((r) => ({ event: str(r.event), at: saleworkTime(r.create_time) })),   // chỉ mã bước + giờ, KHÔNG lấy lời nhắn hay ảnh của khách
     items: list(o.return_item_list).map((i) => ({ name: str(i.item_name), model: str(i.model_name), sku: str(i.sku_id), qty: num(i.amount) })) };
 }
-export interface ReturnProgress { accepted: number; shipped: number; refunded: number; claimFrom: number; claimTo: number; why: "" | "delivered" | "late" }
+export interface ReturnProgress { accepted: number; shipped: number; refunded: number; claimFrom: number; claimTo: number; why: "" | "delivered" | "late" | "reviewed" }
 /**
  * Đọc lịch sử từng bước của một yêu cầu trả hàng TikTok ra các mốc giờ và hạn khiếu nại (quy định TikTok Shop VN cập nhật 30/12/2026, khớp 2.703 yêu cầu thật 01/01/2027):
- * - sàn báo ĐÃ GIAO mà kho không có hàng: khiếu nại 7 ngày từ lúc giao. Sàn không ghi giờ giao, nhưng tự duyệt đúng 2 ngày sau khi giao nên lùi lại 2 ngày.
+ * - "hoàn tiền nhanh" mà sàn báo ĐÃ GIAO, kho không có hàng: khiếu nại 7 ngày từ lúc giao. Sàn không ghi giờ giao, nhưng tự duyệt đúng 2 ngày sau khi giao nên lùi lại 2 ngày
+ *   (so 3.156 kiện với giờ kho quét: chỉ 3 kiện quét sớm hơn mốc này quá nửa ngày).
+ * - đơn cần shop duyệt mà đã giao: shop chỉ có 2 ngày để từ chối, thấy bước này là đã quá hạn ("reviewed"); quy định KHÔNG cho thêm 7 ngày nên không ghi hạn.
  * - "hoàn tiền nhanh" (hoàn tiền ngay lúc khách gửi), quá 5 ngày chưa giao: khiếu nại ngày 6 tới hết ngày 12.
  * - đơn cần shop duyệt, quá 14 ngày chưa giao (sàn tự hoàn tiền đúng giờ đó): khiếu nại ngày 15 tới hết ngày 21.
  */
@@ -235,6 +237,8 @@ export function returnProgress(steps: TiktokRequest["steps"]): ReturnProgress {
   const accepted = last("SELLER_AGGREE_RETURN", "SELLER_REJECT_APPLICATION_TIMEOUT_RETURN"), shipped = last("BUYER_SHIPPED"), refunded = last("REFUND_SUCCESS");
   const reviewed = last("SELLER_REJECT_RECEIVE_DELIVERED_TIMEOUT"), r = { accepted, shipped, refunded };
   if (!shipped) return { ...r, claimFrom: 0, claimTo: 0, why: "" };
+  const early = refunded > 0 && refunded < reviewed - 3_600_000;   // tiền đã trả khách trước lúc hết hạn từ chối = hoàn tiền nhanh
+  if (reviewed && !early) return { ...r, claimFrom: 0, claimTo: 0, why: "reviewed" };
   if (reviewed) return { ...r, claimFrom: reviewed - 2 * DAY, claimTo: reviewed + 5 * DAY, why: "delivered" };
   const quick = refunded > 0 && refunded - shipped < 5 * DAY, wait = quick ? 5 : 14;
   return { ...r, claimFrom: shipped + wait * DAY, claimTo: shipped + (wait + 7) * DAY, why: "late" };

@@ -69,6 +69,7 @@ public sealed class AiDatabase : IDisposable
             var arrived = PhoneSnapshot.ArrivedAt(o);
             var level = pending ? AlertPolicy.MainTable.Evaluate(arrived, received: false, now) : AlertLevel.None;
             var claim = ClaimWindow.DueOf(pending, cancelled, OffPlatform.Is(o), !string.IsNullOrEmpty(o.ComplaintStatus), arrived, o.Progress, now);
+            if (claim is not null && o.Progress.LastDay is { } lastDay) claim = lastDay.AddDays(1).AddMinutes(-1);   // TikTok: hạn dự kiến, cùng ngày app đang nhắc
             var track = string.IsNullOrEmpty(o.Track) ? o.ReturnTrack : o.Track;
             var others = new[] { o.ReturnTrack, o.AltTrack, o.ForwardTrack, o.ReturnOrderId }.Concat(o.TrackingCodes).Concat(o.ScanAliases)
                 .Where(c => !string.IsNullOrWhiteSpace(c) && c != track).Distinct();

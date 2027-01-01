@@ -1,4 +1,9 @@
-Bản 2.11.0 — Nhắc khiếu nại đơn TikTok khách trả chưa về:
+Bản 2.11.1 — Sửa hạn khiếu nại TikTok cho chuẩn:
+- Hạn khiếu nại ghi rõ là "dự kiến", tính theo ngày, không đếm giờ nữa; hạn đúng xem trên Seller Center. App nhắc sớm hơn 1 ngày để không bị lỡ.
+- Chi tiết đơn nói rõ lý do, ví dụ: sàn duyệt 14/12, quá 14 ngày chưa giao tới shop nên sàn hoàn tiền 28/12.
+- Đơn cần shop duyệt mà sàn báo đã giao: chỉ có 2 ngày để từ chối, app không còn ghi nhầm hạn 7 ngày; kiện này nằm trong "Nghi thất lạc" để tìm.
+
+Có từ bản 2.11.0 — Nhắc khiếu nại đơn TikTok khách trả chưa về:
 - Chi tiết đơn ghi rõ: sàn chấp nhận trả ngày nào, khách đã gửi chưa, đang ngày thứ mấy, từ ngày nào tới ngày nào khiếu nại được.
 - Hạn tính riêng từng đơn theo quy định TikTok: hoàn tiền nhanh thì từ ngày 6, đơn cần shop duyệt thì từ ngày 15, sàn báo đã giao mà kho không có thì 7 ngày.
 - Trang chủ có dòng "Đơn TikTok chưa về, cần khiếu nại"; lọc "Cần khiếu nại" gồm cả các đơn này, gấp nhất ở trên. Từ 8 giờ sáng có một thông báo gộp mỗi ngày.

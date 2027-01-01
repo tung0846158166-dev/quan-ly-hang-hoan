@@ -416,6 +416,14 @@ describe("đường đi của kiện TikTok khách trả + hạn khiếu nại (
     expect(JSON.stringify(await parcels())).not.toContain("NGUOI MUA");
   });
 
+  it("đơn cần shop duyệt đã giao, quá 2 ngày không từ chối: không bịa hạn 7 ngày", async () => {
+    orders = [order(1), order(2)];
+    await cron();
+    requests = [rq(1, DONE, [step(A, 9), step(S, 6), step(D, 1), step(R, 1)]), rq(2, SENDING, [step(A, 9), step(S, 6), step(D, 1)])];
+    expect(await run()).toMatchObject({ marked: 2, open: 0 });
+    for (const n of [1, 2]) { const e = await extra(n); expect([e.claimWhy, e.claimFrom, e.claimTo]).toEqual(["reviewed", undefined, undefined]); }
+  });
+
   it("khách chưa gửi: khớp theo mã đơn khi chỉ có một kiện; gửi rồi thì ghi tiếp; khách huỷ thì bỏ các mốc", async () => {
     const none = { delivery: { id: "840000001001", tracking_return: "", logistic: "J&T" } };
     orders = [order(1, none), order(2)];
@@ -436,6 +444,19 @@ describe("đường đi của kiện TikTok khách trả + hạn khiếu nại (
     requests = [rq(1, SENDING, [step(A, 2), step(S, 1)], { update_time: ago(1) }), rq(1, OFF, [step(A, 4)], { returnsn: "R0" })];
     expect(await run()).toMatchObject({ marked: 1 });
     expect(await run()).toMatchObject({ marked: 0 });
+  });
+
+  it("yêu cầu cũ đã huỷ nằm ở đợt quét sau không xoá mốc của yêu cầu mới", async () => {
+    orders = [order(1, { delivery: { id: "840000001001", tracking_return: "", logistic: "J&T" } })];
+    await cron();
+    requests = [rq(1, OK, [step(A, 3)], { return_tracking_id: "", update_time: ago(3) })];
+    expect(await run()).toMatchObject({ marked: 1 });
+    const kept = await extra(1);
+    requests = [rq(1, OFF, [step(A, 15)], { returnsn: "R0", return_tracking_id: "", update_time: ago(5) })];
+    expect(await run()).toMatchObject({ cancelled: 0, marked: 0 });
+    expect(await extra(1)).toEqual(kept);
+    requests = [rq(1, OFF, [step(A, 3)], { return_tracking_id: "", update_time: ago(1) })];   // huỷ đúng yêu cầu đang theo: bỏ mốc
+    expect(await run()).toMatchObject({ cancelled: 1, marked: 1 });
   });
 
   it("tự chạy sau mỗi lượt lấy đơn; hỏng 2 lượt liền mới báo một lần; điện thoại không được gọi", async () => {

@@ -1,6 +1,6 @@
 import { fromWorkersAi, toWorkersAi, workersAiErrorStatus } from "./workersai";
 import { buildNewParcel, isOffPlatform, offPlatformCode, ownCodes, parseNewOrder } from "./neworder";
-import { answerText, buildStats, digestMessages, isPending, ruleText } from "./digest";
+import { answerText, buildStats, digestMessages, isPending, parseVnDate, ruleText } from "./digest";
 import { DEFAULT_AI_CONFIG, parseAiConfig, type AiConfig } from "./aiconfig";
 import { checkSaleworkOrders, fetchCancelledPacked, fetchShopeeCancelled, fetchRequestsFor, fetchShopeeDelivered, fetchTiktokRequests, fetchWaitingReturns, isPartialOrder, returnProgress, SaleworkError, unitsOf, type CancelledOrder, type SaleworkResult, type TiktokRequest } from "./salework";
 import { isLiveRequest, returnedQty } from "./returnedqty";
@@ -681,6 +681,8 @@ export class ShopDO extends DurableObject<Env> {
             }
             const v = gone ? null : { rtAccepted: at(g.accepted), rtShipped: at(g.shipped), rtRefunded: at(g.refunded), claimFrom: at(g.claimFrom), claimTo: at(g.claimTo), claimWhy: g.why };
             for (const p of found) {
+              // huỷ TRƯỚC lúc yêu cầu đang theo được chấp nhận = yêu cầu cũ (khách huỷ rồi xin lại, hai yêu cầu nằm ở hai đợt quét): không xoá mốc mới
+              if (gone && r.updated < (parseVnDate(String(p.extra.rtAccepted ?? "")) ?? 0)) continue;
               const extra = { ...p.extra };
               for (const k of RETURN_KEYS) if (v?.[k]) extra[k] = v[k]; else delete extra[k];
               if (gone) { if (p.extra.rtAccepted || p.extra.rtShipped) cancelled++; }

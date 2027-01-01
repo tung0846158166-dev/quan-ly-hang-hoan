@@ -109,7 +109,7 @@ public final class AIDatabase {
         v += [.int(Int(p.price)), .int(p.items.reduce(0) { $0 + max(1, $1.qty) }), .text(Self.reason(p.note)), .text(AIOrderTools.maskPhones(notes.joined(separator: " · ")))]
         v += [flag(p.isWatchlist), .text(wait >= 24 ? "đỏ" : wait >= 12 ? "vàng" : "")]
         v += [flag(row.map { LongWait.isSuspectLost($0, now: nowMs) && !OffPlatform.isOffPlatform($0) } ?? false), flag(claim)]
-        v += [.text(claim ? stamp(row.map { Date(timeIntervalSince1970: Double(ClaimWindow.due($0)) / 1000) }) : ""), .text(p.complaintStatus), .text(day(p.complaintAt)), .text(day(p.complaintDoneAt))]
+        v += [.text(claim ? stamp(row.map { Date(timeIntervalSince1970: Double($0.ct > 0 ? ReturnProgress.lastDay($0.ct) + 86_340_000 : ClaimWindow.due($0)) / 1000) }) : ""), .text(p.complaintStatus), .text(day(p.complaintAt)), .text(day(p.complaintDoneAt))]
         v += [.text(AIOrderTools.maskPhones(p.complaintNote)), .text(p.extra["defect"] ?? ""), .text(p.packedBy), .text(day(p.packedAt)), flag(cancelled && !p.packedBy.isEmpty)]
         v += [.text(pending ? day(p.extra["refundedAt"] ?? p.extra["rtRefunded"] ?? "") : ""), flag(partial), .text(day(p.extra["rtAccepted"] ?? "")), .text(day(p.extra["rtShipped"] ?? "")), flag(p.isArchived)]
         return v

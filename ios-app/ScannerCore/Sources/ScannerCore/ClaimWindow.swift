@@ -17,6 +17,7 @@ public enum ClaimWindow {
 
     /// "Còn 9 giờ" / "Còn 1 ngày 3 giờ" / "Còn 40 phút" / "Hết hạn 3 ngày".
     public static func leftText(_ r: OrderRow, now: Int) -> String {
+        if r.ct > 0 { return ReturnProgress.dueText(r.ct, now: now) }   // TikTok: hạn dự kiến, không đếm giờ
         let left = due(r) - now
         return left > 0 ? "Còn " + words(left) : "Hết hạn " + words(-left)
     }

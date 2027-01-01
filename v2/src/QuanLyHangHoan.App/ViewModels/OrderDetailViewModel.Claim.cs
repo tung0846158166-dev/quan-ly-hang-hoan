@@ -24,7 +24,8 @@ public sealed partial class OrderDetailViewModel
         var arrived = AlertThresholds.AlertAnchor(_order);
         var pending = AlertThresholds.IsOrderPending(_order.Status);
         var due = ClaimWindow.DueOf(pending, AlertThresholds.IsCancelledOrder(_order), OffPlatform.Is(_order), _order.ComplaintStatus.Length > 0, arrived, _order.Progress, now);
-        if (due is { } until) ClaimLeftText = (_order.Progress.ClaimTo is null ? "Hạn khiếu nại (2 ngày từ lúc hàng về): " : "Hạn khiếu nại: ") + ClaimWindow.LeftUntil(until, now);
+        if (due is { } until) ClaimLeftText = _order.Progress.ClaimTo is null ? "Hạn khiếu nại (2 ngày từ lúc hàng về): " + ClaimWindow.LeftUntil(until, now)
+            : $"Hạn khiếu nại: {ReturnProgress.DueText(until, now)}. Hạn đúng xem trên Seller Center.";
         (ProgressText, ProgressUrgent) = _order.Progress.Describe(pending, AlertThresholds.TryParseVietnamDateTime(_order.RecvDate), _order.ComplaintStatus.Length > 0, now);
         if (due is not null || _order.ComplaintStatus.Length > 0 || _order.Defect.Length > 0) ClaimText = ComplaintsViewModel.DraftText(_order);
     }

@@ -51,9 +51,9 @@ public enum NotificationPlanner {
             let fireMs = Int(fire.timeIntervalSince1970 * 1000), nightMs = Int(night.timeIntervalSince1970 * 1000)
             let open = rows.filter { ReturnProgress.isOpen($0, now: fireMs) }
             if open.isEmpty { continue }
-            let today = open.filter { $0.ct < nightMs }.count
+            let today = open.filter { ReturnProgress.lastDay($0.ct) < nightMs }.count
             out.append(PlannedNotice(id: "claim-\(i)", title: "Khiếu nại TikTok",
-                                     body: "\(open.count) đơn chưa về, đang khiếu nại được" + (today > 0 ? ", \(today) đơn hết hạn HÔM NAY" : ""), fire: fire))
+                                     body: "\(open.count) đơn chưa về, đang khiếu nại được" + (today > 0 ? ", \(today) đơn nên gửi NGAY HÔM NAY" : ""), fire: fire))
         }
         return out
     }

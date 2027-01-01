@@ -181,7 +181,7 @@ public sealed partial class OrderDetailViewModel : ObservableObject
         RecvDate = Dash(order.RecvDate);
         // hạn khiếu nại = 2 ngày kể từ lúc hàng về (27/12/2026); đơn Shopee nạp từ Sheet ghi sẵn 24 giờ nên phải tính lại. Chưa có giờ về / sàn khác: giữ hạn sàn ghi
         var arrivedForClaim = AlertThresholds.IsCancelledOrder(order) || OffPlatform.Is(order) ? null : AlertThresholds.AlertAnchor(order);
-        Deadline = Dash(order.Progress.ClaimTo is { } claimTo ? claimTo.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture)   // kiện TikTok khách trả: hạn theo quy định sàn
+        Deadline = Dash(order.Progress.LastDay is { } lastDay ? lastDay.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) + " (dự kiến)"   // kiện TikTok khách trả: hạn theo quy định sàn
             : arrivedForClaim is { } arr && (order.Deadline.Length == 0 || order.Platform == PlatformNames.Shopee)
             ? Core.Alerts.ClaimWindow.DueAt(arr).ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) : order.Deadline);
         ImportWeek = Dash(order.ImportWeek);

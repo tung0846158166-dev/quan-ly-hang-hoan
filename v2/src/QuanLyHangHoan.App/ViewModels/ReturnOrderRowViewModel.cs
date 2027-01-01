@@ -175,7 +175,7 @@ public sealed class ReturnOrderRowViewModel
 
     /// <summary>Cột "Hạn khiếu nại" của danh sách Cần khiếu nại: còn bao lâu trong 2 ngày kể từ lúc hàng về.</summary>
     public DateTime? ClaimDue => Core.Alerts.ClaimWindow.DueOf(AlertThresholds.IsOrderPending(Status), AlertThresholds.IsCancelledOrder(Source), OffPlatform.Is(Source), Source.ComplaintStatus.Length > 0, ArrivedAtDate, Source.Progress, EvaluatedAt);
-    public string ClaimText => ClaimDue is { } due ? Core.Alerts.ClaimWindow.LeftUntil(due, EvaluatedAt) : "";
+    public string ClaimText => ClaimDue is not { } due ? "" : Source.Progress.ClaimTo is null ? Core.Alerts.ClaimWindow.LeftUntil(due, EvaluatedAt) : Core.Alerts.ReturnProgress.DueText(due, EvaluatedAt);
     public bool ClaimOpen => ClaimDue is { } due && EvaluatedAt < due;
     public bool NeedsClaim => ClaimDue is not null;
     /// <summary>Kiện TikTok khách trả chưa về kho, đang trong hạn khiếu nại (01/01/2027).</summary>

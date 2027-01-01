@@ -43,7 +43,6 @@ struct OrdersView: View {
     @State private var picked: Set<String> = []
     @State private var askBulkComplaint = false
     @State private var claimRow: OrderRow?         // đang hỏi khiếu nại một đơn ở lọc "Cần khiếu nại"
-    @State private var bulkReason = ""
     @State private var afterPrepPending = 0
     @State private var offPlatformPending = 0
     @State private var productCount = 0
@@ -318,20 +317,18 @@ struct OrdersView: View {
                 AIToolbarButton()
             }
             .safeAreaInset(edge: .bottom) { if selecting { bulkBar } }
-            .alert("Lý do khiếu nại \(picked.count) đơn", isPresented: $askBulkComplaint) {
-                TextField("Thiếu hàng, sai hàng, hàng hỏng, mất kiện…", text: $bulkReason)
-                Button("Khiếu nại") { engine.sendComplaints(pickedRows, reason: bulkReason); endSelecting() }
-                    .disabled(bulkReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Hủy", role: .cancel) {}
-            }
-            .alert("Khiếu nại đơn này?", isPresented: Binding(get: { claimRow != nil }, set: { if !$0 { claimRow = nil } }), presenting: claimRow) { r in
-                Button("Khiếu nại và chép nội dung") {
-                    UIPasteboard.general.string = ComplaintDraft.text(r)
-                    engine.sendComplaint(r, status: "Đang xử lý", reason: "Sàn báo đã về shop nhưng kho chưa nhận được")
+            .sheet(isPresented: $askBulkComplaint) {
+                ClaimReasonSheet(title: "Khiếu nại \(picked.count) đơn", subtitle: "Cùng một lý do cho tất cả các đơn đã chọn.",
+                                 options: ClaimReasons.forClaim(received: !pickedRows.contains { $0.pd }), action: "Khiếu nại \(picked.count) đơn") {
+                    engine.sendComplaints(pickedRows, reason: $0); endSelecting()
                 }
-                Button("Hủy", role: .cancel) {}
-            } message: { r in
-                Text("\(r.o.isEmpty ? r.c : r.o)\nĐã tìm trong kho mà không thấy thì hãy khiếu nại. App chuyển đơn sang mục Khiếu nại và chép sẵn nội dung để bạn dán lên sàn.")
+            }
+            .sheet(item: $claimRow) { r in
+                ClaimReasonSheet(title: "Khiếu nại đơn này?", subtitle: "Đơn \(r.o.isEmpty ? r.c : r.o). Tìm trong kho trước, không thấy thì khiếu nại. App chuyển đơn sang mục Khiếu nại và chép sẵn nội dung để bạn dán lên sàn.",
+                                 options: ClaimReasons.forClaim(received: false), initial: ClaimReasons.suggest(r), action: "Khiếu nại và chép nội dung") {
+                    UIPasteboard.general.string = ComplaintDraft.text(r, reason: $0)
+                    engine.sendComplaint(r, status: "Đang xử lý", reason: $0)
+                }
             }
             .sheet(item: $selected) { DetailView(row: $0) }
             .onAppear { if ScreenshotMode.openDetail, selected == nil { selected = store.rows.first(where: { !$0.n.isEmpty && $0.k == "m" }) ?? store.rows.first } }
@@ -585,7 +582,7 @@ struct OrdersView: View {
     // MARK: - Hàng đơn gọn 3 dòng
     // MARK: - Chọn nhiều đơn (09/12/2026): nhận / khiếu nại / bẩn / rách hàng loạt
     private var pickedRows: [OrderRow] { shown.filter { picked.contains($0.id) } }
-    private func endSelecting() { selecting = false; picked = []; bulkReason = "" }
+    private func endSelecting() { selecting = false; picked = [] }
 
     private var bulkBar: some View {
         VStack(spacing: 8) {
@@ -602,7 +599,7 @@ struct OrdersView: View {
                 bulkButton("Đã nhận", "checkmark.circle.fill", Theme.success) {
                     engine.sendOrderEdits(pickedRows.filter { $0.pd }, fields: ["st": "Hàng đã trả"]); endSelecting()
                 }
-                bulkButton("Khiếu nại", "exclamationmark.bubble.fill", Theme.purple) { bulkReason = ""; askBulkComplaint = true }
+                bulkButton("Khiếu nại", "exclamationmark.bubble.fill", Theme.purple) { askBulkComplaint = true }
                 bulkButton("Bẩn", "drop.fill", Theme.warning) { engine.sendDefects(pickedRows, value: "Bẩn"); endSelecting() }
                 bulkButton("Rách", "scissors", Theme.danger) { engine.sendDefects(pickedRows, value: "Rách"); endSelecting() }
             }

@@ -42,6 +42,17 @@ final class TapShots: XCTestCase {
         shot("ngay-huy-2-tu-chon")
     }
 
+    func testQuickClaimReasons() {
+        let app = open()
+        app.buttons["Chọn"].firstMatch.tap()
+        button(app, "Chọn hết").tap()
+        app.buttons["Khiếu nại"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Hoàn tiền chưa trả hàng"].waitForExistence(timeout: 10))
+        shot("ly-do-1")
+        app.buttons["Sai hàng"].firstMatch.tap()
+        shot("ly-do-2-da-chon")
+    }
+
     func testAIButton() {
         let app = open()
         app.buttons["Hỏi trợ lý AI"].firstMatch.tap()

@@ -64,11 +64,17 @@ public enum ComplaintDraft {
         case "Rách": what = "sản phẩm hoàn về bị rách, không bán lại được"
         case "Bẩn": what = "sản phẩm hoàn về bị bẩn, không bán lại được"
         case "Túi rỗng": what = "kiện hoàn là túi rỗng, không có sản phẩm bên trong"
+        case ClaimReasons.used: what = "sản phẩm hoàn về đã qua sử dụng, không bán lại được"
+        case ClaimReasons.refunded:
+            what = (trim(shippedAt).isEmpty ? "" : "khách đã gửi trả hàng lúc \(trim(shippedAt)), ") + "\(market) đã hoàn tiền cho khách nhưng tới nay shop chưa nhận được hàng trả"
+        case ClaimReasons.delivered: what = "\(market) báo kiện hoàn đã về shop" + (arrived.isEmpty ? "" : " lúc " + arrived) + " nhưng shop chưa nhận được kiện này"
+        case ClaimReasons.lost: what = "kiện hoàn bị thất lạc, tới nay shop chưa nhận được"
         default: what = "kiện hoàn về có vấn đề"
         }
-        let ask = problem.isEmpty ? "Đề nghị \(market) kiểm tra hành trình kiện hàng và bồi hoàn cho shop." : "Đề nghị \(market) kiểm tra và bồi hoàn cho shop."
+        let missing = problem.isEmpty || ClaimReasons.notReceived.contains(problem)
+        let ask = missing ? "Đề nghị \(market) kiểm tra hành trình kiện hàng và bồi hoàn cho shop." : "Đề nghị \(market) kiểm tra và bồi hoàn cho shop."
         func text(_ p: String, _ n: String) -> String {
-            let goods = p.isEmpty ? "hàng" : p, link = problem.isEmpty ? ", " : " nhưng ", extra = n.isEmpty ? "" : n + ". "
+            let goods = p.isEmpty ? "hàng" : p, link = missing ? ", " : " nhưng ", extra = n.isEmpty ? "" : n + ". "
             return "\(head): Khách đặt \(goods)\(link)\(what). \(extra)\(ask)".precomposedStringWithCanonicalMapping
         }
         // dài quá: rút tên sản phẩm trước (đơn nhiều món), rồi mới rút phần ghi thêm
@@ -89,11 +95,19 @@ public enum ComplaintDraft {
     }
 
     /// Nội dung cho một đơn. `problem` / `note` để trống thì lấy lỗi đã đánh dấu và lý do khiếu nại đầu tiên của đơn.
-    public static func text(_ r: OrderRow, problem: String = "", note: String = "") -> String {
+    public static func text(_ r: OrderRow, problem: String = "", note: String = "", reason: String = "") -> String {
         var kind = problem.isEmpty ? r.df : problem
         if kind.isEmpty && r.rv { kind = unspecified }
         var detail = note
-        if detail.isEmpty, !kind.isEmpty, let first = r.knn.split(separator: "\n").first {   // chưa nhận kiện: câu mẫu đã nói đủ
+        // lý do chọn nhanh lúc khiếu nại (02/01/2027)
+        let line = r.knn.split(separator: "\n").first.map(String.init) ?? ""
+        let picked = ClaimReasons.split(reason.isEmpty ? line.range(of: ": ").map { String(line[$0.upperBound...]) } ?? line : reason)
+        let usePicked = problem.isEmpty && note.isEmpty && r.df.isEmpty && !picked.reason.isEmpty
+        if usePicked {
+            detail = picked.extra
+            if !r.rv || !ClaimReasons.notReceived.contains(picked.reason) { kind = picked.reason }   // kho đã nhận thì không viết "chưa nhận được"
+        }
+        if !usePicked, detail.isEmpty, !kind.isEmpty, let first = r.knn.split(separator: "\n").first {   // chưa nhận kiện: câu mẫu đã nói đủ
             // "ngày giờ · trạng thái: lý do" -> chỉ lấy lý do
             detail = first.range(of: ": ").map { String(first[$0.upperBound...]) } ?? String(first)
             if detail == kind { detail = "" }

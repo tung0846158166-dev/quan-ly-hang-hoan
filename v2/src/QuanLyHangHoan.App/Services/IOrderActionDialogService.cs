@@ -8,8 +8,12 @@ public interface IOrderActionDialogService
 
     string? PromptMultilineText(string title, string subtitle, string fieldLabel, string initialValue);
 
+    /// <summary>Lý do khiếu nại (02/01/2027): hàng nút chọn nhanh + ô ghi thêm. null = Hủy. Mặc định: chỉ ô chữ.</summary>
+    string? PromptReason(string title, string subtitle, string fieldLabel, IReadOnlyList<string> options, string initialValue)
+        => PromptMultilineText(title, subtitle, fieldLabel, initialValue);
+
     /// <summary>Khiếu nại THÀNH CÔNG (08/12/2026): lý do + ảnh chụp màn hình dán vào (JPEG). null = Hủy. Mặc định: chỉ hỏi lý do.</summary>
-    (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel)
+    (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel, IReadOnlyList<string> options)
         => PromptMultilineText(title, subtitle, fieldLabel, "") is { } t ? (t, Array.Empty<byte[]>()) : null;
 
     /// <summary>Thêm ảnh khiếu nại cho đơn đã khiếu nại (08/12/2026): chỉ ô dán ảnh. null = Hủy. Mặc định: không hỗ trợ.</summary>

@@ -5,7 +5,7 @@ namespace QuanLyHangHoan.App.Views;
 
 public partial class EditNoteWindow : Window
 {
-    public EditNoteWindow(string title, string subtitle, string fieldLabel, string initialValue)
+    public EditNoteWindow(string title, string subtitle, string fieldLabel, string initialValue, IReadOnlyList<string>? options = null)
     {
         InitializeComponent();
         Title = title;
@@ -13,6 +13,7 @@ public partial class EditNoteWindow : Window
         SubtitleText.Text = subtitle;
         FieldLabelText.Text = fieldLabel;
         NoteInput.Text = initialValue ?? string.Empty;
+        ReasonChips.Fill(ChipPanel, NoteInput, options);
         Loaded += (_, _) =>
         {
             NoteInput.Focus();

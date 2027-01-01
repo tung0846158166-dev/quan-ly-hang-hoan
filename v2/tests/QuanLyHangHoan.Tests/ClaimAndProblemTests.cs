@@ -34,11 +34,45 @@ public sealed class ClaimAndProblemTests
     }
 
     [Fact]
+    public void Quick_reasons_replace_each_other_and_keep_what_was_typed()
+    {
+        var all = ClaimReasons.ForClaim(received: false);
+        Assert.Equal(ClaimReasons.Refunded, all[0]);
+        Assert.Equal("Sai hàng", ClaimReasons.ForClaim(received: true)[0]);
+        Assert.Equal("Rách", ClaimReasons.Pick("", "Rách", all));
+        Assert.Equal("Bẩn: ở tay áo", ClaimReasons.Pick("Rách: ở tay áo", "Bẩn", all));
+        Assert.Equal("Bẩn: dính sơn", ClaimReasons.Pick("dính sơn", "Bẩn", all));
+        Assert.Equal("ở tay áo", ClaimReasons.Pick("Bẩn: ở tay áo", "Bẩn", all));
+        Assert.Equal(("", "Rách tay áo"), ClaimReasons.Split("Rách tay áo"));
+        Assert.Contains("Sàn từ chối", ClaimReasons.ForStatus("Thất bại", true));
+        Assert.Equal((ClaimReasons.Delivered, ClaimReasons.Delivered, ClaimReasons.Refunded, ClaimReasons.Lost),
+            (ClaimReasons.Suggest(false, false, false), ClaimReasons.Suggest(true, true, true), ClaimReasons.Suggest(true, false, true), ClaimReasons.Suggest(true, false, false)));
+    }
+
+    [Fact]
+    public void Draft_follows_the_quick_reason()
+    {
+        string Text(string reason, string status = "Chưa trả")
+        {
+            var o = O("q", 40, status: status, complaint: "Đang xử lý");
+            if (status != "Chưa trả") o.RecvDate = "26/12/2026 09:00:00";
+            o.ComplaintNote = "27/12/2026 09:01 · Đang xử lý: " + reason + "\n28/12/2026 10:00 · Thất bại: Sàn từ chối";
+            return new OrderDetailViewModel(o, Now).ClaimText;
+        }
+        Assert.Equal("Đơn O-q (mã hoàn T-q): Khách đặt Áo thử Đen M, Shopee đã hoàn tiền cho khách nhưng tới nay shop chưa nhận được hàng trả. Đề nghị Shopee kiểm tra hành trình kiện hàng và bồi hoàn cho shop.", Text(ClaimReasons.Refunded));
+        Assert.Contains("Shopee báo kiện hoàn đã về shop lúc", Text(ClaimReasons.Delivered));
+        Assert.Contains("M, kiện hoàn bị thất lạc, tới nay shop chưa nhận được. đã hỏi bưu cục. Đề nghị", Text(ClaimReasons.Lost + ": đã hỏi bưu cục"));
+        Assert.Contains("M nhưng sản phẩm hoàn về bị rách, không bán lại được. ở tay áo. Đề nghị Shopee kiểm tra và bồi hoàn", Text("Rách: ở tay áo", "Hàng đã trả"));
+        Assert.Contains("đã qua sử dụng", Text(ClaimReasons.Used, "Hàng đã trả"));
+        Assert.DoesNotContain("chưa nhận được", Text(ClaimReasons.Refunded, "Hàng đã trả"));   // kho đã nhận
+    }
+
+    [Fact]
     public void Draft_is_always_under_500_characters_and_keeps_the_request()
     {
         var many = string.Join(", ", Enumerable.Repeat("Áo thử rất dài Xanh Nâu L", 40));
         var talk = string.Join(" ", Enumerable.Repeat("dán lại băng keo", 60));
-        foreach (var kind in ProblemKinds.All.Append("").Append(ComplaintDraft.Unspecified))
+        foreach (var kind in ProblemKinds.All.Concat(ClaimReasons.ForClaim(true)).Append("").Append(ComplaintDraft.Unspecified))
             foreach (var (p, n) in new[] { (many, ""), ("Áo thử", talk), (many, talk) })
             {
                 var t = ComplaintDraft.Build("261220AAAAAAAA", "SPXVN00000000000C", "Shopee", p, kind, n, "26/12/2026 08:00");

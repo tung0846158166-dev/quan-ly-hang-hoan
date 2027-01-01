@@ -1,4 +1,10 @@
-Bản 2.11.1 — Sửa hạn khiếu nại TikTok cho chuẩn:
+Bản 2.11.2 — Chọn nhanh lý do khiếu nại:
+- Bấm Khiếu nại là có sẵn các nút: Hoàn tiền chưa trả hàng, Sàn báo đã giao chưa về kho, Mất kiện, Sai hàng, Thiếu hàng, Rách, Bẩn, Túi rỗng, Đã qua sử dụng. Vẫn gõ thêm được.
+- Kiện chưa về kho thì app chọn sẵn lý do hợp nhất.
+- Nội dung soạn sẵn để dán lên sàn đổi theo lý do đã chọn.
+- Đổi sang Thành công hoặc Thất bại cũng có nút chọn nhanh.
+
+Có từ bản 2.11.1 — Sửa hạn khiếu nại TikTok cho chuẩn:
 - Hạn khiếu nại ghi rõ là "dự kiến", tính theo ngày, không đếm giờ nữa; hạn đúng xem trên Seller Center. App nhắc sớm hơn 1 ngày để không bị lỡ.
 - Chi tiết đơn nói rõ lý do, ví dụ: sàn duyệt 14/12, quá 14 ngày chưa giao tới shop nên sàn hoàn tiền 28/12.
 - Đơn cần shop duyệt mà sàn báo đã giao: chỉ có 2 ngày để từ chối, app không còn ghi nhầm hạn 7 ngày; kiện này nằm trong "Nghi thất lạc" để tìm.

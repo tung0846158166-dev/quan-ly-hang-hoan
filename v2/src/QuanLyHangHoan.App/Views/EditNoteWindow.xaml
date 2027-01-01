@@ -31,6 +31,7 @@
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource InkSecondaryBrush}"
                        Margin="0,0,0,6" />
+            <WrapPanel x:Name="ChipPanel" Visibility="Collapsed" Margin="0,0,0,4" />
             <TextBox x:Name="NoteInput"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"

@@ -1,6 +1,6 @@
 # BÀN GIAO - Quản lý hàng hoàn v2 (chốt 02/01/2027)
 
-Bản chốt: **máy tính 2.11.1**, **iPhone 196**, **cloud 44f6c2dc**, mã nguồn ở commit `dd8d9a7`, nhánh `v2-rewrite`.
+Bản chốt: **máy tính 2.11.2**, **iPhone 197**, **cloud 44f6c2dc**, mã nguồn trên nhánh `v2-rewrite`.
 (Nội dung bàn giao cũ tháng 11/2026 nằm trong lịch sử git của tệp này.)
 
 ## PHẦN 1 - CHO NGƯỜI DÙNG
@@ -8,9 +8,9 @@ Bản chốt: **máy tính 2.11.1**, **iPhone 196**, **cloud 44f6c2dc**, mã ngu
 ### Tải và cài
 | Máy | Tệp |
 |---|---|
-| Máy tính chính (nạp đơn, sao lưu) | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/pc-v2-2.11.1/QuanLyHangHoan-v2-2.11.1-may-chinh-setup.exe |
-| Máy tính phụ | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/pc-v2-2.11.1/QuanLyHangHoan-v2-2.11.1-may-phu-setup.exe |
-| iPhone (cài bằng Sideloadly hoặc AltStore, cài đè, đừng xóa app cũ) | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/ios-v2-build-196/QuetHangHoan-v2-v2.0.0.ipa |
+| Máy tính chính (nạp đơn, sao lưu) | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/pc-v2-2.11.2/QuanLyHangHoan-v2-2.11.2-may-chinh-setup.exe |
+| Máy tính phụ | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/pc-v2-2.11.2/QuanLyHangHoan-v2-2.11.2-may-phu-setup.exe |
+| iPhone (cài bằng Sideloadly hoặc AltStore, cài đè, đừng xóa app cũ) | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/ios-v2-build-197/QuetHangHoan-v2-v2.0.0.ipa |
 
 - Máy tính tự hỏi cập nhật khi có bản mới. iPhone phải tự tải và cài đè.
 - Thêm máy mới: trên máy tính chính vào Cài đặt > Cloud > Tạo mã ghép cho máy khác, rồi gõ mã 6 số vào máy mới.
@@ -58,9 +58,9 @@ Bản chốt: **máy tính 2.11.1**, **iPhone 196**, **cloud 44f6c2dc**, mã ngu
 
 ## PHẦN 3 - TÌNH TRẠNG LÚC CHỐT
 
-**Đã kiểm:** cloud 340 test đạt (một test quá giờ khi máy bận, chạy lại đạt); máy tính 1.262 test đạt; iPhone test và build trên GitHub đạt; máy tính chính đang chạy 2.11.1; Salework đăng nhập được.
+**Đã kiểm:** cloud 340 test đạt (một test quá giờ khi máy bận, chạy lại đạt); máy tính 1.265 test đạt; iPhone test và build trên GitHub đạt; Salework đăng nhập được.
 
-**Chưa kiểm:** bản iPhone 196 trên máy thật; thông báo khiếu nại 8 giờ sáng chạy thật.
+**Chưa kiểm:** bản iPhone 197 trên máy thật; thông báo khiếu nại 8 giờ sáng chạy thật.
 
 **Còn mở, không chặn việc dùng:**
 1. Khoảng 180 kiện nhận từ 22 đến 30/12 chưa lên kệ vì chưa nhận ra mã hàng. Cần chủ shop chốt: áo in hoàn về để chung kệ với áo trơn hay để riêng.

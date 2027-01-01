@@ -19,6 +19,7 @@
             <TextBlock x:Name="TitleText" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource InkPrimaryBrush}" />
             <TextBlock x:Name="SubtitleText" FontSize="12" Foreground="{DynamicResource InkMutedBrush}" Margin="0,3,0,12" />
             <TextBlock x:Name="FieldLabelText" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource InkSecondaryBrush}" Margin="0,0,0,6" />
+            <WrapPanel x:Name="ChipPanel" Visibility="Collapsed" Margin="0,0,0,4" />
             <TextBox x:Name="NoteInput" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                      MinHeight="90" MaxHeight="180" Padding="10,8" FontSize="13"
                      Background="{DynamicResource InputBgBrush}" Foreground="{DynamicResource InkPrimaryBrush}"

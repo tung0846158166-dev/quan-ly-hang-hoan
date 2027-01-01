@@ -252,9 +252,12 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         }
         // chủ dự án 27/11/2026: khiếu nại phải có lý do (nhiều đơn: một lý do cho tất cả)
         var first = targets[0];
+        var received = targets.All(r => !AlertThresholds.IsOrderPending(r.Status));
         var reason = ComplaintsViewModel.AskReason(_dialogService, "⚖️ Lý do khiếu nại",
             targets.Count == 1 ? $"Mã đơn: {first.Source.OrderId}  •  MVĐ: {first.Source.Track}" : $"{targets.Count:N0} đơn đang chọn (cùng một lý do) • trạng thái \"Đang xử lý\"",
-            "Lý do khiếu nại (thiếu hàng, sai hàng, hàng hỏng, mất kiện...):", _onNotify);
+            "Chọn nhanh, cần thì ghi thêm:", _onNotify, ClaimReasons.ForClaim(received),
+            // kiện chưa về kho, chỉ một đơn: chọn sẵn lý do đúng với đường đi của kiện
+            targets.Count == 1 && !received ? ClaimReasons.Suggest(first.Source.Progress.Shipped is not null, first.Source.Progress.Delivered || first.Source.Progress.Reviewed, first.Source.Progress.Refunded is not null) : "");
         if (reason is null) return;
         var (saved, _, _) = await OrderEditHelper.RunBulkAsync(
             targets,

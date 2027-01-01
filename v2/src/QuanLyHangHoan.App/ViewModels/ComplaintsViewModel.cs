@@ -201,17 +201,18 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         if (!CanWrite || _editService is null || status == row.ComplaintStatus || !ComplaintStatuses.All.Contains(status)) return false;
         var title = $"Lý do: {row.ComplaintStatus} → {status}";
         var subtitle = $"Mã đơn: {row.OrderId}  •  MVĐ: {row.DisplayTracking}";
-        const string label = "Lý do đổi trạng thái (sàn trả lời gì, được đền bao nhiêu...):";
+        const string label = "Chọn nhanh hoặc ghi lý do (sàn trả lời gì, được đền bao nhiêu...):";
+        var options = ClaimReasons.ForStatus(status, !AlertThresholds.IsOrderPending(row.Source.Status));
         string? reason;
         IReadOnlyList<byte[]> shots = Array.Empty<byte[]>();
         if (status == ComplaintStatuses.Success && _dialogService is not null)
         {
             // Thành công (08/12/2026): thêm ô dán ảnh chụp màn hình (sàn chấp nhận / tiền đền)
-            if (_dialogService.PromptComplaintSuccess(title, subtitle, label) is not { } got) return false;
+            if (_dialogService.PromptComplaintSuccess(title, subtitle, label, options) is not { } got) return false;
             if (string.IsNullOrWhiteSpace(got.Text)) { _onNotify?.Invoke("Chưa nhập lý do nên chưa lưu. Hãy ghi lý do.", true); return false; }
             reason = got.Text.Trim(); shots = got.Images;
         }
-        else reason = AskReason(_dialogService, title, subtitle, label, _onNotify);
+        else reason = AskReason(_dialogService, title, subtitle, label, _onNotify, options);
         if (reason is null) return false;
         var r = await _editService.SetComplaintAsync(row.Source.Id, status, reason, expectedOld: row.ComplaintStatus);
         if (r.Kind == EditKind.Saved && shots.Count > 0) await UploadShotsAsync(row.Source.Id, shots);
@@ -220,10 +221,10 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
     }
 
     /// <summary>Hỏi lý do (bắt buộc). null = Hủy hoặc bỏ trống (đã báo).</summary>
-    internal static string? AskReason(IOrderActionDialogService? dialogs, string title, string subtitle, string label, Action<string, bool>? notify)
+    internal static string? AskReason(IOrderActionDialogService? dialogs, string title, string subtitle, string label, Action<string, bool>? notify, IReadOnlyList<string> options, string initial = "")
     {
         if (dialogs is null) return null;
-        var text = dialogs.PromptMultilineText(title, subtitle, label, "");
+        var text = dialogs.PromptReason(title, subtitle, label, options, initial);
         if (text is null) return null;
         if (string.IsNullOrWhiteSpace(text)) { notify?.Invoke("Chưa nhập lý do nên chưa lưu. Hãy ghi lý do.", true); return null; }
         return text.Trim();
@@ -287,7 +288,12 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
         var last = o.ComplaintNote.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? "";
         var cut = last.IndexOf(": ", StringComparison.Ordinal);   // "ngày giờ · trạng thái: lý do" -> chỉ lấy lý do
         var note = cut >= 0 ? last[(cut + 2)..] : last;
-        if (note == problem || problem.Length == 0) note = "";     // chưa nhận kiện: câu mẫu đã nói đủ
+        if (o.Defect.Length == 0 && ClaimReasons.Split(note) is { Reason.Length: > 0 } picked)   // lý do chọn nhanh lúc khiếu nại (02/01/2027)
+        {
+            note = picked.Extra;
+            if (problem.Length == 0 || !ClaimReasons.NotReceived.Contains(picked.Reason)) problem = picked.Reason;   // kho đã nhận thì không viết "chưa nhận được"
+        }
+        else if (note == problem || problem.Length == 0) note = "";     // chưa nhận kiện: câu mẫu đã nói đủ
         else if (note.StartsWith(problem + ": ", StringComparison.Ordinal)) note = note[(problem.Length + 2)..];
         var partial = o.Items.Any(i => i.ReturnedQty > 0);
         var products = string.Join(", ", o.Items.Where(i => i.Product.Length > 0 && (!partial || i.ReturnedQty > 0)).Select(i =>

@@ -54,7 +54,7 @@ public sealed class ComplaintsViewModelTests
         public List<byte[]> Shots = new();
         public int SuccessPrompts;
         public IReadOnlyList<byte[]>? PromptComplaintPhotos(string title, string subtitle) => Shots;
-        public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string label)
+        public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string label, IReadOnlyList<string> options)
         { SuccessPrompts++; return Text is null ? null : (Text, Shots); }
         public (bool IsWatchlist, string Reason)? PromptWatchlist(string orderId, string tracking, bool isWatchlist, string currentReason) => null;
         public bool ConfirmDeleteSingle(string tracking, string orderId, string sourceTable) => true;

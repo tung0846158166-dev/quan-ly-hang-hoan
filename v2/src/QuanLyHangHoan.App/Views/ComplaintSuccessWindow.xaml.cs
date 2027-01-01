@@ -17,14 +17,14 @@ public partial class ComplaintSuccessWindow : Window
     private readonly List<byte[]> _images = new();
 
     /// <param name="fieldLabel">null = chỉ thêm ảnh (không có ô lý do).</param>
-    public ComplaintSuccessWindow(string title, string subtitle, string? fieldLabel)
+    public ComplaintSuccessWindow(string title, string subtitle, string? fieldLabel, IReadOnlyList<string>? options = null)
     {
         InitializeComponent();
         Title = title;
         TitleText.Text = title;
         SubtitleText.Text = subtitle;
         if (fieldLabel is null) { FieldLabelText.Visibility = NoteInput.Visibility = Visibility.Collapsed; Loaded += (_, _) => PasteZone.Focus(); }
-        else { FieldLabelText.Text = fieldLabel; Loaded += (_, _) => NoteInput.Focus(); }
+        else { ReasonChips.Fill(ChipPanel, NoteInput, options); FieldLabelText.Text = fieldLabel; Loaded += (_, _) => NoteInput.Focus(); }
     }
 
     public string EditedText => NoteInput.Text ?? string.Empty;

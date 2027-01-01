@@ -22,9 +22,15 @@ public sealed class WpfOrderActionDialogService : IOrderActionDialogService
         return dlg.ShowDialog() == true ? dlg.EditedText : null;
     }
 
-    public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel)
+    public string? PromptReason(string title, string subtitle, string fieldLabel, IReadOnlyList<string> options, string initialValue)
     {
-        var dlg = new ComplaintSuccessWindow(title, subtitle, fieldLabel) { Owner = GetOwner() };
+        var dlg = new EditNoteWindow(title, subtitle, fieldLabel, initialValue, options) { Owner = GetOwner() };
+        return dlg.ShowDialog() == true ? dlg.EditedText : null;
+    }
+
+    public (string Text, IReadOnlyList<byte[]> Images)? PromptComplaintSuccess(string title, string subtitle, string fieldLabel, IReadOnlyList<string> options)
+    {
+        var dlg = new ComplaintSuccessWindow(title, subtitle, fieldLabel, options) { Owner = GetOwner() };
         return dlg.ShowDialog() == true ? (dlg.EditedText, dlg.Images) : null;
     }
 

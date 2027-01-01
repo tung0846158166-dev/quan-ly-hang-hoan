@@ -33,10 +33,15 @@ public static class ComplaintDraft
             ProblemKinds.Torn => "sản phẩm hoàn về bị rách, không bán lại được",
             ProblemKinds.Dirty => "sản phẩm hoàn về bị bẩn, không bán lại được",
             ProblemKinds.Empty => "kiện hoàn là túi rỗng, không có sản phẩm bên trong",
+            ClaimReasons.Used => "sản phẩm hoàn về đã qua sử dụng, không bán lại được",
+            ClaimReasons.Refunded => $"{(shippedAt.Trim().Length > 0 ? $"khách đã gửi trả hàng lúc {shippedAt.Trim()}, " : "")}{market} đã hoàn tiền cho khách nhưng tới nay shop chưa nhận được hàng trả",
+            ClaimReasons.Delivered => $"{market} báo kiện hoàn đã về shop{(arrivedAt.Trim().Length > 0 ? " lúc " + arrivedAt.Trim() : "")} nhưng shop chưa nhận được kiện này",
+            ClaimReasons.Lost => "kiện hoàn bị thất lạc, tới nay shop chưa nhận được",
             _ => "kiện hoàn về có vấn đề",
         };
-        var ask = problem.Length > 0 ? $"Đề nghị {market} kiểm tra và bồi hoàn cho shop." : $"Đề nghị {market} kiểm tra hành trình kiện hàng và bồi hoàn cho shop.";
-        string Text(string p, string n) => ($"{head}: Khách đặt {(p.Length > 0 ? p : "hàng")}{(problem.Length > 0 ? " nhưng " : ", ")}{what}. {(n.Length > 0 ? n + ". " : "")}{ask}").Normalize();
+        var opened = problem.Length > 0 && !ClaimReasons.NotReceived.Contains(problem);
+        var ask = opened ? $"Đề nghị {market} kiểm tra và bồi hoàn cho shop." : $"Đề nghị {market} kiểm tra hành trình kiện hàng và bồi hoàn cho shop.";
+        string Text(string p, string n) => ($"{head}: Khách đặt {(p.Length > 0 ? p : "hàng")}{(opened ? " nhưng " : ", ")}{what}. {(n.Length > 0 ? n + ". " : "")}{ask}").Normalize();
         // dài quá: rút tên sản phẩm trước (đơn nhiều món), rồi mới rút phần ghi thêm
         var over = Text(products, note).Length - MaxLength;
         if (over > 0) products = Shorten(products, Math.Max(120, products.Length - over));

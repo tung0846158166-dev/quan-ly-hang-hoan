@@ -59,7 +59,7 @@ public sealed partial class AiOrderTools
         return _cache;
     }
 
-    public void ReleaseCache() => _cache = null;
+    public void ReleaseCache() { _cache = null; _sqlDb?.Dispose(); _sqlDb = null; }
 
     /// <summary>Tìm đơn đã từng được trả về trong phiên này (để mở chi tiết khi người dùng bấm).</summary>
     public Order? TryGetOrder(string id) => _seen.TryGetValue(id, out var o) ? o : null;
@@ -125,7 +125,7 @@ public sealed partial class AiOrderTools
         ["order_groups"] = "Mã đơn có nhiều kiện A/B/C, liệt kê từng kiện.",
         ["return_watch"] = "Bảng Hàng hoàn về theo 4 chặng: số đơn + danh sách.",
         ["system_status"] = "Tình trạng: kết nối điện thoại, sao lưu, thông báo, số đơn.",
-        ["app_guide"] = "Hướng dẫn dùng phần mềm theo chủ đề (không bịa tính năng).",
+        ["app_guide"] = "Hướng dẫn dùng app. topic = từ khóa hoặc một trong: " + string.Join(", ", AiShared.Guide.Select(g => g.Key)),
         ["search_orders"] = "Tìm tự do nhiều từ khóa (mã, sản phẩm, ghi chú...).",
         ["turnaround_stats"] = "Thời gian xử lý (giờ): TB, trung vị, p90, % trong 12h/24h, đơn chậm nhất; tách theo sàn/vận chuyển.",
         ["data_health"] = "Kiểm tra dữ liệu thiếu/sai (thiếu giá, ngày nhận, mã trùng...).",
@@ -156,25 +156,12 @@ public sealed partial class AiOrderTools
     {
         var all = JsonNode.Parse(DefinitionsJson)!.AsArray();
         var q = Fold(question);
-        var want = new HashSet<string>(StringComparer.Ordinal) { "count_orders", "aggregate", "list_orders" };
-        void Add(params string[] names) { foreach (var n in names) want.Add(n); }
+        // 01/01/2027: tra_cuu (tự viết câu tra cứu) thay cho hơn chục công cụ đếm/gom/lọc cố định nên câu nào cũng tính được; app_guide luôn có để hỏi cách dùng
+        var want = new HashSet<string>(StringComparer.Ordinal) { "tra_cuu", "app_guide" };
         bool Has(params string[] keys) => keys.Any(q.Contains);
-        var codeLike = System.Text.RegularExpressions.Regex.IsMatch(question ?? "", @"\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{6,}\b|\b\d{6,}\b");
-        if (codeLike || Has("tim ", "chi tiet", "van don", "ma don", "ma van", "don nao", "tracking")) Add("find_order", "order_detail", "search_orders");
-        if (Has("tinh hinh", "tong quan", "can xu ly", "co gi", "hom nay co")) Add("overview");
-        if (Has("san pham", "mau ", "size", "sku", "ao ", "quan ")) Add("product_stats");
-        if (Has("so voi", "so sanh", "tang ", "giam ", "hom qua", "tuan truoc", "thang truoc", "tuan nay", "thang nay", "hon kem")) Add("compare_periods");
-        if (Has("bao lau", "thoi gian xu ly", "nhanh", "cham", "trung binh", "xu ly")) Add("turnaround_stats");
-        if (Has("nhieu kien", "kien a", "kien b", "thieu kien", "tach kien", "nhom don")) Add("order_groups");
-        if (Has("hoan ve", "chang", "dang ve", "da dong y", "ve shop")) Add("return_watch");
-        if (Has("loi du lieu", "thieu", "sai ", "kiem tra du lieu", "chat luong")) Add("data_health");
-        if (Has("trung")) Add("duplicates");
-        if (Regex.IsMatch(q, @"\b(nhan giup|danh dau da nhan|nhan hang|nhan don|xac nhan nhan|nhan kien)\b")) Add("propose_receive", "find_order");
-        if (Regex.IsMatch(q, @"\b(kho|ton kho|ton|ke|het hang|sap het|can lay|can nhat|nhat hang|hang hong|hang e|bo sung|nhap them|bao so)\b")) Add("stock_status");
-        if (Has("nhat ky", "hoat dong", "lich su", "da lam", "nap don", "bao nhieu lan")) Add("recent_activity", "activity_stats");
-        if (Has("ket noi", "sao luu", "backup", "thong bao", "dien thoai", "trang thai he thong")) Add("system_status", "notifications");
-        if (Has("lam sao", "o dau", "huong dan", "cach ", "tinh nang", "cai dat", "dung phan mem", "man hinh", "muc nao", "nut ", "la gi", "y nghia", "phan mem co", "sheet", "bam vao")) Add("app_guide");
-        if (want.Count == 3) Add("find_order");   // tổng quan đã có sẵn trong số liệu hiện tại của lời nhắc hệ thống
+        if (Regex.IsMatch(q, @"\b(nhan giup|danh dau da nhan|nhan hang|nhan don|xac nhan nhan|nhan kien)\b")) want.Add("propose_receive");
+        if (Regex.IsMatch(q, @"\b(kho|ton kho|ton|ke|het hang|sap het|can lay|can nhat|nhat hang|hang hong|hang e|bo sung|nhap them|bao so)\b")) want.Add("stock_status");
+        if (Has("ket noi", "sao luu", "backup", "thong bao", "dien thoai", "trang thai he thong", "dong bo")) { want.Add("system_status"); want.Add("notifications"); }
         var picked = new JsonArray();
         foreach (var t in all)
             if (want.Contains(t!["function"]!["name"]!.GetValue<string>())) picked.Add(t.DeepClone());
@@ -259,6 +246,7 @@ public sealed partial class AiOrderTools
         foreach (var t in Extra2Tools()) tools.Add(t);
         foreach (var t in StockTools()) tools.Add(t);
         foreach (var t in ActionTools()) tools.Add(t);
+        foreach (var t in SqlTools()) tools.Add(t);
         Compact(tools);
         return tools.ToJsonString(Json);
     }
@@ -275,6 +263,7 @@ public sealed partial class AiOrderTools
         {
             return name switch
             {
+                "tra_cuu" => RunSql(args),
                 "overview" => Overview(),
                 "compare_periods" => ComparePeriods(args),
                 "search_orders" => Search(args),
@@ -516,7 +505,7 @@ public sealed partial class AiOrderTools
             var today = now.Date;
             var active = Load().Where(s => !s.IsArchived && !s.IsDeleted).Select(s => s.Order).ToList();
             var waiting = active.Where(PhoneSnapshot.IsPending).ToList();
-            var received = active.Where(PhoneSnapshot.IsReceived).ToList();
+            var received = Load().Where(s => !s.IsDeleted).Select(s => s.Order).Where(PhoneSnapshot.IsReceived).ToList();   // kiện đã dời sang lưu trữ vẫn là kiện đã nhận
             var recvToday = received.Where(o => OrderDate(o, "recv") == today).ToList();
             var recvYesterday = received.Where(o => OrderDate(o, "recv") == today.AddDays(-1)).ToList();
             var recv7 = received.Where(o => OrderDate(o, "recv") is { } d && d > today.AddDays(-7) && d <= today).ToList();

@@ -165,7 +165,7 @@ public sealed class AiToolsExtendedTests
         var names = arr.Select(t => t!["function"]!["name"]!.GetValue<string>()).ToArray();
         Assert.Equal(new[] { "overview", "count_orders", "aggregate", "list_orders", "find_order", "order_detail", "product_stats", "recent_activity",
             "compare_periods", "order_groups", "return_watch", "system_status", "app_guide",
-            "search_orders", "turnaround_stats", "data_health", "duplicates", "activity_stats", "notifications", "stock_status", "propose_receive" }, names);
+            "search_orders", "turnaround_stats", "data_health", "duplicates", "activity_stats", "notifications", "stock_status", "propose_receive", "tra_cuu" }, names);
         foreach (var t in arr)
         {
             Assert.False(string.IsNullOrWhiteSpace(t!["function"]!["description"]!.GetValue<string>()));
@@ -272,7 +272,7 @@ public sealed class AiToolsExtendedTests
         Assert.Contains("nap_don", idx.Select(x => x!["topic"]!.GetValue<string>()));
         Assert.Contains("Google Sheet", Tools().Execute("app_guide", """{"topic":"nap_don"}""").Json);
         Assert.Contains("sao lưu", Tools().Execute("app_guide", """{"topic":"sao lưu"}""").Json);
-        Assert.Contains("MQTT", Tools().Execute("app_guide", """{"topic":"điện thoại"}""").Json);
+        Assert.Contains("iPhone", Tools().Execute("app_guide", """{"topic":"điện thoại"}""").Json);
         Assert.Contains("error", Tools().Execute("app_guide", """{"topic":"zzzzqqqq"}""").Json);
     }
 

@@ -11,6 +11,7 @@ public static class AiQuickAnswers
 {
     private const int MaxQuestionChars = 90;
     private const int ListMax = 12;
+    private static readonly HashSet<string> Plain = new("co con dang hien tai bay gio hom nay da duoc bao nhieu may so don kien hang hoan chua nhan cho ve kho qua han canh bao mau do vang bi toi minh shop hien la thi roi vay tong cong tat ca o nao a nhi the khong ko k cai ?".Split(' '));
 
     public static string? TryAnswer(string question, AiOrderTools tools)
     {
@@ -20,7 +21,7 @@ public static class AiQuickAnswers
         // câu mở / so sánh / phân tích: để mô hình lo
         if (Has("vi sao", "tai sao", "phan tich", "so voi", "so sanh", "nguyen nhan", "du doan", "goi y")) return null;
         // câu có thêm điều kiện (tiền, sản phẩm, sàn, ngày, xếp hạng...) thì mã không đoán được ý: để mô hình + công cụ xử lý
-        if (Has("tien", "gia tri", "san pham", "nhieu nhat", "it nhat", "shopee", "tiktok", "lazada", "ngay", "tuan", "thang", "nam ", "cua ")) return null;
+        if (Has("tien", "gia tri", "san pham", "nhieu nhat", "it nhat", "shopee", "tiktok", "lazada", "ngay", "tuan", "thang", "nam ", "cua ", "hom qua", "theo ", " va ", "hang nao", "ai ", "liet ke", "the nao")) return null;
 
         if (Has("sap het")) return Stock(tools, "low", "Mã sắp hết (đủ bán dưới 7 ngày)");
         if (Has("het hang")) return Stock(tools, "out", "Mã hết hàng (30 ngày qua có bán)");
@@ -28,6 +29,8 @@ public static class AiQuickAnswers
         if (Has("hang hong")) return Stock(tools, "damaged", "Mã có hàng hỏng");
         if (Has("hang e", "ton lau")) return Stock(tools, "idle", "Hàng ế (còn hàng nhưng 30 ngày không bán)");
 
+        // 01/01/2027: chỉ trả lời thẳng khi MỌI từ trong câu đều quen; "Viettel Post còn bao nhiêu kiện chưa về" có điều kiện riêng nên phải để mô hình tra
+        if (!q.Split(new[] { ' ', ',', '?' }, StringSplitOptions.RemoveEmptyEntries).All(Plain.Contains)) return null;
         if (Has("qua han", "canh bao", "mau do", "mau vang", "don do", "don vang")) return Alerts(tools);
         if (Has("nhan") && Has("hom nay") && Has("bao nhieu", "may don", "so don")) return Today(tools);
         if (Has("bao nhieu", "may don", "so don") && Has("dang cho", "chua nhan", "cho nhan", "con cho", "chua ve")) return Waiting(tools);
@@ -96,7 +99,7 @@ public static class AiQuickAnswers
         var w = o?["waiting"] as JsonObject;
         if (w is null) return null;
         var sb = new StringBuilder($"**Đang chờ nhận:** {w["count"]} đơn");
-        if (w["byPlatform"] is JsonNode by && by.ToJsonString().Length > 2) sb.Append(" · theo sàn: " + by.ToJsonString().Trim('{', '}').Replace("\"", ""));
+        if (w["byPlatform"] is JsonNode by && by.ToJsonString().Length > 2) sb.Append(" · theo sàn: " + by.ToJsonString(AiOrderTools.Json).Trim('{', '}').Replace("\"", ""));
         return sb.ToString();
     }
 }

@@ -52,6 +52,7 @@ public sealed class AiQuickAnswersTests
         var alerts = AiQuickAnswers.TryAnswer("có đơn nào quá hạn đỏ không", t)!;
         Assert.Contains("1", alerts);
         Assert.Contains("đỏ", alerts);
+        Assert.Contains("Shopee:3", waiting);   // chữ Việt không bị hiện thành mã u00E0
         var today = AiQuickAnswers.TryAnswer("hôm nay nhận được bao nhiêu đơn", t)!;
         Assert.Contains("1", today);
     }

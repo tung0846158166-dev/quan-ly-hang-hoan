@@ -322,49 +322,7 @@ public sealed partial class AiOrderTools
 
     // ===================================================== hướng dẫn dùng phần mềm
 
-    private static readonly (string Key, string Title, string Text)[] Guide =
-    {
-        ("tong_quan", "Phần mềm làm gì",
-            "Quản lý và đối soát hàng hoàn Shopee, TikTok Shop, Lazada. Mỗi KIỆN hoàn là một dòng riêng (một mã đơn có thể có kiện A/B/C, mỗi kiện một mã vận đơn, trạng thái và ngày nhận riêng). " +
-            "Nhận kiện A không làm nhận kiện B/C. Cảnh báo: vàng sau 12 giờ, đỏ sau 24 giờ kể từ lúc hàng về mà chưa nhận. Dữ liệu nằm trên máy tính; điện thoại là bản sao để quét và tra cứu."),
-        ("nap_don", "Nạp đơn vào phần mềm",
-            "Có 4 đường, đều nằm trong Cài đặt: (1) Google Sheet: tự lấy qua Apps Script mỗi 3 phút, dán địa chỉ Apps Script một lần. (2) Theo dõi thư mục: tự nạp file đặt vào thư mục được chọn. " +
-            "(3) Salework: tự động theo cấu hình. (4) Nạp file Excel (TikTok): thủ công, chỉ dành cho file TikTok. Trước mỗi lần nạp file phần mềm tự sao lưu; nạp lại cùng kiện thì cập nhật, không cộng lặp sản phẩm."),
-        ("quet_nhan_hang", "Quét nhận hàng",
-            "Nhận kiện bằng cách quét mã vận đơn (hoặc mã đơn) ở màn Quét nhận hàng trên máy tính, hoặc bằng camera trên app điện thoại. Mã giao đi dùng chung hoặc mã đơn gốc có nhiều ứng viên thì phần mềm báo cần kiểm tra thay vì tự đoán. " +
-            "Máy tính chỉ xác nhận sau khi đã lưu bền. Quét trùng kiện đã nhận sẽ báo đã nhận trước đó."),
-        ("dien_thoai", "Đồng bộ với điện thoại",
-            "Màn Đồng bộ điện thoại hiện mã phòng: nhập đúng mã đó vào app iPhone. Hai bên nói chuyện qua MQTT và ntfy; có thể nhập máy chủ MQTT riêng ở ô 'Máy chủ MQTT riêng' (cả máy tính lẫn điện thoại cùng địa chỉ). " +
-            "Máy tính gửi danh sách đơn sang điện thoại; điện thoại quét nhận gửi về máy tính. Ảnh chụp lúc quét lưu ngay trên điện thoại trong chi tiết đơn, không gửi sang máy tính."),
-        ("canh_bao", "Cảnh báo và thông báo",
-            "Đơn đang chờ chuyển vàng sau 12 giờ, đỏ sau 24 giờ kể từ lúc hàng về. Trang chủ có khối 'Cần xử lý ngay': bấm vào để tới đúng đơn trong bảng (đơn được nhấp nháy). " +
-            "Có thông báo Windows cho cảnh báo vàng/đỏ (bật tắt trong Cài đặt) và trung tâm thông báo ở biểu tượng chuông. Điện thoại có thông báo nhắc đơn sắp đến hạn."),
-        ("luu_tru_xoa", "Kho lưu trữ và đã xóa",
-            "Đơn đã nhận được dời sang Kho lưu trữ theo quy tắc lưu trữ của phần mềm. Đơn bị xóa nằm ở màn Đã xóa và có thể khôi phục. Cả hai bảng đều có phân trang, bộ lọc theo sản phẩm và ngày."),
-        ("sao_luu", "Sao lưu dữ liệu",
-            "Cài đặt có bật tự sao lưu theo chu kỳ (mặc định mỗi 2 giờ, giữ 7 ngày) và nút sao lưu ngay. Trước mỗi lần nạp file cũng tự sao lưu; nếu sao lưu hỏng thì không nạp. Có nút mở thư mục sao lưu."),
-        ("tim_kiem_loc", "Tìm kiếm, lọc, thao tác nhanh",
-            "Ctrl+K tìm toàn cục theo mã vận đơn, mã đơn, mã hoàn, tên sản phẩm, ghi chú. Các bảng đơn chia trang 100 dòng, có ô nhập số trang, bộ lọc nâng cao (sản phẩm, đơn vị vận chuyển, ngày) và sắp xếp theo cột. " +
-            "Bấm vào mã đơn hoặc mã vận đơn để tự sao chép. Chọn nhiều dòng để thao tác hàng loạt. Nhấp đôi một dòng để mở chi tiết đơn."),
-        ("theo_doi", "Theo dõi đơn",
-            "Gắn sao (theo dõi) một hoặc nhiều đơn kèm lý do; xem ở màn Đang theo dõi. Theo dõi hàng loạt có trên thanh thao tác khi chọn nhiều dòng."),
-        ("hang_hoan_ve", "Bảng Hàng hoàn về",
-            "Theo dõi các đơn khách đã yêu cầu hoàn qua 4 chặng: Đã đồng ý, Đang về, Đã về shop, Đã nhận kho. Đơn quét nhận xong chuyển sang chặng Đã nhận kho."),
-        ("thong_ke", "Thống kê",
-            "Trang chủ có chỉ số tổng quan, xu hướng 7 ngày và sản phẩm bị hoàn nhiều nhất theo hôm nay/tuần/tháng. Màn Thống kê đơn và sản phẩm xem theo ngày, tuần, tháng."),
-        ("man_hinh", "Các màn hình và việc làm ở mỗi màn",
-            "Trang chủ: 'Cần xử lý ngay', chỉ số, xu hướng 7 ngày, sản phẩm hoàn nhiều. SHOPEE > Hoàn hàng: kiện hoàn Shopee; Đơn hủy: đơn bị hủy/bom (mã vận đơn lấy từ tab ẩn 'Vận đơn huỷ' của Google Sheet nếu có). TIKTOK > Hoàn hàng: kiện hoàn TikTok. " +
-            "CHUNG: Quét nhận hàng (quét mã để nhận); Đồng bộ điện thoại (mã phòng, kết nối, nhật ký); Hàng hoàn về (4 chặng Đã đồng ý, Đang về, Đã về shop, Đã nhận kho); Bảng đơn mới (đơn nhập tay/từ điện thoại); Đang theo dõi (đơn gắn sao); Kho lưu trữ (đơn đã nhận được dời sang); Đã xóa (khôi phục được). " +
-            "NẠP ĐƠN TỰ ĐỘNG: Nạp file Excel (TikTok), Theo dõi thư mục, Google Sheet, Salework. Ngoài ra: Thống kê, Nhật ký hoạt động, chuông Thông báo, Cài đặt (sao lưu, AI, đồng bộ), Ctrl+K tìm toàn cục."),
-        ("y_nghia_du_lieu", "Ý nghĩa dữ liệu và từ khóa thường gặp",
-            "Kiện = một dòng hoàn. Trạng thái: 'Đang chờ' (chưa về kho), 'Đã nhận' (đã quét nhận), 'Không cần nhận', 'Bị mất'. Mỗi kiện có: mã đơn, mã vận đơn, sàn, hãng vận chuyển, sản phẩm (màu, size, số lượng), giá trị, giờ hàng về, ngày nhận, lý do hoàn, loại đơn, trạng thái trên sàn, ghi chú, đang theo dõi hay không. " +
-            "'Quá hạn/báo đỏ' = chờ quá 24 giờ, 'báo vàng' = quá 12 giờ kể từ lúc hàng về. 'Hoàn một phần' = chỉ một số món trong đơn hoàn. 'Đơn bom/hủy' = đơn người mua hủy hoặc không nhận. Ảnh quét chỉ nằm trên điện thoại. Không có tên/SĐT/địa chỉ người nhận."),
-        ("cau_hoi_mau", "Câu hỏi mẫu và cách trả lời",
-            "Đang chờ bao nhiêu/tổng tiền: số liệu hiện tại. Đơn quá hạn: list_orders(status Đang chờ, alert red). Hôm nay về mấy đơn: count_orders(status Đã nhận, date_field recv, from=to=today). Sản phẩm hoàn nhiều: product_stats. Sàn/hãng/ngày/tháng: aggregate(group_by). " +
-            "So sánh kỳ: compare_periods. Kho xử lý nhanh hay chậm: turnaround_stats. Một đơn cụ thể: find_order rồi order_detail. Đơn nhiều kiện: order_groups. Dữ liệu thiếu/sai: data_health. Mã trùng: duplicates. Điện thoại/sao lưu: system_status. Vừa làm gì: recent_activity."),
-        ("tro_ly_ai", "Trợ lý AI",
-            "Nút ✨ ở góc phải dưới mọi màn hình mở cửa sổ hỏi đáp. Khóa API (Groq, Google) và danh sách mô hình nhập ở Cài đặt. Trợ lý chỉ đọc dữ liệu, không sửa gì; dữ liệu gửi đi không có tên, số điện thoại, địa chỉ người nhận. Hết hạn mức một mô hình thì tự chuyển mô hình khác."),
-    };
+    private static (string Key, string Title, string Text)[] Guide => AiShared.Guide;
 
     private AiToolResult AppGuide(JsonObject a)
     {
@@ -375,10 +333,16 @@ public sealed partial class AiOrderTools
             foreach (var g in Guide) idx.Add(new JsonObject { ["topic"] = g.Key, ["title"] = g.Title });
             return new(new JsonObject { ["topics"] = idx, ["note"] = "Gọi lại app_guide với topic cụ thể để xem chi tiết." }.ToJsonString(Json), Array.Empty<AiOrderRef>());
         }
-        var t = topic.ToLowerInvariant();
-        var hits = Guide.Where(g => g.Key == t || g.Title.ToLowerInvariant().Contains(t) || g.Text.ToLowerInvariant().Contains(t)).ToList();
-        if (hits.Count == 0)
-            hits = Guide.Where(g => t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Any(w => w.Length >= 3 && (g.Title + " " + g.Text).ToLowerInvariant().Contains(w))).ToList();
+        // chấm điểm theo số từ trùng (không dấu), tên mục nặng hơn nội dung: "khiếu nại bấm đâu" vẫn ra đúng mục
+        var t = Fold(topic).Trim();
+        var words = t.Split(new[] { ' ', '_', ',' }, StringSplitOptions.RemoveEmptyEntries).Where(w => w.Length >= 2).Distinct().ToList();
+        int Score((string Key, string Title, string Text) g)
+        {
+            if (g.Key == t.Replace(' ', '_')) return 1000;
+            string title = " " + Fold(g.Title + " " + g.Key.Replace('_', ' ')), text = Fold(g.Text);
+            return words.Sum(w => (title.Contains(w) ? 3 : 0) + (text.Contains(w) ? 1 : 0)) + (t.Length >= 4 && (title.Contains(t) || text.Contains(t)) ? 6 : 0);
+        }
+        var hits = Guide.Select(g => (g, s: Score(g))).Where(x => x.s > 0).OrderByDescending(x => x.s).Select(x => x.g).ToList();
         if (hits.Count == 0) return Error("Chưa có hướng dẫn cho chủ đề này. Gọi app_guide không có topic để xem danh sách.");
         var arr = new JsonArray();
         foreach (var g in hits.Take(3)) arr.Add(new JsonObject { ["topic"] = g.Key, ["title"] = g.Title, ["guide"] = g.Text });

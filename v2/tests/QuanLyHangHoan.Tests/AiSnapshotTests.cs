@@ -95,16 +95,16 @@ public sealed class AiSnapshotTests
         Assert.Equal("Đang chờ 1 kiện.", a.Text);
         Assert.Single(f.Bodies);   // 1 yêu cầu, không vòng công cụ
         var sys = f.Bodies[0]["messages"]![0]!["content"]!.GetValue<string>();
-        Assert.Contains("SỐ LIỆU HIỆN TẠI", sys);
+        Assert.Contains("SỐ HIỆN TẠI", sys);
         Assert.Contains("\"receivedToday\"", sys);
         Assert.DoesNotContain("0912345678", sys);
     }
 
     [Theory]
-    [InlineData("man_hinh", "Kho lưu trữ")]
-    [InlineData("y_nghia_du_lieu", "Đang chờ")]
-    [InlineData("cau_hoi_mau", "list_orders")]
-    public void App_guide_has_screen_map_data_dictionary_and_sample_questions(string topic, string mustContain)
+    [InlineData("man_hinh_may_tinh", "Lưu trữ")]
+    [InlineData("màu cảnh báo", "24 giờ")]
+    [InlineData("màn hình điện thoại", "5 tab")]
+    public void App_guide_has_screen_map_and_alert_colours(string topic, string mustContain)
     {
         var r = Tools().Execute("app_guide", "{\"topic\":\"" + topic + "\"}").Json;
         Assert.Contains(mustContain, r);
@@ -116,8 +116,8 @@ public sealed class AiSnapshotTests
         var f = new Capture(_ => Text("ok"));
         await Svc(f).AskAsync("nút sao lưu ở màn hình nào?");
         var sys = f.Bodies[0]["messages"]![0]!["content"]!.GetValue<string>();
-        Assert.Contains("CÓ TRONG PHẦN MỀM", sys);
-        Assert.Contains("Kho lưu trữ", sys);
+        Assert.Contains("TRẢ LỜI ĐƯỢC MỌI CÂU HỎI", sys);
+        Assert.Contains("kien = mỗi dòng một kiện", sys);
         Assert.Contains("VÍ DỤ", sys);
         var names = ((JsonArray)f.Bodies[0]["tools"]!).Select(t => t!["function"]!["name"]!.GetValue<string>()).ToList();
         Assert.Contains("app_guide", names);

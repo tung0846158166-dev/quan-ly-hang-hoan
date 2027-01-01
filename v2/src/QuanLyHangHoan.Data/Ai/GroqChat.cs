@@ -61,10 +61,10 @@ public sealed class AiChatService : IAiChat
     public const string FallbackGeminiModel = "gemini-3.5-flash-lite";
     private const int MaxRounds = 6;
     private const int MaxToolChars = 6000;
-    private const int MaxHistoryMessages = 6;
-    private const int MaxHistoryChars = 500;
+    private const int MaxHistoryMessages = 10;
+    private const int MaxHistoryChars = 1200;
     /// <summary>Ngân sách ước lượng cho MỘT yêu cầu (token). Gói miễn phí Groq giới hạn 7.000-8.000 token mỗi yêu cầu/phút, nên giữ dưới mức này.</summary>
-    private const int TokenBudget = 4500;
+    private const int TokenBudget = 6500;
 
     private readonly HttpClient _http;
     private readonly IReadOnlyList<AiEndpoint> _endpoints;
@@ -77,9 +77,24 @@ public sealed class AiChatService : IAiChat
     {
         if (endpoints.Count == 0) throw new ArgumentException("Cần ít nhất một mô hình.", nameof(endpoints));
         _http = http;
-        _endpoints = endpoints;
+        _endpoints = endpoints.OrderBy(e => IsSmallModel(e.Model)).ToList();   // 01/01/2027: mô hình nhỏ hay tính sai, chỉ dùng khi các mô hình lớn đều bận (giữ nguyên thứ tự cloud trong mỗi nhóm)
         _tools = tools;
         _clock = clock ?? (() => DateTime.Now);
+    }
+
+    internal static bool IsSmallModel(string model) => System.Text.RegularExpressions.Regex.IsMatch(model, "gpt-oss-20b|scout|lightning|flash-lite", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>Tên cột kỹ thuật lọt vào câu trả lời: trong ngoặc thì bỏ, trong câu thì đổi sang chữ thường dùng. Mã đơn trong dấu ` không bị đụng.</summary>
+    internal static string HideColumnNames(string text)
+    {
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"([ \t]*\()?`([a-z]+(?:_[a-z]+)*)(\s*(?:=|<>|!=)\s*[^`\n]*)?`(\))?", m =>
+        {
+            if (!AiShared.Labels.TryGetValue(m.Groups[2].Value, out var label)) return m.Value;
+            return m.Groups[1].Success && m.Groups[4].Success ? "" : m.Groups[1].Value + label + m.Groups[3].Value + m.Groups[4].Value;
+        });
+        // tên cột viết trần (không có dấu `): "(san_hoan_tien_luc = 1)" thì bỏ, trong câu thì đổi chữ; chỉ tên có gạch dưới nên không đụng chữ thường
+        text = System.Text.RegularExpressions.Regex.Replace(text, @"[ \t]*\(([a-z]+(?:_[a-z]+)+)(\s*(?:=|<>|!=)[^()\n]*)?\)", m => AiShared.Labels.ContainsKey(m.Groups[1].Value) ? "" : m.Value);
+        return System.Text.RegularExpressions.Regex.Replace(text, @"(?<![\w])[a-z]+(?:_[a-z]+)+(?![\w])", m => AiShared.Labels.GetValueOrDefault(m.Value, m.Value));
     }
 
     /// <summary>Một nhà cung cấp (Groq), có thể liệt kê nhiều mô hình cách nhau bằng dấu phẩy/xuống dòng (theo thứ tự ưu tiên).</summary>
@@ -109,19 +124,9 @@ public sealed class AiChatService : IAiChat
     private string SystemPrompt()
     {
         var now = _clock();
-        return "Bạn là trợ lý AI của phần mềm 'Quản lý hàng hoàn' (Shopee, TikTok Shop, Lazada). Khi được hỏi bạn là ai: trợ lý AI của phần mềm này (đừng nhận là ChatGPT, Llama hay tên mô hình). Trả lời tiếng Việt, ngắn gọn.\n" +
-               $"Bây giờ là {now:dd/MM/yyyy HH:mm} ({new[] { "Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy" }[(int)now.DayOfWeek]}), hôm nay là {now:yyyy-MM-dd}.\n" +
-               "QUY TẮC:\n" +
-               "- Số liệu và danh sách đơn PHẢI lấy từ công cụ, không bịa, không nhẩm. Cần số liệu thì gọi công cụ ngay, đừng hỏi lại; câu nhiều phần thì gọi nhiều công cụ rồi trả lời đủ trong MỘT lần.\n" +
-               "- 'chưa về/chưa nhận/đang chờ' = status 'Đang chờ'; 'đã về/đã nhận' = 'Đã nhận'. 'tiền/giá trị' = value (đồng, viết 1.234.567 đ). 'quá hạn/báo đỏ' = chờ quá 24 giờ kể từ lúc hàng về, 'báo vàng' = quá 12 giờ.\n" +
-               "- Đếm theo KIỆN (dòng); một mã đơn có thể có nhiều kiện A/B/C riêng. 'Về hôm nay' = Đã nhận có ngày nhận kho hôm nay (date_field recv).\n" +
-               "- Liệt kê đơn: ghi mã đơn + mã vận đơn (người dùng bấm được bên dưới); kết quả bị cắt (truncated) thì nói rõ.\n" +
-               "- Câu mơ hồ: chọn cách hiểu hợp lý, làm luôn, nói rõ đã hiểu thế nào.\n" +
-               "- Hỏi cách dùng/ý nghĩa/màn hình nào: gọi app_guide (topic man_hinh, y_nghia_du_lieu, cau_hoi_mau, nap_don...), không bịa tính năng. Bạn chỉ ĐỌC dữ liệu, không sửa/xóa/nhận hàng.\n" +
-               "CÓ TRONG PHẦN MỀM: Trang chủ; SHOPEE: Hoàn hàng, Đơn hủy; TIKTOK: Hoàn hàng; CHUNG: Quét nhận hàng, Đồng bộ điện thoại, Hàng hoàn về (4 chặng), Bảng đơn mới, Đang theo dõi, Kho lưu trữ, Đã xóa; NẠP ĐƠN: file Excel, thư mục, Google Sheet, Salework; Thống kê, Nhật ký, Thông báo (chuông), Cài đặt, ✨AI.\n" +
-               "VÍ DỤ: 'còn bao nhiêu đơn chưa về/tổng tiền' → dùng số liệu có sẵn. 'đơn nào quá hạn/báo đỏ' → list_orders(status Đang chờ, alert red). 'hôm nay về những đơn nào' → list_orders(status Đã nhận, date_field recv, from=to=today). " +
-               "'sản phẩm hoàn nhiều nhất tháng này' → product_stats(from đầu tháng). 'tuần này so với tuần trước' → compare_periods. 'sàn/hãng nào nhiều' → aggregate(group_by platform|carrier). 'tìm đơn SPXVN...' → find_order. 'đơn hủy' → count_orders/list_orders(order_type 'Hủy').\n" +
-               "- Dữ liệu không có tên, SĐT, địa chỉ người nhận (đã ẩn). Công cụ lỗi hoặc không có dữ liệu: nói thẳng và gợi ý cách hỏi khác.\n" +
+        // phần cố định đứng TRƯỚC, phần đổi theo lúc hỏi đứng SAU: nhà cung cấp nhớ được phần đầu nên nhanh và đỡ tốn hạn mức
+        return AiShared.Rules + "\n" +
+               $"ĐANG CHẠY TRÊN: máy tính. Bây giờ là {now:dd/MM/yyyy HH:mm} ({new[] { "Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy" }[(int)now.DayOfWeek]}), hôm nay là '{now:yyyy-MM-dd}'.\n" +
                SnapshotBlock();
     }
 
@@ -130,8 +135,7 @@ public sealed class AiChatService : IAiChat
     {
         var snap = _tools.Snapshot();
         if (snap.Length == 0) return "";
-        return "SỐ LIỆU HIỆN TẠI (tính sẵn, đồng, theo kiện): " + snap + "\n" +
-               "- Chỉ cần các số này thì trả lời NGAY, không gọi công cụ. Cần danh sách/lọc khác/chi tiết/kỳ khác thì gọi công cụ ĐỦ trong một lượt rồi trả lời luôn.";
+        return "SỐ HIỆN TẠI (tính sẵn, chỉ đơn chưa lưu trữ, theo kiện): " + snap + "\nCâu hỏi chỉ cần ĐÚNG các số này thì trả lời ngay, khác đi thì tra_cuu.";
     }
 
     public async Task<AiAnswer> AskAsync(string question, CancellationToken ct = default)
@@ -175,8 +179,14 @@ public sealed class AiChatService : IAiChat
                 var calls = message["tool_calls"] as JsonArray;
                 if (calls is null || calls.Count == 0)
                 {
-                    var text = (message["content"]?.GetValue<string>() ?? "").Trim();
-                    if (text.Length == 0) text = "(Không có câu trả lời.)";
+                    var text = HideColumnNames(message["content"]?.GetValue<string>() ?? "").Trim();
+                    if (text.Length == 0 && round < MaxRounds - 1)
+                    {
+                        // mô hình trả lời trống: cho nó nghỉ, mô hình kế tiếp trả lời (trước đây người dùng thấy "Không có câu trả lời")
+                        _restUntil[used.Label] = Now() + TimeSpan.FromMinutes(1);
+                        continue;
+                    }
+                    if (text.Length == 0) text = "AI chưa trả lời được câu này. Bạn bấm gửi lại giúp tôi nhé.";
                     Remember(question, text);
                     var distinct = refs.GroupBy(r => r.Id).Select(g => g.First()).Take(50).ToList();
                     trace.Insert(0, "Mô hình: " + string.Join(" → ", usedModels));
@@ -233,7 +243,7 @@ public sealed class AiChatService : IAiChat
         if (body["tools"] is JsonArray tools)
         {
             for (var i = tools.Count - 1; i >= 0; i--)
-                if (tools[i]!["function"]!["name"]!.GetValue<string>() is not ("count_orders" or "aggregate" or "list_orders")) tools.RemoveAt(i);
+                if (tools[i]!["function"]!["name"]!.GetValue<string>() is not ("tra_cuu" or "app_guide")) tools.RemoveAt(i);
         }
     }
 
@@ -380,7 +390,7 @@ public sealed class AiChatService : IAiChat
         if (body["tools"] is not JsonArray tools) return false;
         var removed = false;
         for (var i = tools.Count - 1; i >= 0; i--)
-            if (tools[i]!["function"]!["name"]!.GetValue<string>() is not ("count_orders" or "aggregate" or "list_orders")) { tools.RemoveAt(i); removed = true; }
+            if (tools[i]!["function"]!["name"]!.GetValue<string>() is not ("tra_cuu" or "app_guide")) { tools.RemoveAt(i); removed = true; }
         return removed;
     }
 

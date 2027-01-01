@@ -65,7 +65,7 @@ public sealed class AiFallbackTests
         var f = new Fake((host, m) => host.Contains("groq") ? ((HttpStatusCode)429, Limit) : (HttpStatusCode.OK, Ok("từ " + m)));
         var a = await Svc(f).AskAsync("hi");
         Assert.Equal("từ gemini-2.5-flash", a.Text);
-        Assert.Equal(4, f.Calls.Count);
+        Assert.Equal(3, f.Calls.Count);   // 01/01/2027: mô hình nhỏ (gpt-oss-20b) xếp cuối, chỉ dùng khi các mô hình lớn đều bận
         Assert.StartsWith("Mô hình: ", a.Trace[0]);
     }
 
@@ -213,7 +213,7 @@ public sealed class AiFallbackTests
         Assert.Contains("không phản hồi", res[1].Error);                      // mô hình treo báo quá thời gian
         Assert.Null(res[2].Error);
         Assert.Null(res[3].Error);
-        Assert.Equal(new[] { "groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-20b", "gemini/gemini-2.5-flash" }, res.Select(r => r.Label).ToArray());
+        Assert.Equal(new[] { "groq/openai/gpt-oss-120b", "groq/qwen/qwen3.8-27b", "gemini/gemini-2.5-flash", "groq/openai/gpt-oss-20b" }, res.Select(r => r.Label).ToArray());
     }
 
     private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
@@ -229,23 +229,11 @@ public sealed class AiFallbackTests
     [Fact]
     public void Only_tools_relevant_to_the_question_are_sent_and_the_payload_stays_small()
     {
-        var today = AiOrderTools.DefinitionsFor("hôm nay có bao nhiêu đơn về?");
-        Assert.Contains("count_orders", ToolNames(today));
-        Assert.Contains("overview", ToolNames(today));
-        Assert.True(today.Length < 7600, "định nghĩa gửi đi quá dài: " + today.Length);   // ~2.700 token
-        Assert.True(AiOrderTools.DefinitionsFor("giá trị chưa về và sản phẩm nào nhiều nhất").Length < 8200);
-
-        Assert.Contains("compare_periods", ToolNames(AiOrderTools.DefinitionsFor("so với hôm qua thì sao")));
-        Assert.Contains("app_guide", ToolNames(AiOrderTools.DefinitionsFor("làm sao để nạp đơn")));
-        Assert.Contains("turnaround_stats", ToolNames(AiOrderTools.DefinitionsFor("kho xử lý trung bình bao lâu")));
-        Assert.Contains("find_order", ToolNames(AiOrderTools.DefinitionsFor("tìm đơn 2611ABC123XYZ")));      // mã dạng chữ+số
-        Assert.Contains("duplicates", ToolNames(AiOrderTools.DefinitionsFor("có mã nào bị trùng không")));
-        Assert.DoesNotContain("app_guide", ToolNames(AiOrderTools.DefinitionsFor("bao nhiêu đơn shopee hôm nay")));
-        // luôn có 3 công cụ cốt lõi, kể cả câu hỏi lạ
-        var odd = ToolNames(AiOrderTools.DefinitionsFor("xyz"));
-        Assert.Contains("count_orders", odd);
-        Assert.Contains("aggregate", odd);
-        Assert.Contains("list_orders", odd);
+        // 01/01/2027: câu nào cũng có công cụ tra cứu + hướng dẫn; công cụ khác chỉ gửi khi cần để yêu cầu nhỏ
+        foreach (var q in new[] { "hôm nay có bao nhiêu đơn về?", "xyz", "làm sao để nạp đơn", "tìm đơn 2611ABC123XYZ" })
+            Assert.Equal(new[] { "app_guide", "tra_cuu" }, ToolNames(AiOrderTools.DefinitionsFor(q)).Order());
+        Assert.Contains("system_status", ToolNames(AiOrderTools.DefinitionsFor("điện thoại có đang kết nối không")));
+        Assert.True(AiOrderTools.DefinitionsFor("giá trị chưa về và sản phẩm nào nhiều nhất").Length < 2500);
         // bản đầy đủ vẫn có đủ công cụ (để kiểm thử/điều chỉnh)
         Assert.True(ToolNames(AiOrderTools.DefinitionsJson).Length >= 19);
     }
@@ -274,7 +262,7 @@ public sealed class AiFallbackTests
             new AiOrderTools(() => Array.Empty<StoredOrder>(), () => Now), () => Now);
         await svc.AskAsync("giá trị chưa về đang là bao nhiêu tiền và sản phẩm nào chưa về nhiều nhất");
         var chars = r.Bodies[0].ToJsonString(WireJson).Length;
-        Assert.True(chars / 2.8 < 4500, $"yêu cầu ước {chars / 2.8:0} token, vượt ngân sách 4500");
+        Assert.True(chars / 2.8 < 5000, $"yêu cầu ước {chars / 2.8:0} token, vượt 5000");
     }
 
     [Fact]
@@ -286,24 +274,24 @@ public sealed class AiFallbackTests
             new AiOrderTools(() => Array.Empty<StoredOrder>(), () => Now), () => Now);
         for (var i = 0; i < 10; i++) await svc.AskAsync("câu hỏi số " + i);
         var last = r.Bodies[^1];
-        Assert.True(last["messages"]!.AsArray().Count <= 8);                       // system + tối đa 6 tin lịch sử + câu hỏi
+        Assert.True(last["messages"]!.AsArray().Count <= 12);                      // system + tối đa 10 tin lịch sử + câu hỏi
         // đo đúng cách gửi thật (không thoát ký tự Việt thành \uXXXX)
-        Assert.True(last.ToJsonString(WireJson).Length / 2.8 < 4500);
+        Assert.True(last.ToJsonString(WireJson).Length / 2.8 < 6500);
     }
 
     [Fact]
     public async Task Http_413_retries_the_same_model_with_core_tools_only_before_giving_up()
     {
-        var r = new Recorder(b => b["tools"]!.AsArray().Count > 3
+        var r = new Recorder(b => b["tools"]!.AsArray().Count > 2
             ? ((HttpStatusCode)413, "{\"error\":{\"message\":\"Request too large for model\"}}")
             : (HttpStatusCode.OK, Ok("trả lời gọn")));
         var chain = new List<AiEndpoint> { new("groq", AiChatService.GroqBaseUrl, "k", "openai/gpt-oss-120b") };
         var svc = new AiChatService(new HttpClient(r), chain, new AiOrderTools(() => Array.Empty<StoredOrder>(), () => Now), () => Now);
-        var a = await svc.AskAsync("so với hôm qua tình hình hôm nay thế nào");      // chọn nhiều hơn 3 công cụ
+        var a = await svc.AskAsync("điện thoại có đang kết nối không");      // có thêm công cụ ngoài 2 công cụ cốt lõi
         Assert.Equal("trả lời gọn", a.Text);
         Assert.Equal(2, r.Bodies.Count);
-        Assert.True(r.Bodies[0]["tools"]!.AsArray().Count > 3);
-        Assert.Equal(3, r.Bodies[1]["tools"]!.AsArray().Count);
+        Assert.True(r.Bodies[0]["tools"]!.AsArray().Count > 2);
+        Assert.Equal(2, r.Bodies[1]["tools"]!.AsArray().Count);
         Assert.Equal(r.Bodies[0]["model"]!.GetValue<string>(), r.Bodies[1]["model"]!.GetValue<string>());
     }
 

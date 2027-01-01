@@ -147,18 +147,26 @@ public final class AIChatService {
         model.range(of: "gpt-oss-20b|scout|lightning|flash-lite", options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    private static let bareInParens = try? NSRegularExpression(pattern: #"[ \t]*\(([a-z]+(?:_[a-z]+)+)(\s*(?:=|<>|!=)[^()\n]*)?\)"#)
+    private static let bareName = try? NSRegularExpression(pattern: #"(?<!\w)([a-z]+(?:_[a-z]+)+)(?!\w)"#)
     private static let columnName = try? NSRegularExpression(pattern: #"([ \t]*\()?`([a-z]+(?:_[a-z]+)*)(\s*(?:=|<>|!=)\s*[^`\n]*)?`(\))?"#)
 
     /// Tên cột kỹ thuật lọt vào câu trả lời: trong ngoặc thì bỏ, trong câu thì đổi sang chữ thường dùng. Mã đơn trong dấu ` không bị đụng.
     static func hideColumnNames(_ text: String) -> String {
-        guard let re = columnName else { return text }
+        var s = replace(text, columnName, name: 2) { label, g in g(1).isEmpty || g(4).isEmpty ? g(1) + label + g(3) + g(4) : "" }
+        // tên cột viết trần (không có dấu `): "(san_hoan_tien_luc = 1)" thì bỏ, trong câu thì đổi chữ; chỉ tên có gạch dưới nên không đụng chữ thường
+        s = replace(s, bareInParens, name: 1) { _, _ in "" }
+        return replace(s, bareName, name: 1) { label, _ in label }
+    }
+
+    private static func replace(_ text: String, _ re: NSRegularExpression?, name: Int, _ make: (String, (Int) -> String) -> String) -> String {
+        guard let re else { return text }
         let src = text as NSString
         var out = "", last = 0
         for m in re.matches(in: text, range: NSRange(location: 0, length: src.length)) {
-            func group(_ i: Int) -> String { m.range(at: i).location == NSNotFound ? "" : src.substring(with: m.range(at: i)) }
-            guard let label = AIShared.labels[group(2)] else { continue }
-            out += src.substring(with: NSRange(location: last, length: m.range.location - last))
-            if group(1).isEmpty || group(4).isEmpty { out += group(1) + label + group(3) + group(4) }
+            let group: (Int) -> String = { m.range(at: $0).location == NSNotFound ? "" : src.substring(with: m.range(at: $0)) }
+            guard let label = AIShared.labels[group(name)] else { continue }
+            out += src.substring(with: NSRange(location: last, length: m.range.location - last)) + make(label, group)
             last = m.range.location + m.range.length
         }
         return out + src.substring(from: last)

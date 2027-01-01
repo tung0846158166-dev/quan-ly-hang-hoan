@@ -108,6 +108,16 @@ final class AIDatabaseTests: XCTestCase {
     func testAnswerTextHidesColumnNamesButKeepsOrderCodes() {
         XCTAssertEqual(AIChatService.hideColumnNames("**4 đơn** nghi thất lạc (`nghi_that_lac=1`), mã `2612ABC`."), "**4 đơn** nghi thất lạc, mã `2612ABC`.")
         XCTAssertEqual(AIChatService.hideColumnNames("Dữ liệu theo `ngay_nhan` của kiện."), "Dữ liệu theo ngày nhận của kiện.")
+        XCTAssertEqual(AIChatService.hideColumnNames("Sàn đã hoàn tiền (san_hoan_tien_luc = 1)"), "Sàn đã hoàn tiền")
+        XCTAssertEqual(AIChatService.hideColumnNames("theo han_khieu_nai, người gói ten_nhan_vien"), "theo hạn khiếu nại, người gói ten_nhan_vien")
+    }
+
+    func testWideRowsCarryNamesAndSkipBlanks() {
+        let row = (ask(tools(), "SELECT * FROM kien WHERE id='1'")["dong"] as? [[String: Any]])?.first
+        XCTAssertEqual(row?["nguoi_dong_goi"] as? String, "goi1")
+        XCTAssertNotNil(row)
+        XCTAssertNil(row?["san_hoan_tien_luc"])
+        XCTAssertEqual(row?["cac_mon"] as? String, "Áo Polo STRIPES, màu Đen, size L, mua 1, hoàn 1")
     }
 
     func testThirteenThousandParcelsLoadFast() {

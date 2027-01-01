@@ -18,7 +18,7 @@ const RULES = [
   "- Kho nhận bao nhiêu / về bao nhiêu: trang_thai='Đã nhận' theo ngay_nhan. Chưa về / chưa nhận / đang chờ: trang_thai='Đang chờ' (không dùng <>'Đã nhận'). Khách hoàn/hủy bao nhiêu: theo ngay_hoan. Sản phẩm, màu, size: JOIN mon ON mon.kien_id=kien.id, đếm cái bằng SUM(mon.sl_hoan), cộng tiền bằng SUM(mon.tien), không cộng kien.tien sau khi JOIN.",
   "- 'Bị hoàn' mà không nói hủy thì lọc nhom='hoàn'. Hỏi chung 'hoàn hàng' gồm cả hủy hay không thì nói rõ đã tính thế nào. Chữ dùng LIKE '%…%' (không phân biệt hoa thường).",
   "- Lưu trữ vẫn là hàng đã nhận thật: KHÔNG lọc luu_tru, trừ khi người dùng hỏi riêng kho lưu trữ. Trung bình mỗi ngày: nói rõ chia cho bao nhiêu ngày. 'Sắp hết hạn' là hạn còn ở phía trước (>= giờ hiện tại).",
-  "- Áp ĐỦ mọi điều kiện trong câu hỏi, kể cả lý do (ly_do LIKE '%size%'), sàn, hãng, màu, ngày. Hỏi về một mã: SELECT * FROM kien WHERE 'MÃ' IN (ma_don,ma_van_don,ma_van_don_tra) OR ma_khac LIKE '%MÃ%', cùng các món của nó; trả lời cả trạng thái trên sàn lẫn kho đã nhận chưa.",
+  "- Áp ĐỦ mọi điều kiện trong câu hỏi, kể cả lý do (ly_do LIKE '%size%'), sàn, hãng, màu, ngày. Hỏi về một mã: SELECT * FROM kien WHERE 'MÃ' IN (ma_don,ma_van_don,ma_van_don_tra) OR ma_khac LIKE '%MÃ%' (kết quả có sẵn cac_mon = sản phẩm trong kiện, không cần tra thêm); trả lời cả trạng thái trên sàn lẫn kho đã nhận chưa.",
   "- Hỏi kiện mất / thất lạc: báo cả trang_thai='Bị mất' lẫn nghi_that_lac=1.",
   "- Xếp hạng (ai, cái gì, hãng nào… nhiều nhất) luôn bỏ dòng trống bằng cot<>''; nếu nhóm trống lớn thì nói thêm một câu là còn bao nhiêu kiện không rõ.",
   "- Liệt kê kiện: SELECT ma_don, ma_van_don và các cột cần, LIMIT 15; tổng thật nằm ở tong_dong của kết quả, báo tổng đó chứ không báo số dòng đang hiện.",

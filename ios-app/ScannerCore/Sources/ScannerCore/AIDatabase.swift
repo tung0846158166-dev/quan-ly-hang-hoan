@@ -7,6 +7,8 @@ import SQLite3
 public final class AIDatabase {
     public static let maxRows = 40
     private static let maxCell = 160
+    /// Từ bao nhiêu cột thì trả từng giá trị kèm tên.
+    private static let wideColumns = 9
     private static let maxTicks = 3_000
 
     private static let cols = [
@@ -153,8 +155,28 @@ public final class AIDatabase {
         if total > 1, let r = q.range(of: #"\s+limit\s+\d+$"#, options: [.regularExpression, .caseInsensitive]),
            Int(q[r].filter { $0.isNumber }) == total, let all = count("SELECT COUNT(*) FROM (\(q[..<r.lowerBound]))") { total = all }
         var res: [String: Any] = ["cot": head, "dong": rows, "tong_dong": total]
+        if n >= Self.wideColumns {   // hàng dài nhiều cột: mô hình đọc lệch cột rồi nói sai (01/01/2027), nên ghi kèm tên từng giá trị và bỏ mục trống
+            res["cot"] = ["mỗi dòng ghi kèm tên; mục không có tên = trống"]
+            let few = rows.count <= 3
+            res["dong"] = rows.map { row in
+                var o: [String: Any] = [:]
+                for (i, v) in row.enumerated() where !(v is NSNull) && (v as? String) != "" { o[head[i]] = v }
+                if few, let id = o["id"] as? String { o["cac_mon"] = itemsOf(id) }   // xem chi tiết một mã: kèm luôn sản phẩm, đỡ một lượt hỏi AI
+                return o
+            } as [[String: Any]]
+        }
         if total > rows.count { res["luu_y"] = "Chỉ hiện \(rows.count) dòng đầu trong \(total). Cần tổng thì dùng COUNT/SUM, đừng cộng tay." }
         return (Self.json(res), ids)
+    }
+
+    private func itemsOf(_ parcelId: String) -> String {
+        var st: OpaquePointer?
+        defer { sqlite3_finalize(st) }
+        let sql = "SELECT group_concat(ten || ', màu ' || mau || ', size ' || size || ', mua ' || sl_mua || ', hoàn ' || sl_hoan, ' ; ') FROM mon WHERE kien_id=?"
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK else { return "" }
+        sqlite3_bind_text(st, 1, parcelId, -1, Self.transient)
+        guard sqlite3_step(st) == SQLITE_ROW, let t = sqlite3_column_text(st, 0) else { return "" }
+        return String(cString: t)
     }
 
     private func count(_ sql: String) -> Int? {

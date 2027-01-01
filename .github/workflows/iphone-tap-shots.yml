@@ -10,7 +10,7 @@ permissions:
   contents: write
 jobs:
   shots:
-    runs-on: macos-latest
+    runs-on: macos-15-intel   # máy arm64 hay hết chỗ
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

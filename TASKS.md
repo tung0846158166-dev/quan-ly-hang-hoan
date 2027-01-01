@@ -1,5 +1,7 @@
 ﻿# TASKS (ai nhận: claude | antigravity | user)
 
+> **Chốt bàn giao 02/01/2027: xem `HANDOFF.md`.** Danh sách dưới đây là lịch sử công việc.
+
 Trạng thái: [ ] chưa làm, [~] đang làm, [x] xong. Cập nhật khi nhận/xong. Chi tiết xem PLAN.md.
 
 ## Giai đoạn 0 - Chuẩn bị

@@ -1,35 +1,69 @@
-# HANDOFF - trạng thái dự án v2 (cập nhật 2026-11-23)
+# BÀN GIAO - Quản lý hàng hoàn v2 (chốt 02/01/2027)
 
-App cũ (Electron, thư mục gốc) vẫn là nguồn dữ liệu chính cho tới khi chủ dự án xác nhận v2 khớp số liệu. v2 = `v2/` (C# .NET 8 + WPF + SQLite). Chi tiết việc: `TASKS.md`. Quy tắc nghiệp vụ bất biến: `AGENTS.md`.
+Bản chốt: **máy tính 2.11.1**, **iPhone 196**, **cloud 44f6c2dc**, mã nguồn ở commit `dd8d9a7`, nhánh `v2-rewrite`.
+(Nội dung bàn giao cũ tháng 11/2026 nằm trong lịch sử git của tệp này.)
 
-## Cấu trúc v2
-- `src/QuanLyHangHoan.Core`: nghiệp vụ thuần (không WPF): `TrackingResolver` (A không nhận B/C, mã chung = Ambiguous), `AlertPolicy` (Vàng 12h/Đỏ 24h), `ArchivePolicy` (nhận >= 24h thì dời lưu trữ), `ParcelUpsert` (nhập lại không cộng lặp).
-- `src/QuanLyHangHoan.Data`: SQLite (Microsoft.Data.Sqlite) + đồng bộ. `AppDatabase` (schema v2, `user_version`), `Legacy/*` (nhập dữ liệu cũ an toàn: sao chép -> kiểm hash -> dry-run -> nhập -> đối chiếu), `OrderRepository`/`PhotoRepository` (chỉ đọc), `ScanReceiver` (nhận kiện, ACK sau commit), `OrderEditor` (sửa/xóa mềm/lưu trữ + lịch sử), `ImportApplier` (áp lô đơn nhập, đơn đã xóa không nạp lại), `ArchiveSweep`, `AppSettings`, `Sync/*` (giao thức tương thích `mobile_scanner.html` cũ; `MqttTransport` MQTTnet 4.3.7.1207, `NtfyTransport`, `CompositeTransport`, `SyncReceiver` chống lặp + tuần tự theo DB, `SyncService` có `pc_hello`/`pc_heartbeat`).
-- `src/QuanLyHangHoan.App`: WPF MVVM (Antigravity làm). Provider thật nằm ở `Services/Sqlite*`; dữ liệu giả chỉ khi chạy `--demo`.
-- `tests/QuanLyHangHoan.Tests`: xUnit, ~220 test (`UiTests/` là của giao diện). Không dùng dữ liệu đơn thật.
+## PHẦN 1 - CHO NGƯỜI DÙNG
 
-## Phân vai và quy trình
-- Claude: `Core`, `Data`, importer, kiểm tra. Antigravity (`agy`): CHỈ `App/` và `tests/.../UiTests/`. Mỗi phiếu: `tasks/Txxx-*.md` -> agy làm -> `tasks/reports/Txxx-report.md` -> Claude kiểm tra -> `tasks/reports/Txxx-review.md`.
-- Chạy agy ở nền: `agy.exe -p "Đọc AGENTS.md rồi làm theo tasks/Txxx-*.md" --dangerously-skip-permissions` (chế độ không tương tác từ chối lệnh nếu không cấp quyền; các rule `command(...)` hẹp đã thử và KHÔNG hoạt động; chủ dự án đã cho phép cờ này). Nhớ chụp trạng thái mã ngoài phạm vi TRƯỚC khi chạy để so lại sau.
-- KHÔNG build/test cả solution trong lúc agy đang chạy (hai bên đạp `obj/` của `App/`, sinh lỗi thiếu `*.g.cs`). Khi agy chạy: test `Core`+`Data` trong dự án riêng (copy hai thư mục + các test không-UI vào thư mục tạm).
-- Quota agy có thể hết giữa chừng (đã xảy ra với T003): xem `tasks/reports/Txxx-agy-output.log`.
+### Tải và cài
+| Máy | Tệp |
+|---|---|
+| Máy tính chính (nạp đơn, sao lưu) | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/pc-v2-2.11.1/QuanLyHangHoan-v2-2.11.1-may-chinh-setup.exe |
+| Máy tính phụ | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/pc-v2-2.11.1/QuanLyHangHoan-v2-2.11.1-may-phu-setup.exe |
+| iPhone (cài bằng Sideloadly hoặc AltStore, cài đè, đừng xóa app cũ) | https://github.com/tung0846158166-dev/quan-ly-hang-hoan/releases/download/ios-v2-build-196/QuetHangHoan-v2-v2.0.0.ipa |
 
-## Đã xong (đều có test; chưa chạy với điện thoại/ntfy.sh thật và chưa chạy giao diện thật trên dữ liệu thật)
-Nhập dữ liệu cũ (đã chạy thử trên BẢN SAO dữ liệu thật: 4.668/4.668 khớp, 7 giây) · giao diện tách sàn + Trang chủ · quét nhận hàng (máy quét USB) · tự dời lưu trữ · xem ảnh · đồng bộ điện thoại MQTT (thử tay thật 3/3 broker) + ntfy (chỉ thử máy chủ giả) · ảnh từ điện thoại · giao diện tối/sidebar thu gọn/nhớ cửa sổ · `OrderEditor` · `ImportApplier`.
+- Máy tính tự hỏi cập nhật khi có bản mới. iPhone phải tự tải và cài đè.
+- Thêm máy mới: trên máy tính chính vào Cài đặt > Cloud > Tạo mã ghép cho máy khác, rồi gõ mã 6 số vào máy mới.
 
-## Chưa làm / chờ chủ dự án
-1. Chạy thử app thật và so số liệu với app cũ (`v2/CHAY-APP.md`).
-2. Bộ ĐỌC Excel Shopee/TikTok/Salework -> `Order` (đưa vào `ImportApplier`): cần file mẫu ẩn danh của chủ dự án.
-3. `new_order_scan`, `smart_label`, `sync_item`, `inbox_push`, màn "Bảng đơn mới" có dữ liệu thật: cần biết chủ dự án có dùng không.
-4. Installer thật (MSIX/Inno), tự cập nhật, Salework tự động.
-5. Mã hóa bản tin đồng bộ / relay riêng. `manifest_sync` cố ý chưa làm (lộ mã vận đơn qua broker công cộng).
+### Việc hằng ngày
+1. Đơn tự vào app: Google Sheet gửi đơn Shopee; cloud tự lấy từ Salework lúc 10h, 13h, 17h, 22h, máy tính không cần mở. File Viettel Post thì nạp tay trên máy tính chính.
+2. Hàng về: quét mã trên kiện. Một đơn có nhiều kiện thì quét từng kiện.
+3. Mở kiện thấy hàng bẩn, rách, sai, thiếu: bấm Hàng có vấn đề, rồi Khiếu nại, thêm ảnh hoặc video.
+4. Mỗi sáng xem mục **Cần khiếu nại**. App không tự gửi lên sàn: chép nội dung soạn sẵn rồi dán vào trang người bán.
+5. Cần cách làm cụ thể thì hỏi nút Trợ lý AI trong app.
 
-## Tự nhập đơn từ sàn (đang làm; chủ dự án chốt dùng: theo dõi thư mục, Google Sheet, Salework tự động)
-Kế hoạch và đặc tả: `docs/auto-import-plan.md`. Kỹ thuật chuyển mã: "đáp án chuẩn" sinh từ MÃ JS CŨ (`v2/tools/legacy-oracle/oracle.cjs`, cần Node) rồi test C# phải khớp (`tests/.../Golden/*.json`). Đã xong và khớp: `SpreadsheetReader`, `LegacyText`, `TikTokMapper`, `ParcelMatching`, `ItemMerge`, `ParcelMerge`, `TikTokMerger`, `TikTokImportService` (lưu SQLite). Còn: dịch vụ theo dõi thư mục + màn hình, Google Sheet, Shopee, Salework tự động (WebView2).
+### Cần nhớ
+- Shopee: 2 ngày từ lúc hàng về. TikTok: hạn trong app là **dự kiến** và đã lấy sớm 1 ngày; hạn đúng xem trên Seller Center.
+- App chỉ nhắc, không bao giờ tự đổi đơn thành "đã nhận" hay "bị mất".
+- Cloud miễn phí có hạn mức mỗi ngày. Nếu báo hết thì mở lại lúc 07:00; lượt quét trên iPhone được giữ lại và tự gửi sau.
+- Ảnh thường trên cloud giữ 90 ngày, video 60 ngày. Muốn giữ lâu thì tải về.
 
-## Rủi ro đã biết
-- **Nhập lại dữ liệu cũ sau khi đã dùng v2 ghi đè thay đổi của v2** và có thể tạo bản trùng cho đơn vừa dời sang kho lưu trữ (xem `TASKS.md`, đang xử lý).
-- Đồng bộ đi qua broker công cộng (emqx, hivemq, mosquitto) và ntfy.sh, KHÔNG mã hóa; bảo vệ duy nhất là mã phòng (v2 tự sinh ngẫu nhiên 24 ký tự, cảnh báo nếu yếu). Xem `docs/sync-design.md`.
-- ntfy.sh không truy cập được từ mạng máy chủ dự án (timeout), nên đường ntfy chưa kiểm chứng thật; MQTT đã kiểm chứng.
-- Màn Quét và đồng bộ có thể ghi DB cùng lúc: nếu gặp "database is locked" thì trả `error` (không bao giờ ACK sai), điện thoại gửi lại.
-- 1.342 đơn chỉ còn trong `sao_luu_tu_dong/` (không nhập, chờ chủ dự án xác nhận đã chủ động dọn); 3 nhóm trùng khóa trong dữ liệu cũ được giữ riêng, chờ chủ dự án xem.
+## PHẦN 2 - CHO NGƯỜI LÀM KỸ THUẬT
+
+### Cấu trúc
+- `v2/`: máy tính, C# .NET 10 + WPF + SQLite. `Core` (nghiệp vụ, không tham chiếu WPF), `Data` (SQLite, cloud, nạp đơn, AI), `App` (MVVM).
+- `ios-app/`: iPhone, SwiftUI; lõi có test ở `ScannerCore`.
+- `cloud/worker`: Cloudflare Worker `qlhh-cloud` + Durable Object (SQLite) + R2 (ảnh). **Cloud là nguồn dữ liệu gốc**, các máy giữ bản sao.
+- `cloud/ai-shared/gen.cjs`: quy tắc và hướng dẫn của Trợ lý AI. Đổi menu hay quy định thì sửa ở đây rồi chạy `node cloud/ai-shared/gen.cjs`.
+- `cloud/sheet-script`: Apps Script của Sheet PHỤ (sheet gửi đơn lên cloud). Không sửa Sheet chính.
+- Thư mục gốc (`main.js`, tệp HTML...) là app Electron CŨ, chỉ để tham khảo.
+- Quy tắc nghiệp vụ bất biến: `AGENTS.md`. API: `cloud/API.md`. Triển khai từ đầu: `cloud/DEPLOY.md`.
+
+### Phát hành
+- Máy tính: sửa `v2/VERSION` + `v2/CHANGELOG-latest.md`, đẩy `v2-rewrite`; GitHub tự dựng bộ cài, app tự cập nhật.
+- iPhone: đẩy thay đổi trong `ios-app/**`; GitHub chạy test rồi ra bản `ios-v2-build-N`. Swift chỉ biên dịch được trên GitHub.
+- Cloud: trong `cloud/worker` chạy `npx tsc --noEmit -p .`, `npx vitest run` (khoảng 5 phút), rồi `npx wrangler deploy`. Chờ khoảng 4 phút mới thử, phần lưu dữ liệu còn chạy mã cũ.
+- Test máy tính: `dotnet build -c Debug` rồi `dotnet test` trong `v2/`.
+
+### Dữ liệu và khóa
+- Máy tính: `%LOCALAPPDATA%\QuanLyHangHoan\v2` (`data.db`, `stock.db`, `backups/`). Bản sao toàn bộ cloud mỗi ngày: `backups/cloud/<ngày>`.
+- Khóa cloud trên máy chủ dự án: `cloud/worker/.secrets.local` (không có trong git). Các khóa đặt trên Cloudflare: `BOOTSTRAP_KEY`, `IMPORT_KEY`, `JOIN_KEY`, `SALEWORK_USER`, `SALEWORK_PASS` và khóa các dịch vụ AI.
+- Kho GitHub đang **công khai**: không đưa khóa, mã đơn hay thông tin khách vào mã nguồn, test, tài liệu.
+
+### Bẫy đã gặp
+- Gọi Salework dồn dập (khoảng 30 lần trong nửa giờ) thì bị tạm chặn đăng nhập khoảng 20 phút. Chỉ đọc, không gọi lệnh ghi.
+- Mỗi lần quét cả bảng kiện trên cloud tốn khoảng 14.500 lượt đọc; trần 5 triệu/ngày. Xem `GET /v1/quota` (`byTask`).
+- Thêm khóa do cloud ghi vào kiện thì phải tăng `CloudReplica.FieldsVersion` (máy tính) và sửa `RowsCache` (iPhone).
+- Câu chữ hạn khiếu nại ở `ReturnProgress.cs` và `ReturnProgress.swift` phải giống nhau; số ngày nằm ở `cloud/worker/src/salework.ts`.
+
+## PHẦN 3 - TÌNH TRẠNG LÚC CHỐT
+
+**Đã kiểm:** cloud 340 test đạt (một test quá giờ khi máy bận, chạy lại đạt); máy tính 1.262 test đạt; iPhone test và build trên GitHub đạt; máy tính chính đang chạy 2.11.1; Salework đăng nhập được.
+
+**Chưa kiểm:** bản iPhone 196 trên máy thật; thông báo khiếu nại 8 giờ sáng chạy thật.
+
+**Còn mở, không chặn việc dùng:**
+1. Khoảng 180 kiện nhận từ 22 đến 30/12 chưa lên kệ vì chưa nhận ra mã hàng. Cần chủ shop chốt: áo in hoàn về để chung kệ với áo trơn hay để riêng.
+2. Khoảng 213 kiện khách đã hủy yêu cầu trả, có thể đánh dấu để danh sách gọn hơn.
+3. Sổ kho đầy đủ (nhập, xuất, kiểm kê) đã làm nhưng đang ẩn: máy tính ở Cài đặt > Hiện đầy đủ tính năng kho.
+4. Khóa các dịch vụ AI chưa đổi sau đợt gỡ mã độc 28/12/2026; nên đổi khi bàn giao.

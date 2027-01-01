@@ -51,6 +51,7 @@ const list = (v: unknown, name: string, max: number): Record<string, unknown>[] 
 /** Loại phiếu máy tính được gửi vào sổ chung. Hàng hoàn đi đường riêng (stock_returns) nên không có ở đây. */
 const POSTED = ["in", "out", "sold", "count", "damaged", "undo", "shelve", "shelfcount", "unshelve", "bagloc"];
 /** Phiếu hàng hoàn: hai bên đã trao đổi qua "returns". */
+/** Trùng nguyên văn với chỉ mục stock_docs_other (db.ts): khác chữ là câu hỏi 2 phút/lần của máy tính đọc lại cả sổ (01/01/2027: 2.653 lượt/lần). */
 const RETURN_KINDS = "'return','repaired','undo-return'";
 
 /** Kệ trước, rồi hàng chưa xếp, sau cùng tới bao. */
@@ -242,7 +243,7 @@ export class StockLedger {
       this.db.run("INSERT OR IGNORE INTO stock_docs(id, kind, at, note, who, extra) SELECT doc, MIN(kind), MIN(at), '', '', '{}' FROM stock_moves WHERE kind NOT IN ('sold','undo','return','repaired') GROUP BY doc ORDER BY MIN(id)");
       this.setMeta("stock_docs_filled", "1");
     }
-    return this.db.all<Row>(`SELECT seq, id, kind, at, note, who, extra FROM stock_docs WHERE seq > ? AND kind NOT IN (${RETURN_KINDS}) ORDER BY seq LIMIT 200`, since).map((d) => ({
+    return this.db.all<Row>(`SELECT seq, id, kind, at, note, who, extra FROM stock_docs INDEXED BY stock_docs_other WHERE seq > ? AND kind NOT IN (${RETURN_KINDS}) ORDER BY seq LIMIT 200`, since).map((d) => ({
       seq: Number(d.seq), id: d.id, kind: d.kind, at: Number(d.at), note: d.note, who: d.who, extra: JSON.parse(String(d.extra)),
       moves: this.db.all<Row>("SELECT sub, good, damaged, place, ref FROM stock_moves WHERE doc = ? ORDER BY id", d.id as string)
         .map((m) => ({ sub: m.sub, good: Number(m.good), damaged: Number(m.damaged), place: m.place, ref: m.ref })),

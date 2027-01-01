@@ -3,7 +3,8 @@ import { env, runInDurableObject, SELF } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Env } from "../src/index";
 import type { ShopDO } from "../src/shop";
-import { stage } from "../src/stock";
+import { Db } from "../src/db";
+import { stage, StockLedger } from "../src/stock";
 
 const E = env as unknown as Env;
 
@@ -36,6 +37,29 @@ beforeEach(async () => {
 });
 
 describe("sổ kho trên cloud", () => {
+  it("máy tính hỏi 2 phút/lần: không đọc lại mọi phiếu hàng hoàn, vẫn nhận đủ phiếu khác", async () => {
+    await catalog();
+    await call("GET", "/stock/decisions?since=0&docs=0", undefined, owner);   // lần đầu dựng bản gộp
+    const s = E.SHOP.get(E.SHOP.idFromName("main"));
+    await runInDurableObject(s, (_i: ShopDO, state: DurableObjectState) => {
+      for (let i = 0; i < 400; i++) state.storage.sql.exec("INSERT INTO stock_docs(id, kind, at, note, who, extra) VALUES (?, ?, 1, '', '', '{}')", "r" + i, ["return", "repaired", "undo-return"][i % 3]);
+    });
+    const ask = (docs: number) => runInDurableObject(s, (_i: ShopDO, state: DurableObjectState) => {
+      const db = new Db(state.storage.sql);
+      const page = new StockLedger(db).decisions(Date.now() + 1e9, docs) as { docs: { id: string }[] };
+      return { reads: db.rowsRead, ids: page.docs.map((d) => d.id) };
+    });
+    const idle = await ask(0);
+    expect(idle.ids).toEqual([]);
+    expect(idle.reads).toBeLessThan(30);
+    await runInDurableObject(s, (_i: ShopDO, state: DurableObjectState) => {
+      for (const id of ["p1", "p2"]) state.storage.sql.exec("INSERT INTO stock_docs(id, kind, at, note, who, extra) VALUES (?, 'count', 1, '', '', '{}')", id);
+    });
+    const more = await ask(0);
+    expect(more.ids).toEqual(["p1", "p2"]);
+    expect(more.reads).toBeLessThan(30);
+  });
+
   it("trạng thái đơn giống máy tính", () => {
     expect(["Chờ lấy hàng", "Đang giao", "Đã hủy", "Lạ lắm"].map(stage)).toEqual(["warehouse", "left", "cancelled", "unknown"]);
   });

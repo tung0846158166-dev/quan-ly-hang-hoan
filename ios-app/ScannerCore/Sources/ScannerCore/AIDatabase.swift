@@ -282,7 +282,7 @@ public final class AIDatabase {
         for p in [#"^THẤT THOÁT\s*(\|\s*|\(Trạng thái Salework\)\s*)"#, #"^Hủy bởi người mua\s+lí do là:\s*"#] {
             s = s.replacingOccurrences(of: p, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        if s.hasPrefix("Đơn đổi hàng Viettel") || s.hasPrefix("Đơn ngoài sàn") || s.contains("Viettel Post ·") { return "" }
+        if s.hasPrefix("Đơn đổi hàng Viettel") || s.hasPrefix("Đơn ngoài sàn") || s.contains("Viettel Post ·") || s.hasPrefix("Khách gửi trả thành nhiều kiện") { return "" }
         let k = ProductMetrics.removeTones(s)
         if k.hasPrefix("doi y") || k.contains("khong con nhu cau") || k == "khac / doi y" { return "Đổi ý" }
         if k.contains("mo ta") { return "Khác mô tả" }

@@ -110,7 +110,7 @@ final class AIDatabaseTests: XCTestCase {
 
     func testReasonsWithTheSameMeaningAreGrouped() {
         for (note, expected) in [("THẤT THOÁT | Đổi ý / Không còn nhu cầu", "Đổi ý"), ("Hàng không đúng mô tả", "Khác mô tả"), ("Giao gói hàng thất bại", "Giao thất bại"),
-                                 ("THẤT THOÁT (Trạng thái Salework)", ""), ("Đơn đổi hàng Viettel Post · Giao thành công · 25/12/2026", ""), ("Sai thông tin đơn", "Sai thông tin đơn")] {
+                                 ("THẤT THOÁT (Trạng thái Salework)", ""), ("Đơn đổi hàng Viettel Post · Giao thành công · 25/12/2026", ""), ("Khách gửi trả thành nhiều kiện, đây là kiện riêng", ""), ("Sai thông tin đơn", "Sai thông tin đơn")] {
             XCTAssertEqual(AIDatabase.reason(note), expected, note)
         }
     }

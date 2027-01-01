@@ -7,10 +7,10 @@ public struct PlannedNotice: Equatable {
     public var fire: Date
 }
 
-/// Lập kế hoạch thông báo cục bộ (iOS giới hạn 64 thông báo chờ nên chỉ lấy tối đa 50 đơn + 7 bản tóm tắt).
+/// Lập kế hoạch thông báo cục bộ (iOS giới hạn 64 thông báo chờ nên chỉ lấy tối đa 48 đơn + 7 bản tóm tắt + 7 bản nhắc khiếu nại).
 public enum NotificationPlanner {
     public static func plan(rows: [OrderRow], now: Date, calendar: Calendar = .current,
-                            maxOrders: Int = 50, summaryDays: Int = 7, summaryHour: Int = 8, summaryMinute: Int = 30) -> [PlannedNotice] {
+                            maxOrders: Int = 48, summaryDays: Int = 7, summaryHour: Int = 8, summaryMinute: Int = 30) -> [PlannedNotice] {
         var out: [PlannedNotice] = []
         let nowMs = Int(now.timeIntervalSince1970 * 1000)
 
@@ -42,6 +42,18 @@ public enum NotificationPlanner {
             if overdue + soon + cancelled == 0 { continue }
             out.append(PlannedNotice(id: "summary-\(i)", title: "Đơn hoàn cần xử lý",
                                      body: "\(overdue) đơn quá hạn, \(soon) đơn sắp đến hạn" + (cancelled > 0 ? ", \(cancelled) đơn hủy chưa quét về" : ""), fire: fire))
+        }
+        // 8 giờ sáng mỗi ngày: kiện TikTok khách trả chưa về đang khiếu nại được (chủ dự án duyệt 01/01/2027); đặt sẵn nên app đóng vẫn báo
+        for i in 0..<summaryDays {
+            guard let day = calendar.date(byAdding: .day, value: i, to: start),
+                  let fire = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: day), fire > now,
+                  let night = calendar.date(byAdding: .day, value: 1, to: day) else { continue }
+            let fireMs = Int(fire.timeIntervalSince1970 * 1000), nightMs = Int(night.timeIntervalSince1970 * 1000)
+            let open = rows.filter { ReturnProgress.isOpen($0, now: fireMs) }
+            if open.isEmpty { continue }
+            let today = open.filter { $0.ct < nightMs }.count
+            out.append(PlannedNotice(id: "claim-\(i)", title: "Khiếu nại TikTok",
+                                     body: "\(open.count) đơn chưa về, đang khiếu nại được" + (today > 0 ? ", \(today) đơn hết hạn HÔM NAY" : ""), fire: fire))
         }
         return out
     }

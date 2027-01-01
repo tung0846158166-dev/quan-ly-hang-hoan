@@ -117,6 +117,14 @@
                     <TextBlock Text="{Binding ComplaintBanner}" Foreground="#4C1D95" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" />
                 </Border>
 
+                <!-- Kiện TikTok khách trả đang ở bước nào, khiếu nại được tới lúc nào (chủ dự án duyệt 01/01/2027) -->
+                <Border Style="{StaticResource DetailSectionCardStyle}" Visibility="{Binding ProgressText, Converter={StaticResource StringNotEmptyToVis}}">
+                    <TextBlock x:Name="ProgressTextBlock" Text="{Binding ProgressText}" TextWrapping="Wrap" FontSize="13.5" FontWeight="SemiBold">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Foreground" Value="{DynamicResource InkPrimaryBrush}" />
+                            <Style.Triggers><DataTrigger Binding="{Binding ProgressUrgent}" Value="True"><Setter Property="Foreground" Value="{DynamicResource AlertRedTextBrush}" /></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                </Border>
+
                 <!-- Nội dung khiếu nại soạn sẵn (chủ dự án 31/12/2026): trước đây chỉ có nút chép ở bảng Khiếu nại -->
                 <Border Style="{StaticResource DetailSectionCardStyle}" Visibility="{Binding HasClaimText, Converter={StaticResource BoolToVis}}">
                     <StackPanel>

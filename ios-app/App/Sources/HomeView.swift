@@ -18,6 +18,7 @@ struct HomeView: View {
     // tính ở nền khi danh sách đơn đổi: trước đây duyệt cả nghìn đơn mỗi lần màn hình vẽ lại
     @State private var recentComplaints: [OrderRow] = []
     @State private var processingComplaints = 0
+    @State private var tiktokClaims = 0
     @State private var productStats = ProductStatsSummary()
     @State private var productDateRange: ProductDateRange = .all
     @State private var productFilteredRows: [OrderRow] = []
@@ -58,6 +59,8 @@ struct HomeView: View {
         guard !Task.isCancelled else { return }
         recentComplaints = complaints.0
         processingComplaints = complaints.1
+        let claimNow = Int(now.timeIntervalSince1970 * 1000)
+        tiktokClaims = rowsSnapshot.filter { ReturnProgress.isOpen($0, now: claimNow) }.count
         let result = await Task.detached(priority: .userInitiated) { () -> (DashboardSummary, ProductStatsSummary, [OrderRow], Bool) in
             let datesAvailable = ProductMetrics.hasAnyDate(rows: rowsSnapshot)
             let activeRange: ProductDateRange = datesAvailable ? selectedRange : .all
@@ -136,6 +139,25 @@ struct HomeView: View {
 
                     // Việc cần làm trước: đơn gấp ngay dưới số liệu chính.
                     urgentHeader.plainRow(top: 6)
+
+                    if tiktokClaims > 0 {
+                        Button {
+                            Haptics.tap()
+                            router.openOrders(filter: .needClaim)
+                        } label: {
+                            HStack(spacing: 10) {
+                                IconTile(systemName: "exclamationmark.bubble.fill", color: Theme.danger, size: 26, cornerRadius: 8)
+                                Text("\(tiktokClaims) đơn TikTok chưa về, cần khiếu nại")
+                                    .font(Theme.Typography.secondaryBold)
+                                    .foregroundColor(.primary)
+                                Spacer(minLength: 4)
+                                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                            }
+                            .card(padding: Theme.cardPadding, radius: Theme.cardRadius)
+                        }
+                        .buttonStyle(.plain)
+                        .plainRow(top: 2)
+                    }
 
                     if summary.urgentOrders.isEmpty {
                         urgentEmptyCard.plainRow(top: 2)

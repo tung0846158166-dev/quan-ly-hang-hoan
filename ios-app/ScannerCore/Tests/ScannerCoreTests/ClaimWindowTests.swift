@@ -22,7 +22,7 @@ final class ClaimWindowTests: XCTestCase {
     func testNeedsAndOrder() {
         let rows = [row("h90", hoursAgo: 90), row("h5", hoursAgo: 5), row("h40", hoursAgo: 40), row("h60", hoursAgo: 60),
                     row("kn", hoursAgo: 40, kn: "Đang xử lý"), row("done", hoursAgo: 40, pd: false), row("huy", hoursAgo: 40, k: "c"), row("ngoai", hoursAgo: 40, p: OffPlatform.name)]
-        XCTAssertEqual(ClaimWindow.sorted(rows.filter(ClaimWindow.needs), now: now).map { $0.cloudId }, ["h40", "h5", "h60", "h90"])
+        XCTAssertEqual(ClaimWindow.sorted(rows.filter { ClaimWindow.needs($0, now: now) }, now: now).map { $0.cloudId }, ["h40", "h5", "h60", "h90"])
     }
 
     func testDraftSameWordsAsPc() {

@@ -59,7 +59,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let rid = response.notification.request.content.userInfo["rowId"] as? String
-        Task { @MainActor in NotificationRouter.shared.handle(rowId: rid) }
+        let claim = response.notification.request.identifier.hasPrefix("claim-")   // nhắc khiếu nại 8 giờ sáng: mở thẳng danh sách Cần khiếu nại
+        Task { @MainActor in
+            if claim { NotificationRouter.shared.openOrders(filter: .needClaim) } else { NotificationRouter.shared.handle(rowId: rid) }
+        }
         completionHandler()
     }
 }

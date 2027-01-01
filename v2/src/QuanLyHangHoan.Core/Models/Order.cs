@@ -162,6 +162,18 @@ public sealed class Order
         }
     }
 
+    /// <summary>Đường đi + hạn khiếu nại của kiện TikTok khách trả (01/01/2027, cloud ghi).</summary>
+    public Alerts.ReturnProgress Progress
+    {
+        get
+        {
+            var src = ExtraJson ?? "";
+            if (!ReferenceEquals(src, _progressSrc)) { _progress = Alerts.ReturnProgress.Parse(src); _progressSrc = src; }
+            return _progress;
+        }
+    }
+    private string? _progressSrc; private Alerts.ReturnProgress _progress = Alerts.ReturnProgress.None;
+
     private string? _refundSrc; private string _refund = "";
 
     private string? _packSrc; private (string By, string At) _pack = ("", "");

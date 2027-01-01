@@ -659,6 +659,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
             "ShipDateParsed" => (a, b) => D(a.ShipDateParsed, b.ShipDateParsed),
             "ReturnDateParsed" => (a, b) => D(a.ReturnDateParsed, b.ReturnDateParsed),
             "ArrivedAtDate" => (a, b) => D(a.ArrivedAtDate, b.ArrivedAtDate),
+            "ClaimDue" => (a, b) => D(a.ClaimDue, b.ClaimDue),
             "RecvDate" => (a, b) => S(a.RecvDate, b.RecvDate),
             "Carrier" => (a, b) => S(a.Carrier, b.Carrier),
             "ItemsSummary" => (a, b) => S(a.ItemsSummary, b.ItemsSummary),
@@ -734,19 +735,20 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
     public bool IsStatusNeedClaim => StatusFilter == NeedClaimFilter;
     [ObservableProperty] private int _needClaimCount;
     /// <summary>Số đơn đã qua 24 giờ nhưng còn trong hạn 2 ngày (của cả bảng, cho việc cần làm ở Trang chủ).</summary>
-    public int ClaimSoonTotal => _allRows.Count(r => r.NeedsClaim && r.ClaimOpen && r.AlertLevel == AlertLevel.Red);
+    public int ClaimSoonTotal => _allRows.Count(r => r.NeedsClaim && r.ClaimOpen && !r.ClaimTikTokOpen && r.AlertLevel == AlertLevel.Red);
+    public int ClaimTikTokTotal => _allRows.Count(r => r.ClaimTikTokOpen);
     public bool IsStatusSuspectLost => StatusFilter == SuspectLostFilter;
     public bool IsStatusOldCancel => StatusFilter == OldCancelFilter;
     [ObservableProperty] private int _suspectLostCount;
     [ObservableProperty] private int _oldCancelCount;
     public bool ShowLongWaitStrip => IsStatusSuspectLost || IsStatusOldCancel || IsStatusNeedClaim;
     public string LongWaitText => IsStatusNeedClaim
-        ? $"Sàn cho {ClaimWindow.Length.TotalDays:0} ngày để khiếu nại kể từ lúc hàng về. {_filtered.Count(r => r.ClaimOpen):N0} đơn còn hạn (gấp nhất ở trên), {_filtered.Count(r => !r.ClaimOpen):N0} đơn đã hết hạn. Tìm trong kho trước; không thấy thì bấm Khiếu nại rồi chép nội dung gửi sàn."
+        ? $"Shopee cho {ClaimWindow.Length.TotalDays:0} ngày từ lúc hàng về; TikTok tính hạn riêng từng đơn theo lúc khách gửi hoặc sàn báo đã giao. {_filtered.Count(r => r.ClaimOpen):N0} đơn còn hạn (gấp nhất ở trên), {_filtered.Count(r => !r.ClaimOpen):N0} đơn đã hết hạn. Tìm trong kho trước; không thấy thì bấm Khiếu nại rồi chép nội dung gửi sàn."
         : IsStatusSuspectLost
         ? $"{_filtered.Count:N0} kiện hoàn sàn báo đã về trên {LongWait.SuspectLostDays} ngày hoặc đã hoàn tiền cho khách, mà kho chưa quét nhận{(_filtered.Count(r => r.Source.RefundedAt.Length > 0) is > 0 and var paid ? $" ({paid:N0} kiện đã hoàn tiền)" : "")}. Tìm lại trong kho; không thấy thì chọn đơn rồi bấm Khiếu nại, hoặc Xuất danh sách gửi đơn vị vận chuyển."
         : $"{_filtered.Count:N0} đơn hủy chờ quá {LongWait.OldCancelDays} ngày. Hàng của đơn hủy gần như luôn về trong {LongWait.OldCancelDays} ngày, nên các đơn này nhiều khả năng không có hàng về. Xem lại rồi chuyển sang Không cần nhận để danh sách chờ gọn lại.";
     private static bool IsCancelledRow(ReturnOrderRowViewModel row) => AlertThresholds.IsCancelledOrder(row.Source);
-    private static bool IsSuspectLost(ReturnOrderRowViewModel row) => LongWait.IsSuspectLost(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt, row.Source.RefundedAt.Length > 0);
+    private static bool IsSuspectLost(ReturnOrderRowViewModel row) => LongWait.IsSuspectLost(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt, row.Source.RefundedAt.Length > 0 || row.Source.Progress.ClaimReached(row.EvaluatedAt));
     // đơn đã đóng gói có danh sách riêng: hàng đã rời kệ nên không được gom vào nút "Chuyển tất cả sang Không cần nhận"
     private static bool IsOldCancel(ReturnOrderRowViewModel row) => row.Source.PackedBy.Length == 0 && LongWait.IsOldCancel(AlertThresholds.IsOrderPending(row.Status), IsCancelledRow(row), row.ArrivedAtDate, row.EvaluatedAt);
 
@@ -818,7 +820,13 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         return SortOptions.First(o => o.Key == key);
     }
 
-    private bool MatchesStage(ReturnOrderRowViewModel row) => Stage == StageAll || StageOf(row) == Stage;
+    private bool InStage(ReturnOrderRowViewModel row) => Stage == StageAll || StageOf(row) == Stage;
+    /// <summary>
+    /// 01/01/2027: "Cần khiếu nại" và "Nghi thất lạc" ở tab Chờ nhận gồm cả kiện sàn CHƯA báo về (khách gửi quá lâu, sàn đã hoàn tiền);
+    /// chính các kiện này cần khiếu nại nhất mà trước đây nằm khuất ở tab Đang về.
+    /// </summary>
+    private bool MatchesStage(ReturnOrderRowViewModel row) => InStage(row)
+        || Stage == StageWaiting && StageOf(row) == StageIncoming && (IsStatusNeedClaim && row.NeedsClaim || IsStatusSuspectLost && IsSuspectLost(row));
 
     /// <summary>Chặng của một đơn trong bảng (null = bảng không có đơn đó).</summary>
     public string? StageFor(string orderId, string track) => FindRow(_allRows, orderId, track) is { } r ? StageOf(r) : null;
@@ -1174,11 +1182,18 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
 
         foreach (var row in _allRows)
         {
-            if (!MatchesStage(row)) continue;
+            var here = InStage(row);
+            if (!here && !(Stage == StageWaiting && StageOf(row) == StageIncoming && (row.NeedsClaim || IsSuspectLost(row)))) continue;
             if (!MatchesPlatform(row)) continue;
             if (!MatchesOrderType(row)) continue;
             if (!MatchesAdvanced(row)) continue;
             if (kw.Length > 0 && !MatchesSearch(row, kw, kws)) continue;
+            if (!here)
+            {
+                if (row.NeedsClaim) needClaim++;
+                if (IsSuspectLost(row)) suspect++;
+                continue;
+            }
 
             if (row.Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase)
                 || row.Status.Equals("Đã nhận", StringComparison.OrdinalIgnoreCase))
@@ -1256,7 +1271,7 @@ public sealed partial class ReturnOrdersViewModel : ObservableObject, IPageVisib
         }
         else if (IsStatusNeedClaim)
         {
-            filtered.Sort((a, b) => { var r = ClaimWindow.Compare(a.ArrivedAtDate!.Value, b.ArrivedAtDate!.Value, a.EvaluatedAt); return r != 0 ? r : a.Stt.CompareTo(b.Stt); });
+            filtered.Sort((a, b) => { var r = ClaimWindow.CompareDue(a.ClaimDue ?? DateTime.MaxValue, b.ClaimDue ?? DateTime.MaxValue, a.EvaluatedAt); return r != 0 ? r : a.Stt.CompareTo(b.Stt); });
             sortKey = "claim";
         }
         switch (sortKey)

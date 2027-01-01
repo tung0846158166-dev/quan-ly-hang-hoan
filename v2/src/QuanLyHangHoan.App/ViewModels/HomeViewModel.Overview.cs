@@ -37,11 +37,12 @@ public sealed partial class HomeViewModel
     public IReadOnlyList<HomeTask> Tasks { get; private set; } = [];
     public bool HasNoTasks => Tasks.Count == 0;
 
-    public void SetFlow(int incoming, int waiting, int red, int yellow, int complaints, int defects, int watch, int claimSoon = 0)
+    public void SetFlow(int incoming, int waiting, int red, int yellow, int complaints, int defects, int watch, int claimSoon = 0, int claimTikTok = 0)
     {
         FlowIncoming = incoming; FlowWaiting = waiting; FlowRed = red; FlowYellow = yellow; FlowComplaints = complaints; FlowDefects = defects; FlowWatch = watch;
         Tasks = new HomeTask[]
         {
+            new(claimTikTok, "Đơn TikTok chưa về, cần khiếu nại", "Xem kiện", "returns_claim", "Red"),
             new(claimSoon, "Kiện sắp hết hạn khiếu nại (2 ngày)", "Xem kiện", "returns_claim", "Red"),
             new(red, "Nhận kiện hoàn quá 24 giờ", "Xem kiện", "returns_red", "Red"),
             new(yellow, "Kiện chờ từ 12 đến 24 giờ", "Xem kiện", "waiting", "Yellow"),

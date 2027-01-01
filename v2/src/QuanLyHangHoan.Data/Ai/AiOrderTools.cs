@@ -720,7 +720,7 @@ public sealed partial class AiOrderTools
             ["id"] = o.Id, ["orderId"] = o.OrderId, ["track"] = o.Track, ["returnTrack"] = o.ReturnTrack,
             ["platform"] = o.Platform, ["carrier"] = o.Carrier, ["status"] = o.Status, ["orderType"] = o.OrderType, ["platformStatus"] = o.PlatformStatus,
             ["value"] = (long)Math.Round(o.Price),
-            ["shipDate"] = o.ShipDate, ["returnDate"] = o.ReturnDate, ["arrivedAt"] = o.ReturnedAt, ["recvDate"] = o.RecvDate, ["deadline"] = arrived is { } due && o.Platform == "Shopee" && o.OrderType != "Đơn hủy" ? QuanLyHangHoan.Core.Alerts.ClaimWindow.DueAt(due).ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) : o.Deadline,
+            ["shipDate"] = o.ShipDate, ["returnDate"] = o.ReturnDate, ["arrivedAt"] = o.ReturnedAt, ["recvDate"] = o.RecvDate, ["deadline"] = o.Progress.ClaimTo is { } claimTo ? claimTo.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) : arrived is { } due && o.Platform == "Shopee" && o.OrderType != "Đơn hủy" ? QuanLyHangHoan.Core.Alerts.ClaimWindow.DueAt(due).ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) : o.Deadline,
             ["alert"] = LevelName(lv),
             ["note"] = MaskPhones(o.Note), ["userNote"] = MaskPhones(o.UserNote), ["watching"] = o.IsWatchlist, ["partialReturn"] = o.IsPartialReturn,
             ["items"] = items,

@@ -5,11 +5,12 @@ import Foundation
 public enum ClaimWindow {
     public static let lengthMs = 2 * 86_400_000
 
-    public static func due(_ r: OrderRow) -> Int { r.ar + lengthMs }
+    /// Kiện TikTok khách trả có hạn riêng theo quy định của sàn (01/01/2027, `ReturnProgress`); còn lại là 2 ngày từ lúc hàng về.
+    public static func due(_ r: OrderRow) -> Int { r.ct > 0 ? r.ct : r.ar + lengthMs }
 
-    /// Đơn "Cần khiếu nại": sàn báo hàng hoàn đã về, kho chưa quét nhận, chưa khiếu nại. Không gồm đơn hủy và đơn ngoài sàn.
-    public static func needs(_ r: OrderRow) -> Bool {
-        r.pd && r.k == "m" && !r.isCancelled && !r.isComplaint && r.ar > 0 && !OffPlatform.isOffPlatform(r)
+    /// Đơn "Cần khiếu nại": kho chưa quét nhận, chưa khiếu nại, sàn báo hàng hoàn đã về (hoặc kiện TikTok đã tới hạn khiếu nại). Không gồm đơn hủy và đơn ngoài sàn.
+    public static func needs(_ r: OrderRow, now: Int) -> Bool {
+        r.pd && r.k == "m" && !r.isCancelled && !r.isComplaint && !OffPlatform.isOffPlatform(r) && (r.ct > 0 ? ReturnProgress.claimReached(r, now: now) : r.ar > 0)
     }
 
     public static func isOpen(_ r: OrderRow, now: Int) -> Bool { now < due(r) }
@@ -20,7 +21,7 @@ public enum ClaimWindow {
         return left > 0 ? "Còn " + words(left) : "Hết hạn " + words(-left)
     }
 
-    private static func words(_ ms: Int) -> String {
+    static func words(_ ms: Int) -> String {
         let h = ms / 3_600_000
         if h == 0 { return "\(max(1, ms / 60_000)) phút" }
         let d = h / 24
@@ -33,7 +34,7 @@ public enum ClaimWindow {
         rows.sorted { a, b in
             let oa = isOpen(a, now: now), ob = isOpen(b, now: now)
             if oa != ob { return oa }
-            return oa ? a.ar < b.ar : a.ar > b.ar
+            return oa ? due(a) < due(b) : due(a) > due(b)
         }
     }
 }
@@ -46,7 +47,7 @@ public enum ComplaintDraft {
     public static let unspecified = "Có vấn đề"
 
     /// `problem` rỗng = kho chưa nhận được kiện.
-    public static func build(orderId: String, track: String, platform: String, products: String, problem: String, note: String, arrivedAt: String) -> String {
+    public static func build(orderId: String, track: String, platform: String, products: String, problem: String, note: String, arrivedAt: String, shippedAt: String = "") -> String {
         let trim = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
         let orderId = trim(orderId), track = trim(track), arrived = trim(arrivedAt), name = trim(platform)
         var products = trim(products), note = trim(note)
@@ -55,6 +56,7 @@ public enum ComplaintDraft {
         let head = orderId.isEmpty ? "Đơn mã hoàn \(track)" : "Đơn \(orderId)" + (track.isEmpty || track == orderId ? "" : " (mã hoàn \(track))")
         let what: String
         switch problem {
+        case "" where !trim(shippedAt).isEmpty: what = "khách đã gửi trả hàng lúc \(trim(shippedAt)) nhưng tới nay shop chưa nhận được kiện này"   // sàn CHƯA giao tới shop
         case "": what = "\(market) báo kiện hoàn đã về shop" + (arrived.isEmpty ? "" : " lúc " + arrived) + " nhưng shop chưa nhận được kiện này"
         case "Sai hàng": what = "kiện hoàn nguyên niêm phong bị tráo thành 1 sản phẩm khác"
         case "Thiếu hàng": what = "kiện hoàn bị thiếu hàng so với đơn"
@@ -102,7 +104,8 @@ public enum ComplaintDraft {
             [l.name, l.color, l.size, lines.count == 1 && r.q > 1 ? "x\(r.q)" : ""].filter { !$0.isEmpty }.joined(separator: " ")
         }.joined(separator: ", ")
         return build(orderId: r.o, track: r.c == r.o ? "" : r.c, platform: r.p, products: products, problem: kind, note: detail,
-                     arrivedAt: r.ar > 0 && !r.isCancelled ? stamp(r.ar) : "")
+                     arrivedAt: r.rs > 0 ? (r.cw == "delivered" ? stamp(r.cf) : "") : r.ar > 0 && !r.isCancelled ? stamp(r.ar) : "",
+                     shippedAt: r.rs > 0 && r.cw != "delivered" ? stamp(r.rs) : "")
     }
 
     private static func stamp(_ ms: Int) -> String {

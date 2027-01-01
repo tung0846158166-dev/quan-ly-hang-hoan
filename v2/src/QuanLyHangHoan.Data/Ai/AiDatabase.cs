@@ -29,7 +29,7 @@ public sealed class AiDatabase : IDisposable
     {
         "id", "ma_don", "ma_van_don", "ma_van_don_tra", "ma_khac", "san", "nhom", "loai", "trang_thai", "trang_thai_san", "van_chuyen", "ngay_hoan", "ve_shop", "ngay_nhan", "ngay_nap",
         "tien", "so_luong", "ly_do", "ghi_chu", "theo_doi", "canh_bao", "nghi_that_lac", "nen_khieu_nai", "han_khieu_nai", "khieu_nai", "khieu_nai_luc", "khieu_nai_xong",
-        "khieu_nai_ghi_chu", "hang_loi", "nguoi_dong_goi", "dong_goi_luc", "huy_sau_dong_goi", "san_hoan_tien_luc", "hoan_mot_phan", "luu_tru",
+        "khieu_nai_ghi_chu", "hang_loi", "nguoi_dong_goi", "dong_goi_luc", "huy_sau_dong_goi", "san_hoan_tien_luc", "hoan_mot_phan", "chap_nhan_tra_luc", "khach_gui_luc", "luu_tru",
     };
     private static readonly HashSet<string> Numeric = new() { "tien", "so_luong", "theo_doi", "nghi_that_lac", "nen_khieu_nai", "huy_sau_dong_goi", "hoan_mot_phan", "luu_tru" };
 
@@ -53,6 +53,8 @@ public sealed class AiDatabase : IDisposable
         Exec("CREATE INDEX mon_kien ON mon(kien_id); CREATE INDEX kien_id ON kien(id); PRAGMA query_only=ON");
     }
 
+    private static string Text(DateTime? t) => t?.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture) ?? "";
+
     private void Fill(IReadOnlyList<StoredOrder> orders, DateTime now, SqliteTransaction tx)
     {
         using var live = Insert("kien", Cols.Length, tx);
@@ -66,7 +68,7 @@ public sealed class AiDatabase : IDisposable
             var pending = PhoneSnapshot.IsPending(o);
             var arrived = PhoneSnapshot.ArrivedAt(o);
             var level = pending ? AlertPolicy.MainTable.Evaluate(arrived, received: false, now) : AlertLevel.None;
-            var claim = ClaimWindow.Needs(pending, cancelled, OffPlatform.Is(o), !string.IsNullOrEmpty(o.ComplaintStatus), arrived);
+            var claim = ClaimWindow.DueOf(pending, cancelled, OffPlatform.Is(o), !string.IsNullOrEmpty(o.ComplaintStatus), arrived, o.Progress, now);
             var track = string.IsNullOrEmpty(o.Track) ? o.ReturnTrack : o.Track;
             var others = new[] { o.ReturnTrack, o.AltTrack, o.ForwardTrack, o.ReturnOrderId }.Concat(o.TrackingCodes).Concat(o.ScanAliases)
                 .Where(c => !string.IsNullOrWhiteSpace(c) && c != track).Distinct();
@@ -77,10 +79,11 @@ public sealed class AiDatabase : IDisposable
                 Day(o.ReturnDate), arrived is { } at && !cancelled ? at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "", Day(o.RecvDate), Day(o.ImportedAt),
                 (long)o.Price, o.Items.Sum(i => Math.Max(1, i.Qty)), Reason(o.Note), AiOrderTools.MaskPhones(string.Join(" · ", new[] { o.Note, o.UserNote, o.WatchlistReason }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct())),
                 o.IsWatchlist, level switch { AlertLevel.Red => "đỏ", AlertLevel.Yellow => "vàng", _ => "" },
-                LongWait.IsSuspectLost(pending, cancelled, arrived, now, o.RefundedAt.Length > 0) && !OffPlatform.Is(o), claim,
-                claim ? ClaimWindow.DueAt(arrived!.Value).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "",
+                LongWait.IsSuspectLost(pending, cancelled, arrived, now, o.RefundedAt.Length > 0 || o.Progress.ClaimReached(now)) && !OffPlatform.Is(o), claim is not null,
+                claim?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "",
                 o.ComplaintStatus, Day(o.ComplaintAt), Day(o.ComplaintDoneAt), AiOrderTools.MaskPhones(o.ComplaintNote), o.Defect,
-                o.PackedBy, Day(o.PackedAt), cancelled && o.PackedBy.Length > 0, pending ? Day(o.RefundedAt) : "", partial && o.Items.Any(i => i.ReturnedQty < Math.Max(1, i.Qty)), s.IsArchived);
+                o.PackedBy, Day(o.PackedAt), cancelled && o.PackedBy.Length > 0, pending ? Day(o.RefundedAt.Length > 0 ? o.RefundedAt : Text(o.Progress.Refunded)) : "", partial && o.Items.Any(i => i.ReturnedQty < Math.Max(1, i.Qty)),
+                Day(Text(o.Progress.Accepted)), Day(Text(o.Progress.Shipped)), s.IsArchived);
             if (!s.IsDeleted)
             {
                 foreach (var c in new[] { o.Id, o.ReturnTrack, track, o.OrderId }) if (!string.IsNullOrWhiteSpace(c)) _byCode.TryAdd(c, o);

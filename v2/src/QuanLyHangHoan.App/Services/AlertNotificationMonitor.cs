@@ -118,6 +118,7 @@ public sealed class AlertNotificationMonitor : IDisposable
         }
 
         _trayService.SetRedAlertState(hasAnyRed);
+        if (notifyEnabled) NotifyClaims(orders, now);
 
         if (!notifyEnabled || (newYellowKeys.Count == 0 && newRedKeys.Count == 0))
         {
@@ -135,6 +136,20 @@ public sealed class AlertNotificationMonitor : IDisposable
             hasAnyRed,
             NotificationSent: true,
             Message: message);
+    }
+
+    /// <summary>Từ 8 giờ sáng, mỗi ngày MỘT thông báo gộp: kiện TikTok khách trả chưa về đang khiếu nại được (chủ dự án duyệt 01/01/2027).</summary>
+    private void NotifyClaims(IReadOnlyList<Order> orders, DateTime now)
+    {
+        var key = $"claim|{now:yyyy-MM-dd}";
+        if (now.Hour < 8 || _stateStore.HasNotified(key)) return;
+        var dues = orders.Where(o => o.Progress.ClaimTo is not null)
+            .Select(o => ClaimWindow.DueOf(AlertThresholds.IsOrderPending(o.Status), AlertThresholds.IsCancelledOrder(o), OffPlatform.Is(o), o.ComplaintStatus.Length > 0, null, o.Progress, now))
+            .Where(d => d > now).ToList();
+        if (dues.Count == 0) return;
+        var today = dues.Count(d => d < now.Date.AddDays(1));
+        _notificationService.ShowAlert("Khiếu nại TikTok", $"{dues.Count} đơn chưa về, đang khiếu nại được" + (today > 0 ? $", {today} đơn hết hạn HÔM NAY" : ""), hasRed: true);
+        _stateStore.MarkNotified([key]);
     }
 
     public async Task<AlertCheckResult> CheckNowAsync(CancellationToken cancellationToken = default)

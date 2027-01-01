@@ -392,6 +392,16 @@ struct DetailView: View {
             }
 
             // 31/12/2026: tiền đã trả khách mà kiện chưa về kho
+            // kiện TikTok khách trả đang ở bước nào, khiếu nại được tới lúc nào (chủ dự án duyệt 01/01/2027)
+            if case let way = ReturnProgress.describe(live, now: nowMs), !way.text.isEmpty {
+                Label(way.text, systemImage: way.urgent ? "exclamationmark.triangle.fill" : "clock.arrow.circlepath")
+                    .font(.footnote.bold())
+                    .foregroundColor(.white)
+                    .padding(way.urgent ? 8 : 0)
+                    .background(way.urgent ? Theme.danger : Color.clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if !live.rf.isEmpty && live.pd {
                 VStack(alignment: .leading, spacing: 2) {
                     Label("Sàn đã hoàn tiền cho khách", systemImage: "exclamationmark.triangle.fill")
@@ -1574,12 +1584,12 @@ struct DetailView: View {
             } else {
                 Text(engine.cloudActive ? "Chưa khiếu nại. Bấm \"Khiếu nại\" để bắt đầu (trạng thái Đang xử lý)." : "Khiếu nại cần kết nối cloud.")
                     .font(.footnote).foregroundStyle(.secondary)
-                if ClaimWindow.needs(live) {
-                    Text("Hạn khiếu nại (2 ngày từ lúc hàng về): \(ClaimWindow.leftText(live, now: nowMs))")
+                if ClaimWindow.needs(live, now: nowMs) {
+                    Text("Hạn khiếu nại\(live.ct > 0 ? "" : " (2 ngày từ lúc hàng về)"): \(ClaimWindow.leftText(live, now: nowMs))")
                         .font(.footnote.bold()).foregroundColor(ClaimWindow.isOpen(live, now: nowMs) ? Theme.danger : .secondary)
                 }
             }
-            if live.isComplaint || !live.df.isEmpty || ClaimWindow.needs(live) {
+            if live.isComplaint || !live.df.isEmpty || ClaimWindow.needs(live, now: nowMs) {
                 Text(ComplaintDraft.text(live)).font(.footnote).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 if engine.cloudActive {

@@ -295,7 +295,10 @@ public sealed partial class ComplaintsViewModel : ObservableObject, IPageVisibil
             var qty = partial ? i.ReturnedQty : Math.Max(1, i.Qty);
             return string.Join(" ", new[] { i.Product.Trim(), i.Color.Trim(), i.Size.Trim(), qty > 1 ? "x" + qty : "" }.Where(x => x.Length > 0));
         }));
-        return ComplaintDraft.Build(o.OrderId, o.ReturnTrack.Length > 0 ? o.ReturnTrack : o.Track, o.Platform, products, problem, note, AlertThresholds.ArrivedText(o));
+        var way = o.Progress;   // kiện TikTok khách trả: nói đúng sàn báo đã giao hay khách đã gửi mà chưa tới
+        string At(DateTime? t) => t?.ToString("dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        return ComplaintDraft.Build(o.OrderId, o.ReturnTrack.Length > 0 ? o.ReturnTrack : o.Track, o.Platform, products, problem, note,
+            way.Shipped is null ? AlertThresholds.ArrivedText(o) : way.Delivered ? At(way.ClaimFrom) : "", way.Shipped is not null && !way.Delivered ? At(way.Shipped) : "");
     }
 
     /// <summary>Thư mục chứa ảnh, video tải về; đổi được trong test.</summary>

@@ -155,7 +155,7 @@ struct OrdersView: View {
         case .notArrived: return r.k == "m" && r.pd && r.ar == 0
         case .arrivedPending: return r.k == "m" && r.pd && r.ar > 0
         case .suspectLost: return LongWait.isSuspectLost(r, now: now)
-        case .needClaim: return ClaimWindow.needs(r)
+        case .needClaim: return ClaimWindow.needs(r, now: now)
         case .received: return r.rv && r.k == "m"
         case .cancelled: return r.isCancelled
         case .pre: return r.pre
@@ -202,7 +202,7 @@ struct OrdersView: View {
             if isMain && r.pd && r.ar == 0 { counts[.notArrived, default: 0] += 1 }
             if isMain && r.pd && r.ar > 0 { counts[.arrivedPending, default: 0] += 1 }
             if LongWait.isSuspectLost(r, now: now) { counts[.suspectLost, default: 0] += 1 }
-            if ClaimWindow.needs(r) { counts[.needClaim, default: 0] += 1 }
+            if ClaimWindow.needs(r, now: now) { counts[.needClaim, default: 0] += 1 }
             if r.pre { counts[.pre, default: 0] += 1 }
             if belongs(r, filter, now: now) { shown.append(r) }
         }
@@ -797,7 +797,7 @@ struct OrdersView: View {
                     Image(systemName: "star.fill").font(.system(size: 12)).foregroundColor(Theme.warning)
                 }
                 Spacer(minLength: 4)
-                if filter == .needClaim && r.ar > 0 {
+                if filter == .needClaim {
                     Text(ClaimWindow.leftText(r, now: now))
                         .font(.subheadline.weight(.bold))
                         .foregroundColor(ClaimWindow.isOpen(r, now: now) ? Theme.danger : .secondary)

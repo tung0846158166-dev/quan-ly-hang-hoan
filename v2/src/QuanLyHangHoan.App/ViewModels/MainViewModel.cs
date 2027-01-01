@@ -1659,7 +1659,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _returnsNavItem.Badge = ReturnsVm.WaitingTotal > 0 ? ReturnsVm.WaitingTotal.ToString("N0") : "";
         ReturnsHub.RefreshCounts();
         HomeVm.SetFlow(ReturnsVm.IncomingTotal, ReturnsVm.WaitingTotal, ReturnsVm.RedTotal, ReturnsVm.YellowTotal,
-            ComplaintsVm.ProcessingCount, DefectsVm.TotalCount, WatchlistVm.ActiveWatchlistCount, ReturnsVm.ClaimSoonTotal);
+            ComplaintsVm.ProcessingCount, DefectsVm.TotalCount, WatchlistVm.ActiveWatchlistCount, ReturnsVm.ClaimSoonTotal, ReturnsVm.ClaimTikTokTotal);
 
         SidebarPendingCount = ReturnsVm.IncomingTotal + ReturnsVm.WaitingTotal;
         SidebarRedCount = ReturnsVm.RedTotal;

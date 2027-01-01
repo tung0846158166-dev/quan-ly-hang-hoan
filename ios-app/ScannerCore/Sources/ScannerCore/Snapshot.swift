@@ -44,6 +44,14 @@ public struct OrderRow: Codable, Identifiable, Equatable, Hashable {
 
     public var rf: String = ""      // sàn đã hoàn tiền cho khách lúc này mà kho chưa nhận (31/12/2026, cloud đối chiếu mỗi tối); rỗng = không
 
+    // đường đi của kiện TikTok khách trả (01/01/2027, cloud ghi), ms epoch; 0 = chưa có
+    public var ra: Int = 0          // lúc sàn chấp nhận trả
+    public var rs: Int = 0          // lúc khách gửi
+    public var rr: Int = 0          // lúc hoàn tiền cho khách
+    public var cf: Int = 0          // khiếu nại được từ
+    public var ct: Int = 0          // tới
+    public var cw: String = ""      // "delivered" = sàn báo đã giao; "late" = quá lâu chưa giao
+
     /// Đơn nằm trong Bảng Hàng Hoàn Về (khách yêu cầu hoàn, kiện đã "Đã đồng ý").
     public var inReturnWatch: Bool { k == "m" && rw > 0 }
     public var isComplaint: Bool { !kn.isEmpty }
@@ -190,7 +198,7 @@ private extension KeyedDecodingContainer {
     }
 }
 
-private enum RowKeys: String, CodingKey { case k, c, o, p, n, co, sz, q, rd, due, st, ty, pre, pd, rv, wl, wr, nt, lv, rcd, ci, ps, x, rw, rws, ar, rn, pr, cr, kn, kna, knn, knd, df, dfa, ri, sb, rf }
+private enum RowKeys: String, CodingKey { case k, c, o, p, n, co, sz, q, rd, due, st, ty, pre, pd, rv, wl, wr, nt, lv, rcd, ci, ps, x, rw, rws, ar, rn, pr, cr, kn, kna, knn, knd, df, dfa, ri, sb, rf, ra, rs, rr, cf, ct, cw }
 private enum PayloadKeys: String, CodingKey { case time, count, rows, stats, sid }
 
 extension OrderRow {
@@ -206,6 +214,7 @@ extension OrderRow {
                   pr: c.flexInt(.pr), cr: c.flexString(.cr))
         kn = c.flexString(.kn); kna = c.flexString(.kna); knn = c.flexString(.knn); knd = c.flexString(.knd)
         df = c.flexString(.df); dfa = c.flexString(.dfa); ri = c.flexString(.ri); sb = c.flexString(.sb); rf = c.flexString(.rf)
+        ra = c.flexInt(.ra); rs = c.flexInt(.rs); rr = c.flexInt(.rr); cf = c.flexInt(.cf); ct = c.flexInt(.ct); cw = c.flexString(.cw)
     }
 }
 

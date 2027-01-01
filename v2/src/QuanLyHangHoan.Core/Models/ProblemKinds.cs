@@ -18,13 +18,15 @@ public static class ComplaintDraft
     public const string Unspecified = "Có vấn đề";
 
     /// <param name="problem">Loại lỗi; rỗng = kho chưa nhận được kiện.</param>
-    public static string Build(string orderId, string track, string platform, string products, string problem, string note, string arrivedAt)
+    /// <param name="shippedAt">Lúc khách gửi trả; có thì hiểu là sàn CHƯA giao tới shop (không được viết "sàn báo đã về").</param>
+    public static string Build(string orderId, string track, string platform, string products, string problem, string note, string arrivedAt, string shippedAt = "")
     {
         orderId = orderId.Trim(); track = track.Trim(); products = products.Trim(); note = note.Trim().TrimEnd('.');
         var market = platform.Trim() is "" or OffPlatform.Name ? "bên vận chuyển" : platform.Trim();
         var head = orderId.Length == 0 ? $"Đơn mã hoàn {track}" : $"Đơn {orderId}" + (track.Length > 0 && track != orderId ? $" (mã hoàn {track})" : "");
         var what = problem switch
         {
+            "" when shippedAt.Trim().Length > 0 => $"khách đã gửi trả hàng lúc {shippedAt.Trim()} nhưng tới nay shop chưa nhận được kiện này",
             "" => $"{market} báo kiện hoàn đã về shop{(arrivedAt.Trim().Length > 0 ? " lúc " + arrivedAt.Trim() : "")} nhưng shop chưa nhận được kiện này",
             ProblemKinds.Wrong => "kiện hoàn nguyên niêm phong bị tráo thành 1 sản phẩm khác",
             ProblemKinds.Missing => "kiện hoàn bị thiếu hàng so với đơn",

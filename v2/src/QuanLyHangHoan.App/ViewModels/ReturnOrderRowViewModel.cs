@@ -26,7 +26,7 @@ public sealed class ReturnOrderRowViewModel
         A(o.Id); A(o.OrderId); A(o.ReturnOrderId); A(o.Track); A(o.ReturnTrack); A(o.AltTrack); A(o.ForwardTrack); A(string.Join(",", o.TrackingCodes));
         A(o.Platform); A(o.OrderType); A(o.PlatformStatus); A(o.PreOrder); A(o.Status); A(o.Carrier); A(o.ShipDate); A(o.ReturnDate); A(o.RecvDate);
         A(o.ReturnedAt); A(o.Deadline); A(o.Price.ToString(CultureInfo.InvariantCulture)); A(o.Note); A(o.BuyerNote); A(o.UserNote); A(o.ImportWeek);
-        A(o.ImportedAt); A(o.IsWatchlist ? "1" : "0"); A(o.WatchlistReason); A(o.ComplaintStatus); A(o.ComplaintAt); A(o.ComplaintNote); A(o.IsPartialReturn ? "1" : "0"); A(o.PhotoId); A(o.Defect); A(o.PackedText); A(o.RefundedAt);
+        A(o.ImportedAt); A(o.IsWatchlist ? "1" : "0"); A(o.WatchlistReason); A(o.ComplaintStatus); A(o.ComplaintAt); A(o.ComplaintNote); A(o.IsPartialReturn ? "1" : "0"); A(o.PhotoId); A(o.Defect); A(o.PackedText); A(o.RefundedAt); A(o.Progress.ToString());
         if (o.Siblings.Count > 0) { A(ItemDisplay.Chip(o)); foreach (var l in ItemDisplay.Build(o)) A(l.Tag); }   // kiện kia vừa nhận: dòng này phải dựng lại
         foreach (var i in o.Items) { A(i.Product); A(i.Color); A(i.Size); A(i.Qty.ToString(CultureInfo.InvariantCulture)); A(i.ReturnedQty.ToString(CultureInfo.InvariantCulture)); A(i.Sku); }
         return sb.ToString();
@@ -174,9 +174,12 @@ public sealed class ReturnOrderRowViewModel
         : AlertThresholds.IsOrderPending(Status) ? "Chưa về" : Status.Equals(ReceiveStatus.Received, StringComparison.OrdinalIgnoreCase) ? "Đã nhận" : Status;
 
     /// <summary>Cột "Hạn khiếu nại" của danh sách Cần khiếu nại: còn bao lâu trong 2 ngày kể từ lúc hàng về.</summary>
-    public string ClaimText => ArrivedAtDate is { } a ? Core.Alerts.ClaimWindow.LeftText(a, EvaluatedAt) : "";
-    public bool ClaimOpen => ArrivedAtDate is { } a && Core.Alerts.ClaimWindow.IsOpen(a, EvaluatedAt);
-    public bool NeedsClaim => Core.Alerts.ClaimWindow.Needs(AlertThresholds.IsOrderPending(Status), AlertThresholds.IsCancelledOrder(Source), OffPlatform.Is(Source), Source.ComplaintStatus.Length > 0, ArrivedAtDate);
+    public DateTime? ClaimDue => Core.Alerts.ClaimWindow.DueOf(AlertThresholds.IsOrderPending(Status), AlertThresholds.IsCancelledOrder(Source), OffPlatform.Is(Source), Source.ComplaintStatus.Length > 0, ArrivedAtDate, Source.Progress, EvaluatedAt);
+    public string ClaimText => ClaimDue is { } due ? Core.Alerts.ClaimWindow.LeftUntil(due, EvaluatedAt) : "";
+    public bool ClaimOpen => ClaimDue is { } due && EvaluatedAt < due;
+    public bool NeedsClaim => ClaimDue is not null;
+    /// <summary>Kiện TikTok khách trả chưa về kho, đang trong hạn khiếu nại (01/01/2027).</summary>
+    public bool ClaimTikTokOpen => ClaimOpen && Source.Progress.ClaimTo is not null;
 
     private static string WaitWords(TimeSpan t) =>
         t.TotalDays >= 1 ? (t.Hours == 0 ? $"{(int)t.TotalDays} ngày" : $"{(int)t.TotalDays} ngày {t.Hours} giờ")

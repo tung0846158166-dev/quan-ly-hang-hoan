@@ -14,15 +14,19 @@ public sealed partial class OrderDetailViewModel
     public bool HasClaimText => ClaimText.Length > 0;
     /// <summary>"Hạn khiếu nại: Còn 9 giờ"; rỗng khi đã khiếu nại hoặc chưa rõ giờ hàng về.</summary>
     public string ClaimLeftText { get; private set; } = "";
+    /// <summary>Kiện TikTok khách trả đang ở bước nào (01/01/2027); rỗng thì ẩn.</summary>
+    public string ProgressText { get; private set; } = "";
+    public bool ProgressUrgent { get; private set; }
     [ObservableProperty] private string _claimResultText = "";
 
     private void InitClaim(DateTime now)
     {
         var arrived = AlertThresholds.AlertAnchor(_order);
-        var needs = ClaimWindow.Needs(AlertThresholds.IsOrderPending(_order.Status), AlertThresholds.IsCancelledOrder(_order),
-            OffPlatform.Is(_order), _order.ComplaintStatus.Length > 0, arrived);
-        if (needs) ClaimLeftText = "Hạn khiếu nại (2 ngày từ lúc hàng về): " + ClaimWindow.LeftText(arrived!.Value, now);
-        if (needs || _order.ComplaintStatus.Length > 0 || _order.Defect.Length > 0) ClaimText = ComplaintsViewModel.DraftText(_order);
+        var pending = AlertThresholds.IsOrderPending(_order.Status);
+        var due = ClaimWindow.DueOf(pending, AlertThresholds.IsCancelledOrder(_order), OffPlatform.Is(_order), _order.ComplaintStatus.Length > 0, arrived, _order.Progress, now);
+        if (due is { } until) ClaimLeftText = (_order.Progress.ClaimTo is null ? "Hạn khiếu nại (2 ngày từ lúc hàng về): " : "Hạn khiếu nại: ") + ClaimWindow.LeftUntil(until, now);
+        (ProgressText, ProgressUrgent) = _order.Progress.Describe(pending, AlertThresholds.TryParseVietnamDateTime(_order.RecvDate), _order.ComplaintStatus.Length > 0, now);
+        if (due is not null || _order.ComplaintStatus.Length > 0 || _order.Defect.Length > 0) ClaimText = ComplaintsViewModel.DraftText(_order);
     }
 
     [RelayCommand]

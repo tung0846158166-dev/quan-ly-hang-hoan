@@ -127,6 +127,10 @@ public enum CloudRowMapper {
         if !p.complaintStatus.isEmpty { row.kn = p.complaintStatus; row.kna = p.complaintAt; row.knn = p.complaintNote.count <= 600 ? p.complaintNote : String(p.complaintNote.suffix(600)); row.knd = p.complaintDoneAt }
         row.df = p.extra["defect"] ?? ""; row.dfa = p.extra["defectAt"] ?? ""   // hàng bẩn / rách (08/12/2026)
         row.rf = p.extra["refundedAt"] ?? ""
+        if p.extra["rtAccepted"] != nil || p.extra["rtShipped"] != nil {   // kiện TikTok khách trả (01/01/2027)
+            func at(_ key: String) -> Int { OrderStats.parseDate(p.extra[key] ?? "", calendar: calendar).map { ms($0) } ?? 0 }
+            row.ra = at("rtAccepted"); row.rs = at("rtShipped"); row.rr = at("rtRefunded"); row.cf = at("claimFrom"); row.ct = at("claimTo"); row.cw = p.extra["claimWhy"] ?? ""
+        }
         if k == "c" { row.ci = p.id }
         row.pid = p.id
         return row

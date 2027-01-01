@@ -15,7 +15,7 @@ public final class AIDatabase {
     private static let cols = [
         "id", "ma_don", "ma_van_don", "ma_van_don_tra", "ma_khac", "san", "nhom", "loai", "trang_thai", "trang_thai_san", "van_chuyen", "ngay_hoan", "ve_shop", "ngay_nhan", "ngay_nap",
         "tien", "so_luong", "ly_do", "ghi_chu", "theo_doi", "canh_bao", "nghi_that_lac", "nen_khieu_nai", "han_khieu_nai", "khieu_nai", "khieu_nai_luc", "khieu_nai_xong",
-        "khieu_nai_ghi_chu", "hang_loi", "nguoi_dong_goi", "dong_goi_luc", "huy_sau_dong_goi", "san_hoan_tien_luc", "hoan_mot_phan", "luu_tru",
+        "khieu_nai_ghi_chu", "hang_loi", "nguoi_dong_goi", "dong_goi_luc", "huy_sau_dong_goi", "san_hoan_tien_luc", "hoan_mot_phan", "chap_nhan_tra_luc", "khach_gui_luc", "luu_tru",
     ]
     private static let numeric: Set<String> = ["tien", "so_luong", "theo_doi", "nghi_that_lac", "nen_khieu_nai", "huy_sau_dong_goi", "hoan_mot_phan", "luu_tru"]
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
@@ -94,7 +94,7 @@ public final class AIDatabase {
         let arrived = CloudRowMapper.arrivedAt(p, calendar: calendar)
         let wait = pending ? arrived.map { now.timeIntervalSince($0) / 3600 } ?? 0 : 0
         let row = CloudRowMapper.row(p, now: now, calendar: calendar)
-        let claim = row.map { ClaimWindow.needs($0) } ?? false
+        let claim = row.map { ClaimWindow.needs($0, now: nowMs) } ?? false
         let track = p.track.isEmpty ? p.returnTrack : p.track
         var seen: Set<String> = [track]
         let others = ([p.returnTrack, p.altTrack, p.forwardTrack, p.returnOrderId] + p.trackingCodes + p.scanAliases)
@@ -109,9 +109,9 @@ public final class AIDatabase {
         v += [.int(Int(p.price)), .int(p.items.reduce(0) { $0 + max(1, $1.qty) }), .text(Self.reason(p.note)), .text(AIOrderTools.maskPhones(notes.joined(separator: " · ")))]
         v += [flag(p.isWatchlist), .text(wait >= 24 ? "đỏ" : wait >= 12 ? "vàng" : "")]
         v += [flag(row.map { LongWait.isSuspectLost($0, now: nowMs) && !OffPlatform.isOffPlatform($0) } ?? false), flag(claim)]
-        v += [.text(claim ? stamp(arrived?.addingTimeInterval(Double(ClaimWindow.lengthMs) / 1000)) : ""), .text(p.complaintStatus), .text(day(p.complaintAt)), .text(day(p.complaintDoneAt))]
+        v += [.text(claim ? stamp(row.map { Date(timeIntervalSince1970: Double(ClaimWindow.due($0)) / 1000) }) : ""), .text(p.complaintStatus), .text(day(p.complaintAt)), .text(day(p.complaintDoneAt))]
         v += [.text(AIOrderTools.maskPhones(p.complaintNote)), .text(p.extra["defect"] ?? ""), .text(p.packedBy), .text(day(p.packedAt)), flag(cancelled && !p.packedBy.isEmpty)]
-        v += [.text(pending ? day(p.extra["refundedAt"] ?? "") : ""), flag(partial), flag(p.isArchived)]
+        v += [.text(pending ? day(p.extra["refundedAt"] ?? p.extra["rtRefunded"] ?? "") : ""), flag(partial), .text(day(p.extra["rtAccepted"] ?? "")), .text(day(p.extra["rtShipped"] ?? "")), flag(p.isArchived)]
         return v
     }
 

@@ -29,11 +29,14 @@ public final class AIOrderTools {
     private let statusProvider: (() -> [String: Any])?
     private let scanHistory: (() -> [[String: Any]])?
     private let stockProvider: (() -> [CloudStockSku])?
+    private let parcels: (() -> [CloudParcel])?
+    private var sqlDB: AIDatabase?
 
     public init(rows: @escaping () -> [OrderRow], now: @escaping () -> Date = { Date() }, calendar: Calendar = .current,
                 statusProvider: (() -> [String: Any])? = nil, scanHistory: (() -> [[String: Any]])? = nil,
-                stockProvider: (() -> [CloudStockSku])? = nil) {
+                stockProvider: (() -> [CloudStockSku])? = nil, parcels: (() -> [CloudParcel])? = nil) {
         self.rows = rows
+        self.parcels = parcels
         self.stockProvider = stockProvider
         self.statusProvider = statusProvider
         self.scanHistory = scanHistory
@@ -44,7 +47,26 @@ public final class AIOrderTools {
     public func row(forId id: String) -> OrderRow? { seen[id] }
 
     /// Thả bộ nhớ đệm sau mỗi câu hỏi.
-    public func releaseCache() { cache = nil }
+    public func releaseCache() { cache = nil; sqlDB = nil }
+
+    /// Công cụ tra cứu chính (01/01/2027): một câu SELECT trên bản sao chỉ đọc `AIDatabase`, giống máy tính.
+    private func runSQL(_ args: [String: Any]) -> AIToolResult {
+        if sqlDB == nil, let p = parcels?() { sqlDB = AIDatabase(parcels: p, scans: scanHistory?() ?? [], now: now(), calendar: calendar) }
+        guard let db = sqlDB else { return Self.error("Điện thoại chưa có dữ liệu đơn từ cloud.") }
+        let r = db.query(args["sql"] as? String)
+        var refs: [AIOrderRef] = []
+        if !r.ids.isEmpty {
+            let want = Set(r.ids)
+            var byId: [String: OrderRow] = [:]
+            for row in load() where want.contains(row.cloudId) { byId[row.cloudId] = row }
+            for id in r.ids {
+                guard let row = byId[id] else { continue }
+                seen[row.id] = row
+                refs.append(AIOrderRef(id: row.id, orderCode: row.o, track: row.c, status: Self.statusText(row)))
+            }
+        }
+        return AIToolResult(json: r.json, refs: refs)
+    }
 
     private func load() -> [OrderRow] {
         if let c = cache { return c }
@@ -98,6 +120,7 @@ public final class AIOrderTools {
     }
 
     private static let shortDescriptions: [String: String] = [
+        "tra_cuu": "Chạy MỘT câu SELECT SQLite trên dữ liệu đơn (bảng kien, mon, nhat_ky, da_xoa). Dùng cho mọi số liệu và danh sách.",
         "overview": "Tổng quan: đơn đang chờ + tiền, cảnh báo vàng/đỏ, nhận hôm nay/hôm qua, đang theo dõi.",
         "count_orders": "Đếm kiện + tổng tiền + số lượng theo bộ lọc. 'Đơn về hôm nay' = status Đã nhận, date_field recv, from=to=today.",
         "aggregate": "Gom nhóm: số kiện/tiền/số lượng theo sàn, vận chuyển, sản phẩm, ngày, tuần, tháng, cảnh báo... Cho 'tổng tiền', 'nhiều nhất', 'theo ...'.",
@@ -149,23 +172,12 @@ public final class AIOrderTools {
         guard let data = definitionsJSON.data(using: .utf8),
               let all = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return "[]" }
         let q = fold(question)
-        var want: Set<String> = ["count_orders", "aggregate", "list_orders"]
-        func has(_ keys: [String]) -> Bool { keys.contains { q.contains($0) } }
-        let codeLike = question.range(of: #"\b(?=[A-Za-z0-9-]*\d)(?=[A-Za-z0-9-]*[A-Za-z])[A-Za-z0-9-]{6,}\b|\b\d{6,}\b"#, options: .regularExpression) != nil
-        if codeLike || has(["tim ", "chi tiet", "van don", "ma don", "ma van", "don nao", "tracking"]) { want.formUnion(["find_order", "order_detail", "search_orders"]) }
-        if has(["tinh hinh", "tong quan", "can xu ly", "co gi", "hom nay co"]) { want.insert("overview") }
-        if has(["san pham", "mau ", "size", "sku", "ao ", "quan "]) { want.insert("product_stats") }
-        if has(["so voi", "so sanh", "tang ", "giam ", "hom qua", "tuan truoc", "thang truoc", "tuan nay", "thang nay", "hon kem"]) { want.insert("compare_periods") }
-        if has(["bao lau", "thoi gian xu ly", "nhanh", "cham", "trung binh", "xu ly"]) { want.insert("turnaround_stats") }
-        if has(["nhieu kien", "kien a", "kien b", "thieu kien", "tach kien", "nhom don"]) { want.insert("order_groups") }
-        if has(["hoan ve", "chang", "dang ve", "da dong y", "ve shop"]) { want.insert("return_watch") }
-        if has(["loi du lieu", "thieu", "sai ", "kiem tra du lieu", "chat luong"]) { want.insert("data_health") }
-        if has(["trung"]) { want.insert("duplicates") }
-        if has(["lich su quet", "da quet", "luot quet", "quet nhieu", "lich su"]) { want.insert("scan_history") }
-        if has(["kho", "het hang", "sap het", "can lay", "can nhat", "hang hong", "so ke", "ke so", "ton "]) { want.insert("stock_status") }
-        if has(["ket noi", "sao luu", "backup", "thong bao", "may tinh", "trang thai he thong"]) { want.insert("system_status") }
-        if has(["lam sao", "o dau", "huong dan", "cach ", "tinh nang", "cai dat", "dung app", "man hinh", "tab ", "nut ", "la gi", "y nghia", "bam vao"]) { want.insert("app_guide") }
-        if want.count == 3 { want.insert("find_order") }   // tổng quan đã có sẵn trong số liệu hiện tại của lời nhắc hệ thống
+        // 01/01/2027: tra_cuu (tự viết câu tra cứu) thay cho hơn chục công cụ đếm/gom/lọc cố định nên câu nào cũng tính được; app_guide luôn có để hỏi cách dùng
+        var want: Set<String> = ["tra_cuu", "app_guide"]
+        func has(_ pattern: String) -> Bool { q.range(of: #"\b("# + pattern + #")\b"#, options: .regularExpression) != nil }
+        if has("lich su quet|da quet|luot quet") { want.insert("scan_history") }
+        if has("kho|ton kho|ton|ke|het hang|sap het|can lay|can nhat|nhat hang|hang hong|hang e|bo sung|nhap them") { want.insert("stock_status") }
+        if has("ket noi|sao luu|backup|thong bao|may tinh|trang thai he thong|dong bo") { want.insert("system_status") }
         let picked = all.filter { want.contains((($0["function"] as? [String: Any])?["name"] as? String) ?? "") }
         guard JSONSerialization.isValidJSONObject(picked),
               let out = try? JSONSerialization.data(withJSONObject: picked, options: [.withoutEscapingSlashes]),
@@ -202,7 +214,8 @@ public final class AIOrderTools {
                  ["code": prop("string", "Mã đơn hoặc mã vận đơn (khớp một phần)."), "id": prop("string", "Mã nội bộ của đơn (từ list_orders/find_order).")]),
             tool("product_stats", "Thống kê sản phẩm: số lượng và số đơn theo từng sản phẩm, giảm dần (tối đa 20). Dùng cho 'sản phẩm nào ... nhiều nhất'.", filterProps(withProduct: false)),
         ]
-        let tools: [[String: Any]] = compact(baseTools + extraTools() + extra2Tools())
+        let tools: [[String: Any]] = compact(baseTools + extraTools() + extra2Tools()
+            + [tool("tra_cuu", "", ["sql": prop("string", "câu SELECT")], required: ["sql"])])
         guard JSONSerialization.isValidJSONObject(tools),
               let data = try? JSONSerialization.data(withJSONObject: tools, options: [.withoutEscapingSlashes]),
               let s = String(data: data, encoding: .utf8) else { return "[]" }
@@ -223,6 +236,7 @@ public final class AIOrderTools {
             args = obj
         }
         switch name {
+        case "tra_cuu": return runSQL(args)
         case "overview": return overview()
         case "compare_periods": return comparePeriods(args)
         case "search_orders": return searchOrders(args)
@@ -1109,44 +1123,27 @@ public final class AIOrderTools {
         return AIToolResult(json: Self.json(res))
     }
 
-    private static let guide: [(key: String, title: String, text: String)] = [
-        ("tong_quan", "App làm gì",
-         "App iPhone quét hàng hoàn, dùng cùng phần mềm trên máy tính qua mã phòng. Có 5 tab: Tổng quan, Quét, Đơn, Lịch sử, Cài đặt. Nút ✨ ở góc phải dưới mọi màn hình mở cửa sổ hỏi đáp AI. Mỗi kiện hoàn là một dòng riêng (kiện A/B/C của cùng một mã đơn không lẫn nhau)."),
-        ("quet", "Quét nhận hàng",
-         "Tab Quét dùng camera quét mã vạch hoặc QR của mã vận đơn. Quét xong app gửi cho máy tính; máy tính xác nhận sau khi đã lưu bền. Mất mạng thì lượt quét xếp hàng và tự gửi lại. Mã mơ hồ (nhiều ứng viên) báo cần kiểm tra thay vì tự đoán."),
-        ("anh", "Ảnh lúc quét",
-         "Ảnh chụp lúc quét lưu ngay trên điện thoại trong chi tiết đơn (tối đa 5 ảnh mỗi kiện), không gửi sang máy tính. Chỉ giữ ảnh khi lượt quét được xác nhận đúng một kiện; quét sai, không tìm thấy hoặc mã mơ hồ thì ảnh bị bỏ. Chạm ảnh để xem toàn màn hình, phóng to bằng hai ngón hoặc chạm đúp. Cài đặt có dung lượng ảnh đã lưu và nút dọn ảnh đơn cũ."),
-        ("dong_bo", "Đồng bộ với máy tính",
-         "Cài đặt: nhập mã phòng lấy từ phần mềm máy tính. Có ô 'Máy chủ MQTT riêng' (cùng địa chỉ với máy tính). Nút 'Cập nhật danh sách từ PC' xin máy tính gửi lại danh sách ngay; 'Đối chiếu số đơn với PC' kiểm tra số đơn hai bên có khớp không. Danh sách đơn trên điện thoại là bản nhận từ máy tính ở lần đồng bộ gần nhất."),
-        ("thong_bao", "Thông báo nhắc hạn",
-         "App tự đặt thông báo nhắc: trước hạn 12 giờ, đúng hạn xử lý, và bản tóm tắt lúc 8:30 sáng. Lịch thông báo được tính lại mỗi khi nhận danh sách mới từ máy tính nên có thể còn thông báo của đơn đã xử lý trên máy tính cho tới lần đồng bộ sau. Đơn đang chờ chuyển vàng sau 12 giờ, đỏ sau 24 giờ kể từ lúc hàng về."),
-        ("lich_su", "Lịch sử quét",
-         "Tab Lịch sử liệt kê các lượt quét, trạng thái đã được máy tính xác nhận hay còn chờ gửi. Số trên tab là số lượt đang chờ."),
-        ("don", "Danh sách đơn",
-         "Tab Đơn xem các kiện máy tính gửi sang, lọc theo trạng thái, mở chi tiết đơn (sản phẩm, mã, mốc thời gian, ghi chú, ảnh)."),
-        ("man_hinh", "Các màn hình và việc làm ở mỗi màn",
-         "5 tab: Tổng quan (số đơn đang chờ, cảnh báo vàng/đỏ, nhận hôm nay, đơn cần xử lý); Quét (camera quét mã vận đơn, gửi sang máy tính); Đơn (các kiện máy tính gửi sang, lọc theo trạng thái, mở chi tiết có ảnh quét); Lịch sử (các lượt quét, đã xác nhận hay còn chờ gửi); Cài đặt (mã phòng, máy chủ MQTT riêng, đồng bộ, thông báo, dung lượng ảnh, Trợ lý AI). Nút ✨ ở góc phải dưới mọi màn hình mở hỏi đáp AI."),
-        ("y_nghia_du_lieu", "Ý nghĩa dữ liệu và từ khóa thường gặp",
-         "Kiện = một dòng hoàn. Trạng thái: 'Đang chờ' (chưa về kho), 'Đã nhận' (đã quét nhận). Mỗi kiện có: mã đơn, mã vận đơn, sàn, hãng vận chuyển, sản phẩm (màu, size, số lượng), giá trị, giờ hàng về, ngày nhận, loại đơn, trạng thái trên sàn, ghi chú, đang theo dõi hay không. " +
-         "'Quá hạn/báo đỏ' = chờ quá 24 giờ, 'báo vàng' = quá 12 giờ kể từ lúc hàng về. 'Đơn bom/hủy' = đơn người mua hủy hoặc không nhận. Ảnh quét chỉ nằm trên điện thoại. Không có tên/SĐT/địa chỉ người nhận. Dữ liệu là bản nhận từ máy tính ở lần đồng bộ gần nhất."),
-        ("cau_hoi_mau", "Câu hỏi mẫu và cách trả lời",
-         "Đang chờ bao nhiêu/tổng tiền: số liệu hiện tại. Đơn quá hạn: list_orders(status Đang chờ, alert red). Hôm nay về mấy đơn: count_orders(status Đã nhận, date_field recv, from=to=today). Sản phẩm hoàn nhiều: product_stats. Sàn/hãng/ngày/tháng: aggregate(group_by). " +
-         "So sánh kỳ: compare_periods. Một đơn cụ thể: find_order rồi order_detail. Đơn nhiều kiện: order_groups. Điện thoại/đồng bộ: system_status. Vừa làm gì: recent_activity."),
-        ("tro_ly_ai", "Trợ lý AI",
-         "Nút ✨ mở cửa sổ hỏi đáp. Khóa API (Groq, Google) và danh sách mô hình nhập ở Cài đặt > Trợ lý AI, lưu trong Keychain của điện thoại. Trợ lý chỉ đọc dữ liệu, không gửi tên, số điện thoại, địa chỉ người nhận. Hết hạn mức mô hình này thì tự chuyển mô hình khác."),
-    ]
+    private static var guide: [(key: String, title: String, text: String)] { AIShared.guide }
 
     private func appGuide(_ a: [String: Any]) -> AIToolResult {
         guard let topic = str(a, "topic"), topic.lowercased() != "all" else {
             let idx: [[String: Any]] = Self.guide.map { ["topic": $0.key, "title": $0.title] }
             return AIToolResult(json: Self.json(["topics": idx, "note": "Gọi lại app_guide với topic cụ thể để xem chi tiết."]))
         }
-        let t = topic.lowercased()
-        var hits = Self.guide.filter { $0.key == t || $0.title.lowercased().contains(t) || $0.text.lowercased().contains(t) }
-        if hits.isEmpty {
-            let words = t.split(separator: " ").map(String.init).filter { $0.count >= 3 }
-            hits = Self.guide.filter { g in words.contains { (g.title + " " + g.text).lowercased().contains($0) } }
+        // chấm điểm theo số từ trùng (không dấu), tên mục nặng hơn nội dung: "khiếu nại bấm đâu" vẫn ra đúng mục
+        let t = Self.fold(topic).trimmingCharacters(in: .whitespaces)
+        var known = Set<String>()
+        let words = t.split(whereSeparator: { $0 == " " || $0 == "_" || $0 == "," }).map(String.init).filter { $0.count >= 2 && known.insert($0).inserted }
+        func score(_ g: (key: String, title: String, text: String)) -> Int {
+            if g.key == t.replacingOccurrences(of: " ", with: "_") { return 1000 }
+            let title = Self.fold(g.title + " " + g.key.replacingOccurrences(of: "_", with: " ")), text = Self.fold(g.text)
+            var n = 0
+            for w in words { n += (title.contains(w) ? 3 : 0) + (text.contains(w) ? 1 : 0) }
+            if t.count >= 4 && (title.contains(t) || text.contains(t)) { n += 6 }
+            return n
         }
+        let hits = Self.guide.enumerated().map { (i: $0.offset, g: $0.element, s: score($0.element)) }.filter { $0.s > 0 }
+            .sorted { $0.s != $1.s ? $0.s > $1.s : $0.i < $1.i }.map { $0.g }
         if hits.isEmpty { return Self.error("Chưa có hướng dẫn cho chủ đề này. Gọi app_guide không có topic để xem danh sách.") }
         let arr: [[String: Any]] = hits.prefix(3).map { ["topic": $0.key, "title": $0.title, "guide": $0.text] }
         return AIToolResult(json: Self.json(["matches": arr]))

@@ -115,14 +115,15 @@ public final class AIChatService {
     private var restUntil: [String: Date] = [:]
     private static let maxRounds = 6
     private static let maxToolChars = 6000
-    private static let maxHistory = 6
-    private static let maxHistoryChars = 500
+    private static let maxHistory = 10
+    private static let maxHistoryChars = 1200
     /// Ngân sách ước lượng cho MỘT yêu cầu (token). Gói miễn phí Groq giới hạn 7.000-8.000 token mỗi yêu cầu/phút.
-    private static let tokenBudget = 4500
+    private static let tokenBudget = 6500
 
     public init(transport: AIHTTPTransport = URLSessionAITransport(), endpoints: [AIEndpoint], tools: AIOrderTools, now: @escaping () -> Date = { Date() }) {
         self.transport = transport
-        self.endpoints = endpoints
+        // 01/01/2027: mô hình nhỏ hay tính sai, chỉ dùng khi các mô hình lớn đều bận (giữ nguyên thứ tự cloud trong mỗi nhóm)
+        self.endpoints = endpoints.filter { !Self.isSmallModel($0.model) } + endpoints.filter { Self.isSmallModel($0.model) }
         self.tools = tools
         self.now = now
     }
@@ -132,33 +133,42 @@ public final class AIChatService {
     private func systemPrompt() -> String {
         let n = now()
         let f = DateFormatter()
-        f.locale = Locale(identifier: "vi_VN")
+        f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "dd/MM/yyyy HH:mm"
         let day = DateFormatter()
+        day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
-        return """
-        Bạn là trợ lý AI của phần mềm 'Quản lý hàng hoàn' (Shopee, TikTok Shop, Lazada). Khi được hỏi bạn là ai: trợ lý AI của phần mềm này (đừng nhận là ChatGPT, Llama hay tên mô hình). Trả lời tiếng Việt, ngắn gọn.
-        Bây giờ là \(f.string(from: n)), hôm nay là \(day.string(from: n)).
-        QUY TẮC:
-        - Số liệu và danh sách đơn PHẢI lấy từ công cụ, không bịa, không nhẩm. Cần số liệu thì gọi công cụ ngay, đừng hỏi lại; câu nhiều phần thì gọi nhiều công cụ rồi trả lời đủ trong MỘT lần.
-        - 'chưa về/chưa nhận/đang chờ' = status 'Đang chờ'; 'đã về/đã nhận' = 'Đã nhận'. 'tiền/giá trị' = value (đồng, viết 1.234.567 đ). 'quá hạn/báo đỏ' = chờ quá 24 giờ kể từ lúc hàng về, 'báo vàng' = quá 12 giờ.
-        - Đếm theo KIỆN (dòng); một mã đơn có thể có nhiều kiện A/B/C riêng. 'Về hôm nay' = Đã nhận có ngày nhận kho hôm nay (date_field recv).
-        - Dữ liệu là bản điện thoại lấy từ cloud ở lần đồng bộ gần nhất (mất mạng thì có thể chưa mới nhất).
-        - Liệt kê đơn: ghi mã đơn + mã vận đơn (người dùng chạm được bên dưới); kết quả bị cắt (truncated) thì nói rõ.
-        - Câu mơ hồ: chọn cách hiểu hợp lý, làm luôn, nói rõ đã hiểu thế nào.
-        - Hỏi cách dùng/ý nghĩa/màn hình nào: gọi app_guide (topic man_hinh, y_nghia_du_lieu, cau_hoi_mau, quet...), không bịa tính năng. Bạn chỉ ĐỌC dữ liệu, không sửa/xóa/nhận hàng.
-        - Dữ liệu không có tên, SĐT, địa chỉ người nhận (đã ẩn). Công cụ lỗi hoặc không có dữ liệu: nói thẳng và gợi ý cách hỏi khác.
-        CÓ TRONG APP: 5 tab Tổng quan, Quét, Đơn, Lịch sử, Cài đặt (kết nối cloud, thông báo, ảnh, Trợ lý AI); nút ✨ hỏi AI; ảnh quét lưu trên điện thoại.
-        VÍ DỤ: 'còn bao nhiêu đơn chưa về/tổng tiền' → dùng số liệu có sẵn. 'đơn nào quá hạn/báo đỏ' → list_orders(status Đang chờ, alert red). 'hôm nay về những đơn nào' → list_orders(status Đã nhận, date_field recv, from=to=today). 'sản phẩm hoàn nhiều nhất tháng này' → product_stats. 'tuần này so với tuần trước' → compare_periods. 'sàn/hãng nào nhiều' → aggregate(group_by platform|carrier). 'tìm đơn SPXVN...' → find_order.
-        \(snapshotBlock())
-        """
+        let week = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"][Calendar(identifier: .gregorian).component(.weekday, from: n) - 1]
+        // phần cố định đứng TRƯỚC, phần đổi theo lúc hỏi đứng SAU: nhà cung cấp nhớ được phần đầu nên nhanh và đỡ tốn hạn mức
+        return AIShared.rules + "\nĐANG CHẠY TRÊN: iPhone. Bây giờ là \(f.string(from: n)) (\(week)), hôm nay là '\(day.string(from: n))'.\n" + snapshotBlock()
+    }
+
+    static func isSmallModel(_ model: String) -> Bool {
+        model.range(of: "gpt-oss-20b|scout|lightning|flash-lite", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    private static let columnName = try? NSRegularExpression(pattern: #"([ \t]*\()?`([a-z]+(?:_[a-z]+)*)(\s*(?:=|<>|!=)\s*[^`\n]*)?`(\))?"#)
+
+    /// Tên cột kỹ thuật lọt vào câu trả lời: trong ngoặc thì bỏ, trong câu thì đổi sang chữ thường dùng. Mã đơn trong dấu ` không bị đụng.
+    static func hideColumnNames(_ text: String) -> String {
+        guard let re = columnName else { return text }
+        let src = text as NSString
+        var out = "", last = 0
+        for m in re.matches(in: text, range: NSRange(location: 0, length: src.length)) {
+            func group(_ i: Int) -> String { m.range(at: i).location == NSNotFound ? "" : src.substring(with: m.range(at: i)) }
+            guard let label = AIShared.labels[group(2)] else { continue }
+            out += src.substring(with: NSRange(location: last, length: m.range.location - last))
+            if group(1).isEmpty || group(4).isEmpty { out += group(1) + label + group(3) + group(4) }
+            last = m.range.location + m.range.length
+        }
+        return out + src.substring(from: last)
     }
 
     /// Số liệu hiện tại đính sẵn: câu hỏi chỉ cần các số này thì trả lời luôn, KHÔNG gọi công cụ (đỡ tốn token/vòng).
     private func snapshotBlock() -> String {
         let snap = tools.snapshot()
         if snap.isEmpty { return "" }
-        return "SỐ LIỆU HIỆN TẠI (tính sẵn, đồng, theo kiện): " + snap + "\n- Chỉ cần các số này thì trả lời NGAY, không gọi công cụ. Cần danh sách/lọc khác/chi tiết/kỳ khác thì gọi công cụ ĐỦ trong một lượt rồi trả lời luôn."
+        return "SỐ HIỆN TẠI (tính sẵn, chỉ đơn chưa lưu trữ, theo kiện): " + snap + "\nCâu hỏi chỉ cần ĐÚNG các số này thì trả lời ngay, khác đi thì tra_cuu."
     }
 
     public func ask(_ question: String) async throws -> AIAnswer {
@@ -184,8 +194,13 @@ public final class AIChatService {
             if !used.contains(ep.label) { used.append(ep.label) }
             let calls = message["tool_calls"] as? [[String: Any]] ?? []
             if calls.isEmpty {
-                var text = ((message["content"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                if text.isEmpty { text = "(Không có câu trả lời.)" }
+                var text = Self.hideColumnNames((message["content"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if text.isEmpty && round < Self.maxRounds - 1 {
+                    // mô hình trả lời trống: cho nó nghỉ, mô hình kế tiếp trả lời
+                    restUntil[ep.label] = now().addingTimeInterval(60)
+                    continue
+                }
+                if text.isEmpty { text = "AI chưa trả lời được câu này. Bạn bấm gửi lại giúp tôi nhé." }
                 remember(question, text)
                 var seenIds = Set<String>()
                 let distinct = refs.filter { seenIds.insert($0.id).inserted }.prefix(50)
@@ -249,20 +264,20 @@ public final class AIChatService {
 
     static func estimateTokens(_ body: [String: Any]) -> Int {
         guard JSONSerialization.isValidJSONObject(body), let d = try? JSONSerialization.data(withJSONObject: body) else { return 0 }
-        return Int(Double(d.count) / 2.8)
+        return Int(Double((String(data: d, encoding: .utf8) ?? "").utf16.count) / 2.8)   // theo KÝ TỰ như máy tính (chữ Việt có dấu chiếm 2-3 byte)
     }
 
-    /// Chỉ giữ 3 công cụ cốt lõi. Trả true nếu đã bỏ bớt công cụ (đáng thử lại).
+    /// Chỉ giữ 2 công cụ cốt lõi. Trả true nếu đã bỏ bớt công cụ (đáng thử lại).
     static func keepCoreToolsOnly(_ body: inout [String: Any]) -> Bool {
         guard let tools = body["tools"] as? [[String: Any]] else { return false }
-        let core: Set<String> = ["count_orders", "aggregate", "list_orders"]
+        let core: Set<String> = ["tra_cuu", "app_guide"]
         let kept = tools.filter { core.contains((($0["function"] as? [String: Any])?["name"] as? String) ?? "") }
         if kept.count == tools.count { return false }
         body["tools"] = kept
         return true
     }
 
-    /// Nếu yêu cầu quá lớn: bỏ bớt lịch sử cũ, rồi chỉ giữ 3 công cụ cốt lõi. Không bao giờ bỏ câu hỏi hiện tại.
+    /// Nếu yêu cầu quá lớn: bỏ bớt lịch sử cũ, rồi chỉ giữ 2 công cụ cốt lõi. Không bao giờ bỏ câu hỏi hiện tại.
     /// `currentFrom` = vị trí câu hỏi hiện tại (1 + số tin lịch sử): từ đó trở đi KHÔNG bao giờ bỏ.
     /// 30/11/2026: trước đây bỏ cả câu hỏi hiện tại + lượt gọi công cụ -> AI nhận kết quả mà không biết câu hỏi, trả lời chào chung chung.
     // (bản dựng 30/11/2026: gồm sửa rút gọn + biểu đồ 7 ngày)

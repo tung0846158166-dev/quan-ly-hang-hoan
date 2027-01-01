@@ -161,7 +161,9 @@ final class AIChatViewModel: ObservableObject {
         if eps.isEmpty { return nil }
         let box = rowsBox
         let fbox = factsBox
-        let t = AIOrderTools(rows: { box.get() }, statusProvider: { fbox.status() }, scanHistory: { fbox.scans() }, stockProvider: { fbox.stock() })
+        let parcels = engine?.cloud.store   // kho kiện có khóa riêng, đọc được từ luồng nền
+        let t = AIOrderTools(rows: { box.get() }, statusProvider: { fbox.status() }, scanHistory: { fbox.scans() }, stockProvider: { fbox.stock() },
+                             parcels: { parcels?.all ?? [] })
         tools = t
         let timeout = TimeInterval((usesCloud ? cloudAI?.timeoutSec : nil).flatMap { $0 > 0 ? $0 : nil } ?? 45)
         let s = AIChatService(transport: URLSessionAITransport(timeout: timeout), endpoints: eps, tools: t)

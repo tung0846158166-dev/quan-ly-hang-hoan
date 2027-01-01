@@ -158,7 +158,7 @@ final class AIChatTests: XCTestCase {
         let f = Fake { host, m, _ in host.contains("groq") ? (429, self.limit) : (200, self.ok("từ " + m)) }
         let a = try await service(f).ask("hi")
         XCTAssertEqual(a.text, "từ gemini-2.5-flash")
-        XCTAssertEqual(f.calls.count, 4)
+        XCTAssertEqual(f.calls.count, 3)   // mô hình nhỏ (gpt-oss-20b) xếp cuối, chỉ dùng khi các mô hình lớn đều bận
     }
 
     func testMissingModelIsSkippedAndAllFailingListsEach() async {
@@ -204,19 +204,11 @@ final class AIChatTests: XCTestCase {
     }
 
     func testOnlyRelevantToolsAreSentAndPayloadStaysSmall() {
-        let today = AIOrderTools.definitionsFor("hôm nay có bao nhiêu đơn về?")
-        XCTAssertTrue(toolNames(today).contains("count_orders"))
-        XCTAssertTrue(toolNames(today).contains("overview"))
-        XCTAssertLessThan(today.count, 7600)
-        XCTAssertLessThan(AIOrderTools.definitionsFor("giá trị chưa về và sản phẩm nào nhiều nhất").count, 8200)
-        XCTAssertTrue(toolNames(AIOrderTools.definitionsFor("so với hôm qua thì sao")).contains("compare_periods"))
-        XCTAssertTrue(toolNames(AIOrderTools.definitionsFor("làm sao để quét")).contains("app_guide"))
-        XCTAssertTrue(toolNames(AIOrderTools.definitionsFor("kho xử lý trung bình bao lâu")).contains("turnaround_stats"))
-        XCTAssertTrue(toolNames(AIOrderTools.definitionsFor("tìm đơn 2611ABC123XYZ")).contains("find_order"))
-        XCTAssertTrue(toolNames(AIOrderTools.definitionsFor("có mã nào bị trùng không")).contains("duplicates"))
-        XCTAssertFalse(toolNames(AIOrderTools.definitionsFor("bao nhiêu đơn shopee hôm nay")).contains("app_guide"))
-        let odd = toolNames(AIOrderTools.definitionsFor("xyz"))
-        XCTAssertTrue(odd.isSuperset(of: ["count_orders", "aggregate", "list_orders"]))
+        for q in ["hôm nay có bao nhiêu đơn về?", "xyz", "làm sao để nạp đơn", "tìm đơn 2611ABC123XYZ"] {
+            XCTAssertEqual(toolNames(AIOrderTools.definitionsFor(q)), ["tra_cuu", "app_guide"], q)
+        }
+        XCTAssertTrue(toolNames(AIOrderTools.definitionsFor("app có đang kết nối không")).contains("system_status"))
+        XCTAssertLessThan(AIOrderTools.definitionsFor("giá trị chưa về và sản phẩm nào nhiều nhất").count, 2500)
         XCTAssertGreaterThanOrEqual(toolNames(AIOrderTools.definitionsJSON).count, 17)
     }
 
@@ -228,7 +220,7 @@ final class AIChatTests: XCTestCase {
         }
         let one = [AIEndpoint(provider: "groq", baseURL: AIEndpoint.groqBaseURL, apiKey: "k", model: "m")]
         _ = try await service(f, one).ask("giá trị chưa về đang là bao nhiêu tiền và sản phẩm nào chưa về nhiều nhất")
-        XCTAssertLessThan(sizes.first ?? 99999, 4500)
+        XCTAssertLessThan(sizes.first ?? 99999, 5000)
     }
 
     func testLongHistoryIsTrimmed() async throws {
@@ -243,8 +235,8 @@ final class AIChatTests: XCTestCase {
         let one = [AIEndpoint(provider: "groq", baseURL: AIEndpoint.groqBaseURL, apiKey: "k", model: "m")]
         let svc = service(f, one)
         for i in 0..<10 { _ = try await svc.ask("câu hỏi số \(i)") }
-        XCTAssertLessThanOrEqual(lastCount, 8)
-        XCTAssertLessThan(lastTokens, 4500)
+        XCTAssertLessThanOrEqual(lastCount, 12)
+        XCTAssertLessThan(lastTokens, 6500)
     }
 
     func testHTTP413RetriesSameModelWithCoreToolsOnly() async throws {
@@ -254,14 +246,14 @@ final class AIChatTests: XCTestCase {
             let n = (req["tools"] as? [[String: Any]])?.count ?? 0
             toolCounts.append(n)
             models.append(m)
-            return n > 3 ? (413, #"{"error":{"message":"Request too large for model"}}"#) : (200, self.ok("trả lời gọn"))
+            return n > 2 ? (413, #"{"error":{"message":"Request too large for model"}}"#) : (200, self.ok("trả lời gọn"))
         }
         let one = [AIEndpoint(provider: "groq", baseURL: AIEndpoint.groqBaseURL, apiKey: "k", model: "openai/gpt-oss-120b")]
-        let a = try await service(f, one).ask("so với hôm qua tình hình hôm nay thế nào")
+        let a = try await service(f, one).ask("app có đang kết nối không")
         XCTAssertEqual(a.text, "trả lời gọn")
         XCTAssertEqual(toolCounts.count, 2)
-        XCTAssertGreaterThan(toolCounts[0], 3)
-        XCTAssertEqual(toolCounts[1], 3)
+        XCTAssertGreaterThan(toolCounts[0], 2)
+        XCTAssertEqual(toolCounts[1], 2)
         XCTAssertEqual(models[0], models[1])
     }
 
@@ -295,9 +287,9 @@ final class AIChatTests: XCTestCase {
         let a = try await service(f, one).ask("đang chờ bao nhiêu đơn?")
         XCTAssertEqual(a.text, "Đang chờ 1 kiện.")
         XCTAssertEqual(systems.count, 1)
-        XCTAssertTrue(systems[0].contains("SỐ LIỆU HIỆN TẠI"))
+        XCTAssertTrue(systems[0].contains("SỐ HIỆN TẠI"))
         XCTAssertTrue(systems[0].contains("receivedToday"))
-        XCTAssertTrue(systems[0].contains("CÓ TRONG APP"))
+        XCTAssertTrue(systems[0].contains("TRẢ LỜI ĐƯỢC MỌI CÂU HỎI"))
     }
 
     func testLastRoundsForbidToolCallsAndEndWithClearError() async {
@@ -380,11 +372,11 @@ final class AIChatTests: XCTestCase {
         XCTAssertTrue(msg.contains("org_…"))
     }
 
-    func testAppGuideHasScreenMapDataDictionaryAndSampleQuestions() {
+    func testAppGuideHasScreenMapAndAlertColours() {
         let t = tools()
-        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"man_hinh"}"#).json.contains("Lịch sử"))
-        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"y_nghia_du_lieu"}"#).json.contains("Đang chờ"))
-        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"cau_hoi_mau"}"#).json.contains("list_orders"))
+        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"màn hình điện thoại"}"#).json.contains("5 tab"))
+        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"màu cảnh báo"}"#).json.contains("24 giờ"))
+        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"khiếu nại bấm đâu"}"#).json.contains("2 ngày"))
     }
 
     func testListRowsAreCompactNoEmptyFields() {

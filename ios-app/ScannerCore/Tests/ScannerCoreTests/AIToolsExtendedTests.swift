@@ -138,7 +138,7 @@ final class AIToolsExtendedTests: XCTestCase {
         let names = arr.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
         XCTAssertEqual(Set(names), ["overview", "count_orders", "aggregate", "list_orders", "find_order", "order_detail", "product_stats",
                                    "compare_periods", "order_groups", "return_watch", "scan_history", "system_status", "stock_status", "app_guide",
-                                   "search_orders", "turnaround_stats", "data_health", "duplicates"])
+                                   "search_orders", "turnaround_stats", "data_health", "duplicates", "tra_cuu"])
         XCTAssertTrue(AIOrderTools.definitionsJSON.contains("Đang chờ"))
     }
 
@@ -242,7 +242,7 @@ final class AIToolsExtendedTests: XCTestCase {
         let t = tools()
         let idx = obj(t.execute(name: "app_guide", argsJSON: "{}").json)["topics"] as? [[String: Any]]
         XCTAssertGreaterThanOrEqual(idx?.count ?? 0, 7)
-        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"ảnh"}"#).json.contains("điện thoại"))
+        XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"ảnh"}"#).json.contains("iPhone"))
         XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"quet"}"#).json.contains("camera"))
         XCTAssertTrue(t.execute(name: "app_guide", argsJSON: #"{"topic":"zzzzqqqq"}"#).json.contains("error"))
     }
